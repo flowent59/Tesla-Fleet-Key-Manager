@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -e
+
+# -----------------------------------------------------------------------------
+# Tesla Fleet Key Manager - entrypoint
+# -----------------------------------------------------------------------------
+
+CONFIG_PATH=/data/options.json
+DATA_DIR=/config/tesla_fleet
+PRIVATE_KEY="${DATA_DIR}/private.pem"
+PUBLIC_KEY="${DATA_DIR}/public.pem"
+
+# Read options (fallbacks if jq/options.json unavailable)
+if [ -f "${CONFIG_PATH}" ]; then
+    LOG_LEVEL=$(jq -r '.log_level // "info"' "${CONFIG_PATH}")
+    PUBLIC_DOMAIN=$(jq -r '.public_domain // ""' "${CONFIG_PATH}")
+    LANGUAGE=$(jq -r '.language // "auto"' "${CONFIG_PATH}")
+    DEBUG=$(jq -r '.debug // false' "${CONFIG_PATH}")
+else
+    LOG_LEVEL="info"
+    PUBLIC_DOMAIN=""
+    LANGUAGE="auto"
+    DEBUG="false"
+fi
+
+export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE DEBUG
+export DATA_DIR PRIVATE_KEY PUBLIC_KEY
+
+echo "╔══════════════════════════════════════════════════════════════╗"
+echo "║          Tesla Fleet Key Manager - Starting...              ║"
+echo "║              Tesla Fleet setup made simple                  ║"
+echo "╚══════════════════════════════════════════════════════════════╝"
+echo "[info] Log level       : ${LOG_LEVEL}"
+echo "[info] Public domain   : ${PUBLIC_DOMAIN:-<not configured>}"
+echo "[info] Language        : ${LANGUAGE}"
+echo "[info] Debug           : ${DEBUG}"
+echo "[info] Data directory  : ${DATA_DIR}"
+echo "[info] Public endpoint : :8099/.well-known/appspecific/com.tesla.public-key.pem"
+echo "[info] Dashboard       : :8100 (HA ingress)"
+
+# Create persistent data directory with strict perms
+mkdir -p "${DATA_DIR}"
+chmod 700 "${DATA_DIR}" || true
+
+cd /app
+
+# Graceful shutdown — forward signals to children
+trap 'echo "[info] Shutting down…"; kill -TERM $PUBLIC_PID $UI_PID 2>/dev/null || true; wait' TERM INT
+
+# Map "trace" to "debug" for uvicorn
+UVICORN_LOG_LEVEL="${LOG_LEVEL}"
+[ "${UVICORN_LOG_LEVEL}" = "trace" ] && UVICORN_LOG_LEVEL="debug"
+[ "${UVICORN_LOG_LEVEL}" = "notice" ] && UVICORN_LOG_LEVEL="info"
+[ "${UVICORN_LOG_LEVEL}" = "fatal" ] && UVICORN_LOG_LEVEL="critical"
+
+# Start PUBLIC server on port 8099 (Tesla well-known)
+python3 -m uvicorn public_server:app \
+    --host 0.0.0.0 \
+    --port 8099 \
+    --log-level "${UVICORN_LOG_LEVEL}" \
+    --no-access-log &
+PUBLIC_PID=$!
+
+# Start INGRESS dashboard on port 8100
+python3 -m uvicorn main:app \
+    --host 0.0.0.0 \
+    --port 8100 \
+    --log-level "${UVICORN_LOG_LEVEL}" \
+    --no-access-log &
+UI_PID=$!
+
+echo "[info] Public server PID: ${PUBLIC_PID}"
+echo "[info] Dashboard  PID   : ${UI_PID}"
+
+# Wait for either process to exit
+wait -n $PUBLIC_PID $UI_PID
+EXIT_CODE=$?
+echo "[warn] A child process exited (code=${EXIT_CODE}); stopping the other…"
+kill -TERM $PUBLIC_PID $UI_PID 2>/dev/null || true
+wait
+exit $EXIT_CODE

@@ -1,0 +1,411 @@
+/* ============================================================
+   Tesla Fleet Key Manager — dashboard styles
+   Brand palette inspired by the logo:
+     - Tesla red      #E31937
+     - Deep red       #B3001B
+     - Navy           #0F1A2B
+     - HA blue        #41BDF5
+     - Muted gray     #6B7280
+   ============================================================ */
+
+:root {
+    --tfk-red: #E31937;
+    --tfk-red-dark: #B3001B;
+    --tfk-navy: #0F1A2B;
+    --tfk-blue: #41BDF5;
+    --tfk-gray-900: #111827;
+    --tfk-gray-700: #374151;
+    --tfk-gray-500: #6B7280;
+    --tfk-gray-300: #D1D5DB;
+    --tfk-gray-100: #F3F4F6;
+    --tfk-bg: #F7F8FA;
+    --tfk-card: #FFFFFF;
+    --tfk-success: #16A34A;
+    --tfk-warning: #D97706;
+    --tfk-error: #DC2626;
+    --tfk-radius: 12px;
+    --tfk-shadow: 0 4px 14px rgba(15, 26, 43, 0.06);
+    --tfk-shadow-lg: 0 12px 32px rgba(15, 26, 43, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --tfk-bg: #0F1A2B;
+        --tfk-card: #162238;
+        --tfk-gray-900: #F3F4F6;
+        --tfk-gray-700: #D1D5DB;
+        --tfk-gray-500: #9CA3AF;
+        --tfk-gray-300: #374151;
+        --tfk-gray-100: #1F2A40;
+        --tfk-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        --tfk-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                 "Helvetica Neue", Arial, sans-serif;
+    background: var(--tfk-bg);
+    color: var(--tfk-gray-900);
+    line-height: 1.5;
+    min-height: 100vh;
+}
+
+/* ---------- Header ---------- */
+.tfk-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 28px;
+    background: linear-gradient(135deg, var(--tfk-red) 0%, var(--tfk-red-dark) 100%);
+    color: #fff;
+    box-shadow: var(--tfk-shadow);
+}
+.tfk-header__logo {
+    width: 56px; height: 56px;
+    border-radius: 12px;
+    background: #fff;
+    padding: 4px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+.tfk-header__titles h1 {
+    margin: 0;
+    font-size: 1.4rem;
+    letter-spacing: 0.02em;
+}
+.tfk-header__titles p {
+    margin: 2px 0 0;
+    font-size: 0.85rem;
+    opacity: 0.9;
+}
+.tfk-header__meta {
+    margin-left: auto;
+    font-size: 0.8rem;
+    opacity: 0.85;
+    text-align: right;
+}
+
+/* ---------- Layout ---------- */
+.tfk-container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 20px;
+}
+
+.tfk-card {
+    grid-column: span 12;
+    background: var(--tfk-card);
+    border-radius: var(--tfk-radius);
+    padding: 22px 24px;
+    box-shadow: var(--tfk-shadow);
+    border: 1px solid var(--tfk-gray-300);
+}
+.tfk-card--half { grid-column: span 6; }
+
+@media (max-width: 768px) {
+    .tfk-card--half { grid-column: span 12; }
+    .tfk-header { padding: 16px; }
+    .tfk-header__titles h1 { font-size: 1.15rem; }
+}
+
+.tfk-card h2 {
+    margin: 0 0 16px;
+    font-size: 1.05rem;
+    color: var(--tfk-navy);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+@media (prefers-color-scheme: dark) {
+    .tfk-card h2 { color: var(--tfk-blue); }
+}
+
+/* ---------- Status dots ---------- */
+.tfk-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+}
+.tfk-status__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.92rem;
+    color: var(--tfk-gray-700);
+}
+.tfk-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--tfk-gray-500);
+    flex-shrink: 0;
+    box-shadow: 0 0 0 3px rgba(107, 114, 128, 0.15);
+}
+.tfk-dot--ok { background: var(--tfk-success); box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18); }
+.tfk-dot--warn { background: var(--tfk-warning); box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18); }
+.tfk-dot--err { background: var(--tfk-error); box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18); }
+
+/* ---------- Buttons ---------- */
+.tfk-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.05s ease, background 0.15s ease, box-shadow 0.15s ease;
+    text-decoration: none;
+    font-family: inherit;
+}
+.tfk-btn:active { transform: translateY(1px); }
+.tfk-btn--primary {
+    background: var(--tfk-red);
+    color: #fff;
+}
+.tfk-btn--primary:hover { background: var(--tfk-red-dark); }
+.tfk-btn--secondary {
+    background: var(--tfk-gray-100);
+    color: var(--tfk-gray-900);
+    border: 1px solid var(--tfk-gray-300);
+}
+.tfk-btn--secondary:hover { background: var(--tfk-gray-300); }
+.tfk-btn--ghost {
+    background: transparent;
+    color: var(--tfk-red);
+    border: 1px solid var(--tfk-red);
+}
+.tfk-btn--ghost:hover { background: var(--tfk-red); color: #fff; }
+.tfk-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.tfk-btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+/* ---------- Key display ---------- */
+.tfk-key-meta {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 16px;
+    font-size: 0.9rem;
+    margin-bottom: 14px;
+}
+.tfk-key-meta dt { color: var(--tfk-gray-500); }
+.tfk-key-meta dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--tfk-gray-900); }
+
+.tfk-pem {
+    background: var(--tfk-gray-100);
+    border: 1px solid var(--tfk-gray-300);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.78rem;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 220px;
+    overflow: auto;
+    color: var(--tfk-gray-700);
+}
+
+/* ---------- URL block ---------- */
+.tfk-url {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--tfk-gray-100);
+    border: 1px solid var(--tfk-gray-300);
+    border-radius: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    overflow-x: auto;
+    white-space: nowrap;
+}
+.tfk-url code { flex: 1; }
+
+.tfk-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--tfk-gray-300);
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    background: var(--tfk-card);
+    color: var(--tfk-gray-900);
+}
+.tfk-input:focus {
+    outline: 2px solid var(--tfk-red);
+    outline-offset: 1px;
+}
+
+/* ---------- Test result ---------- */
+.tfk-test-result {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    display: none;
+}
+.tfk-test-result.show { display: block; }
+.tfk-test-result--ok   { background: rgba(22, 163, 74, 0.12); color: var(--tfk-success); border: 1px solid rgba(22, 163, 74, 0.35); }
+.tfk-test-result--warn { background: rgba(217, 119, 6, 0.12); color: var(--tfk-warning); border: 1px solid rgba(217, 119, 6, 0.35); }
+.tfk-test-result--err  { background: rgba(220, 38, 38, 0.12); color: var(--tfk-error); border: 1px solid rgba(220, 38, 38, 0.35); }
+
+/* ---------- QR code ---------- */
+.tfk-qr-wrap {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+.tfk-qr-wrap img {
+    width: 180px; height: 180px;
+    background: #fff;
+    padding: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--tfk-gray-300);
+}
+.tfk-qr-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Modal */
+.tfk-modal {
+    position: fixed; inset: 0;
+    background: rgba(15, 26, 43, 0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
+}
+.tfk-modal.show { display: flex; }
+.tfk-modal__content {
+    background: var(--tfk-card);
+    padding: 28px;
+    border-radius: 14px;
+    max-width: 460px;
+    width: 100%;
+    box-shadow: var(--tfk-shadow-lg);
+}
+.tfk-modal__content img {
+    width: 100%;
+    max-width: 380px;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 8px;
+}
+.tfk-modal__content h3 { margin: 0 0 10px; color: var(--tfk-navy); }
+.tfk-modal__actions {
+    display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;
+}
+
+/* ---------- Proxy guide ---------- */
+.tfk-tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--tfk-gray-300);
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+}
+.tfk-tab {
+    padding: 8px 14px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--tfk-gray-500);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+    font-family: inherit;
+}
+.tfk-tab.active {
+    color: var(--tfk-red);
+    border-bottom-color: var(--tfk-red);
+}
+
+.tfk-code {
+    background: var(--tfk-navy);
+    color: #E4E8F1;
+    padding: 14px 16px;
+    border-radius: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.82rem;
+    white-space: pre;
+    overflow-x: auto;
+    margin: 0;
+}
+
+.tfk-tab-panel { display: none; }
+.tfk-tab-panel.active { display: block; }
+
+/* ---------- Footer ---------- */
+.tfk-footer {
+    text-align: center;
+    padding: 20px;
+    color: var(--tfk-gray-500);
+    font-size: 0.82rem;
+}
+.tfk-footer a { color: var(--tfk-red); text-decoration: none; }
+.tfk-footer a:hover { text-decoration: underline; }
+
+/* ---------- Toast ---------- */
+.tfk-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--tfk-navy);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 2000;
+    box-shadow: var(--tfk-shadow-lg);
+}
+.tfk-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+.tfk-lang-switch {
+    display: inline-flex;
+    gap: 4px;
+    background: rgba(255,255,255,0.15);
+    padding: 3px;
+    border-radius: 6px;
+}
+.tfk-lang-switch button {
+    background: transparent;
+    color: #fff;
+    border: none;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+    opacity: 0.7;
+}
+.tfk-lang-switch button.active {
+    background: rgba(255,255,255,0.95);
+    color: var(--tfk-red);
+    opacity: 1;
+}

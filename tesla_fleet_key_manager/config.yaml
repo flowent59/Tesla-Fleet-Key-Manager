@@ -1,0 +1,40 @@
+---
+name: "Tesla Fleet Key Manager"
+version: "1.0.0"
+slug: "tesla_fleet_key_manager"
+description: "Tesla Fleet setup made simple — Generate, host and verify your Tesla Fleet public key in a few clicks."
+url: "https://github.com/flowent59/Tesla-Fleet-Key-Manager"
+arch:
+  - amd64
+  - aarch64
+  - armv7
+  - armhf
+  - i386
+init: false
+map:
+  - config:rw
+  - ssl
+ports:
+  8099/tcp: 8099
+ports_description:
+  8099/tcp: "Tesla public-key HTTP endpoint (.well-known/appspecific/com.tesla.public-key.pem)"
+ingress: true
+ingress_port: 8100
+ingress_stream: false
+panel_icon: mdi:car-electric
+panel_title: "Tesla Fleet Key Manager"
+panel_admin: true
+hassio_api: true
+homeassistant_api: true
+host_network: false
+options:
+  log_level: "info"
+  public_domain: ""
+  language: "auto"
+  debug: false
+schema:
+  log_level: "list(trace|debug|info|notice|warning|error|fatal)"
+  public_domain: "str?"
+  language: "list(auto|en|fr)"
+  debug: "bool"
+image: "ghcr.io/flowent59/tesla-fleet-key-manager-{arch}"

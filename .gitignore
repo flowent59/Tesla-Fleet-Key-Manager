@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Build
+dist/
+build/
+*.egg-info/
+
+# Runtime data (never commit keys!)
+tesla_fleet/
+*.pem
+!tesla_fleet_key_manager/icon.png
+!tesla_fleet_key_manager/logo.png
+
+# OS
+Thumbs.db

@@ -1,0 +1,61 @@
+{
+  "app_title": "Tesla Fleet Key Manager",
+  "app_tagline": "La configuration Tesla Fleet en quelques clics",
+  "nav_dashboard": "Tableau de bord",
+  "nav_proxy_guide": "Guide reverse proxy",
+  "nav_about": "À propos",
+
+  "section_status": "État de l'add-on",
+  "section_key": "Clé Tesla Fleet",
+  "section_public_url": "URL publique",
+  "section_actions": "Actions",
+  "section_qr": "QR code d'association rapide",
+
+  "status_addon_running": "Add-on en cours d'exécution",
+  "status_key_ok": "Clé générée",
+  "status_key_missing": "Pas encore de clé",
+  "status_url_ok": "Accessible publiquement",
+  "status_url_error": "Inaccessible",
+  "status_url_unknown": "Pas encore testé",
+  "status_domain_missing": "Domaine public non configuré",
+
+  "label_fingerprint": "Empreinte",
+  "label_created_at": "Créée le",
+  "label_public_key": "Clé publique (PEM)",
+  "label_public_url": "URL publique attendue",
+  "label_domain": "Votre domaine public",
+
+  "btn_generate": "Générer la clé",
+  "btn_regenerate": "Régénérer la clé",
+  "btn_copy": "Copier",
+  "btn_copied": "Copié !",
+  "btn_test": "Tester l'URL publique",
+  "btn_testing": "Test en cours…",
+  "btn_show_qr": "Afficher le QR code",
+  "btn_hide_qr": "Masquer le QR code",
+  "btn_qr_large": "Afficher en grand",
+  "btn_copy_link": "Copier le lien",
+  "btn_download_public": "Télécharger public.pem",
+  "btn_save_domain": "Enregistrer le domaine",
+
+  "confirm_regenerate_title": "Régénérer la clé ?",
+  "confirm_regenerate_body": "Cette action remplace définitivement votre clé Tesla Fleet actuelle. Vous devrez ré-enregistrer la nouvelle clé publique auprès de Tesla. Continuer ?",
+  "confirm_yes": "Oui, régénérer",
+  "confirm_cancel": "Annuler",
+
+  "test_success": "✓ Votre endpoint public est accessible et renvoie la bonne clé.",
+  "test_fail_unreachable": "✗ Impossible de joindre l'endpoint. Vérifiez votre reverse proxy.",
+  "test_fail_wrong_content": "✗ Endpoint accessible, mais le contenu ne correspond pas à votre clé publique.",
+  "test_fail_no_domain": "Veuillez d'abord configurer votre domaine public (configuration de l'add-on).",
+
+  "proxy_intro": "Tesla exige que votre clé publique soit servie en HTTPS sur le chemin exact ci-dessous. Utilisez l'un des exemples pour configurer votre reverse proxy.",
+  "proxy_path_label": "Chemin public requis",
+  "proxy_nginx": "Nginx / Nginx Proxy Manager",
+  "proxy_traefik": "Traefik",
+  "proxy_caddy": "Caddy",
+  "proxy_test": "Test en ligne de commande",
+
+  "about_title": "À propos de cet add-on",
+  "about_body": "Tesla Fleet Key Manager génère une paire de clés EC prime256v1, la stocke en sécurité dans /config/tesla_fleet/, et sert la clé publique sur le port 8099 au chemin /.well-known/appspecific/com.tesla.public-key.pem. Il ne vous reste qu'à exposer ce chemin en HTTPS.",
+  "about_open_source": "Open source sur GitHub"
+}

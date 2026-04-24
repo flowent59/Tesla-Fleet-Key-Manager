@@ -1,0 +1,38 @@
+#include <tunables/global>
+
+profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  #include <abstractions/python>
+  #include <abstractions/nameservice>
+
+  # Executables
+  /run.sh ix,
+  /usr/bin/python3* ix,
+  /opt/venv/bin/python3* ix,
+  /opt/venv/bin/uvicorn ix,
+  /usr/bin/jq ix,
+  /usr/bin/openssl ix,
+  /bin/bash ix,
+  /bin/sh ix,
+
+  # Add-on code
+  /app/** r,
+  /opt/venv/** rm,
+
+  # Runtime data
+  /data/** rwk,
+
+  # Persistent HA config
+  /config/tesla_fleet/** rwk,
+  /config/** r,
+
+  # Networking
+  network inet stream,
+  network inet6 stream,
+  network unix stream,
+
+  # Standard io
+  /dev/tty rw,
+  /proc/*/stat r,
+  /proc/sys/kernel/hostname r,
+}

@@ -1,0 +1,61 @@
+{
+  "app_title": "Tesla Fleet Key Manager",
+  "app_tagline": "Tesla Fleet setup made simple",
+  "nav_dashboard": "Dashboard",
+  "nav_proxy_guide": "Reverse proxy guide",
+  "nav_about": "About",
+
+  "section_status": "Add-on status",
+  "section_key": "Tesla Fleet key",
+  "section_public_url": "Public URL",
+  "section_actions": "Actions",
+  "section_qr": "Quick-pair QR code",
+
+  "status_addon_running": "Add-on running",
+  "status_key_ok": "Key generated",
+  "status_key_missing": "No key yet",
+  "status_url_ok": "Publicly reachable",
+  "status_url_error": "Not reachable",
+  "status_url_unknown": "Not tested yet",
+  "status_domain_missing": "Public domain not configured",
+
+  "label_fingerprint": "Fingerprint",
+  "label_created_at": "Created at",
+  "label_public_key": "Public key (PEM)",
+  "label_public_url": "Expected public URL",
+  "label_domain": "Your public domain",
+
+  "btn_generate": "Generate key",
+  "btn_regenerate": "Regenerate key",
+  "btn_copy": "Copy",
+  "btn_copied": "Copied!",
+  "btn_test": "Test public URL",
+  "btn_testing": "Testing…",
+  "btn_show_qr": "Show QR code",
+  "btn_hide_qr": "Hide QR code",
+  "btn_qr_large": "Show large",
+  "btn_copy_link": "Copy link",
+  "btn_download_public": "Download public.pem",
+  "btn_save_domain": "Save domain",
+
+  "confirm_regenerate_title": "Regenerate key?",
+  "confirm_regenerate_body": "This will permanently replace your current Tesla Fleet key. You will need to re-register the new public key with Tesla. Continue?",
+  "confirm_yes": "Yes, regenerate",
+  "confirm_cancel": "Cancel",
+
+  "test_success": "✓ Your public endpoint is reachable and returns the correct key.",
+  "test_fail_unreachable": "✗ The endpoint could not be reached. Check your reverse proxy.",
+  "test_fail_wrong_content": "✗ The endpoint is reachable but does not return your public key.",
+  "test_fail_no_domain": "Please configure your public domain first (add-on configuration).",
+
+  "proxy_intro": "Tesla requires your public key to be served on HTTPS at the exact path below. Use one of the examples to configure your reverse proxy.",
+  "proxy_path_label": "Required public path",
+  "proxy_nginx": "Nginx / Nginx Proxy Manager",
+  "proxy_traefik": "Traefik",
+  "proxy_caddy": "Caddy",
+  "proxy_test": "Command-line test",
+
+  "about_title": "About this add-on",
+  "about_body": "Tesla Fleet Key Manager generates an EC prime256v1 key pair, stores it safely in /config/tesla_fleet/, and serves the public key on port 8099 at /.well-known/appspecific/com.tesla.public-key.pem. All you need to do is expose this path over HTTPS.",
+  "about_open_source": "Open source on GitHub"
+}

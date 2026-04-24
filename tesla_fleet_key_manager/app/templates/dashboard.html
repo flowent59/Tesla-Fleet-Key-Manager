@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ t.app_title }}</title>
+    <link rel="icon" type="image/png" href="static/img/favicon.png">
+    <link rel="stylesheet" href="static/css/style.css">
+<script src="https://sites.super.myninja.ai/_assets/ninja-daytona-script.js"></script>
+</head>
+<body data-lang="{{ lang }}">
+
+<header class="tfk-header">
+    <img src="static/img/favicon.png" alt="Tesla Fleet Key Manager" class="tfk-header__logo">
+    <div class="tfk-header__titles">
+        <h1>{{ t.app_title }}</h1>
+        <p>{{ t.app_tagline }}</p>
+    </div>
+    <div class="tfk-header__meta">
+        <div class="tfk-lang-switch" id="lang-switch">
+            {% for l in available_langs %}
+                <button data-lang="{{ l }}" class="{{ 'active' if l == lang else '' }}">{{ l | upper }}</button>
+            {% endfor %}
+        </div>
+        <div style="margin-top:6px; opacity:0.8;">v{{ version }}</div>
+    </div>
+</header>
+
+<main class="tfk-container">
+
+    <!-- ======================= Status ======================= -->
+    <section class="tfk-card">
+        <h2>📊 <span data-i18n="section_status">{{ t.section_status }}</span></h2>
+        <div class="tfk-status">
+            <div class="tfk-status__item">
+                <span class="tfk-dot tfk-dot--ok" id="dot-addon"></span>
+                <span data-i18n="status_addon_running">{{ t.status_addon_running }}</span>
+            </div>
+            <div class="tfk-status__item">
+                <span class="tfk-dot {{ 'tfk-dot--ok' if key.exists else 'tfk-dot--warn' }}" id="dot-key"></span>
+                <span id="status-key">{{ t.status_key_ok if key.exists else t.status_key_missing }}</span>
+            </div>
+            <div class="tfk-status__item">
+                <span class="tfk-dot" id="dot-url"></span>
+                <span id="status-url" data-i18n="status_url_unknown">{{ t.status_url_unknown }}</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ======================= Key ======================= -->
+    <section class="tfk-card tfk-card--half">
+        <h2>🔑 <span data-i18n="section_key">{{ t.section_key }}</span></h2>
+
+        <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}style="display:none;"{% endif %}>
+            <dt data-i18n="label_fingerprint">{{ t.label_fingerprint }}</dt>
+            <dd id="key-fingerprint">{{ key.fingerprint or '—' }}</dd>
+            <dt data-i18n="label_created_at">{{ t.label_created_at }}</dt>
+            <dd id="key-created">{{ key.created_at or '—' }}</dd>
+        </dl>
+
+        <div id="key-empty" {% if key.exists %}style="display:none;"{% endif %}
+             style="padding:14px; background:var(--tfk-gray-100); border-radius:8px; color:var(--tfk-gray-500); text-align:center;">
+            <span data-i18n="status_key_missing">{{ t.status_key_missing }}</span>
+        </div>
+
+        <div id="pem-box" {% if not key.exists %}style="display:none;"{% endif %}>
+            <p style="margin:10px 0 6px; font-size:0.85rem; color:var(--tfk-gray-500);"
+               data-i18n="label_public_key">{{ t.label_public_key }}</p>
+            <pre class="tfk-pem" id="pem-content">{{ key.public_pem or '' }}</pre>
+        </div>
+
+        <div class="tfk-btn-row">
+            <button id="btn-generate" class="tfk-btn tfk-btn--primary"
+                {% if key.exists %}style="display:none;"{% endif %}
+                data-i18n="btn_generate">{{ t.btn_generate }}</button>
+            <button id="btn-regenerate" class="tfk-btn tfk-btn--ghost"
+                {% if not key.exists %}style="display:none;"{% endif %}
+                data-i18n="btn_regenerate">{{ t.btn_regenerate }}</button>
+            <button id="btn-copy-pem" class="tfk-btn tfk-btn--secondary"
+                {% if not key.exists %}style="display:none;"{% endif %}
+                data-i18n="btn_copy">{{ t.btn_copy }}</button>
+            <a id="btn-download" class="tfk-btn tfk-btn--secondary" href="api/key/public.pem"
+                {% if not key.exists %}style="display:none;"{% endif %}
+                data-i18n="btn_download_public">{{ t.btn_download_public }}</a>
+        </div>
+    </section>
+
+    <!-- ======================= Public URL & test ======================= -->
+    <section class="tfk-card tfk-card--half">
+        <h2>🌐 <span data-i18n="section_public_url">{{ t.section_public_url }}</span></h2>
+
+        <label for="domain-input" style="font-size:0.85rem; color:var(--tfk-gray-500);"
+               data-i18n="label_domain">{{ t.label_domain }}</label>
+        <input id="domain-input" class="tfk-input" style="margin-top:6px;"
+               placeholder="your-domain.com"
+               value="{{ public_domain }}">
+
+        <p style="margin:14px 0 6px; font-size:0.85rem; color:var(--tfk-gray-500);"
+           data-i18n="label_public_url">{{ t.label_public_url }}</p>
+        <div class="tfk-url">
+            <code id="public-url">{{ public_url or well_known_path }}</code>
+            <button id="btn-copy-url" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
+        </div>
+
+        <div class="tfk-btn-row">
+            <button id="btn-test" class="tfk-btn tfk-btn--primary" data-i18n="btn_test">{{ t.btn_test }}</button>
+        </div>
+
+        <div id="test-result" class="tfk-test-result"></div>
+    </section>
+
+    <!-- ======================= QR Code ======================= -->
+    <section class="tfk-card">
+        <h2>📱 <span data-i18n="section_qr">{{ t.section_qr }}</span></h2>
+        <div class="tfk-qr-wrap">
+            <img id="qr-image" src="api/qr" alt="QR code">
+            <div class="tfk-qr-actions">
+                <button id="btn-qr-large" class="tfk-btn tfk-btn--primary" data-i18n="btn_qr_large">{{ t.btn_qr_large }}</button>
+                <button id="btn-copy-link" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy_link">{{ t.btn_copy_link }}</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ======================= Proxy guide ======================= -->
+    <section class="tfk-card">
+        <h2>🛠 <span data-i18n="nav_proxy_guide">{{ t.nav_proxy_guide }}</span></h2>
+        <p data-i18n="proxy_intro" style="color:var(--tfk-gray-700); font-size:0.92rem;">{{ t.proxy_intro }}</p>
+
+        <p style="font-size:0.85rem; color:var(--tfk-gray-500); margin-top:10px;"
+           data-i18n="proxy_path_label">{{ t.proxy_path_label }}</p>
+        <div class="tfk-url"><code>{{ well_known_path }}</code></div>
+
+        <div class="tfk-tabs" style="margin-top:18px;">
+            <button class="tfk-tab active" data-tab="nginx" data-i18n="proxy_nginx">{{ t.proxy_nginx }}</button>
+            <button class="tfk-tab" data-tab="traefik" data-i18n="proxy_traefik">{{ t.proxy_traefik }}</button>
+            <button class="tfk-tab" data-tab="caddy" data-i18n="proxy_caddy">{{ t.proxy_caddy }}</button>
+            <button class="tfk-tab" data-tab="test" data-i18n="proxy_test">{{ t.proxy_test }}</button>
+        </div>
+
+        <div id="tab-nginx" class="tfk-tab-panel active">
+<pre class="tfk-code">location /.well-known/appspecific/ {
+    proxy_pass http://homeassistant:8099/.well-known/appspecific/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+}</pre>
+        </div>
+        <div id="tab-traefik" class="tfk-tab-panel">
+<pre class="tfk-code">labels:
+  - "traefik.enable=true"
+  - "traefik.http.routers.tesla.rule=Host(`your-domain.com`) && PathPrefix(`/.well-known/appspecific/`)"
+  - "traefik.http.routers.tesla.entrypoints=websecure"
+  - "traefik.http.routers.tesla.tls=true"
+  - "traefik.http.services.tesla.loadbalancer.server.port=8099"</pre>
+        </div>
+        <div id="tab-caddy" class="tfk-tab-panel">
+<pre class="tfk-code">your-domain.com {
+    handle_path /.well-known/appspecific/* {
+        reverse_proxy homeassistant:8099
+    }
+}</pre>
+        </div>
+        <div id="tab-test" class="tfk-tab-panel">
+<pre class="tfk-code">curl -I https://your-domain.com/.well-known/appspecific/com.tesla.public-key.pem</pre>
+        </div>
+    </section>
+
+    <!-- ======================= About ======================= -->
+    <section class="tfk-card">
+        <h2>ℹ️ <span data-i18n="about_title">{{ t.about_title }}</span></h2>
+        <p data-i18n="about_body" style="color:var(--tfk-gray-700);">{{ t.about_body }}</p>
+        <p style="margin-top:10px;">
+            <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener"
+               class="tfk-btn tfk-btn--ghost" data-i18n="about_open_source">{{ t.about_open_source }}</a>
+        </p>
+    </section>
+</main>
+
+<footer class="tfk-footer">
+    Tesla Fleet Key Manager &middot; v{{ version }} &middot;
+    <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener">GitHub</a>
+</footer>
+
+<!-- Regenerate confirm modal -->
+<div class="tfk-modal" id="modal-regen">
+    <div class="tfk-modal__content">
+        <h3 data-i18n="confirm_regenerate_title">{{ t.confirm_regenerate_title }}</h3>
+        <p data-i18n="confirm_regenerate_body" style="color:var(--tfk-gray-700);">{{ t.confirm_regenerate_body }}</p>
+        <div class="tfk-modal__actions">
+            <button class="tfk-btn tfk-btn--secondary" id="btn-regen-cancel"
+                    data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>
+            <button class="tfk-btn tfk-btn--primary" id="btn-regen-confirm"
+                    data-i18n="confirm_yes">{{ t.confirm_yes }}</button>
+        </div>
+    </div>
+</div>
+
+<!-- QR large modal -->
+<div class="tfk-modal" id="modal-qr">
+    <div class="tfk-modal__content">
+        <h3 data-i18n="section_qr">{{ t.section_qr }}</h3>
+        <img id="qr-large" src="" alt="QR code">
+        <div class="tfk-modal__actions">
+            <button class="tfk-btn tfk-btn--secondary" id="btn-qr-close"
+                    data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>
+        </div>
+    </div>
+</div>
+
+<div class="tfk-toast" id="toast"></div>
+
+<script>
+    window.TFK_INITIAL = {
+        lang: "{{ lang }}",
+        t: {{ t | tojson }},
+        available_langs: {{ available_langs | tojson }},
+        well_known_path: "{{ well_known_path }}",
+        public_domain: "{{ public_domain }}",
+        public_url: "{{ public_url }}"
+    };
+</script>
+<script src="static/js/app.js"></script>
+</body>
+</html>
