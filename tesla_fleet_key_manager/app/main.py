@@ -27,6 +27,7 @@ from fastapi.templating import Jinja2Templates
 
 import i18n
 import keys as keys_module
+from constants import WELL_KNOWN_PATH
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -49,7 +50,6 @@ PUBLIC_DOMAIN = os.environ.get("PUBLIC_DOMAIN", "").strip()
 LANGUAGE = os.environ.get("LANGUAGE", "auto").strip().lower()
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 
-WELL_KNOWN_PATH = "/.well-known/appspecific/com.tesla.public-key.pem"
 
 # Content-Security-Policy for the dashboard. Every script, stylesheet, image
 # and API call must come from the add-on itself (the Ingress origin): no

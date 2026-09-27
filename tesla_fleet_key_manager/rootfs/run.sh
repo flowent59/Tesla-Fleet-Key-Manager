@@ -26,6 +26,9 @@ fi
 export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE DEBUG
 export DATA_DIR PRIVATE_KEY PUBLIC_KEY
 
+# Single source of truth for the Tesla path: app/constants.py
+WELL_KNOWN_PATH=$(cd /app && python3 -c 'from constants import WELL_KNOWN_PATH; print(WELL_KNOWN_PATH)')
+
 echo "╔══════════════════════════════════════════════════════════════╗"
 echo "║          Tesla Fleet Key Manager - Starting...              ║"
 echo "║              Tesla Fleet setup made simple                  ║"
@@ -35,7 +38,7 @@ echo "[info] Public domain   : ${PUBLIC_DOMAIN:-<not configured>}"
 echo "[info] Language        : ${LANGUAGE}"
 echo "[info] Debug           : ${DEBUG}"
 echo "[info] Data directory  : ${DATA_DIR}"
-echo "[info] Public endpoint : :8099/.well-known/appspecific/com.tesla.public-key.pem"
+echo "[info] Public endpoint : :8099${WELL_KNOWN_PATH}"
 echo "[info] Dashboard       : :8100 (HA ingress)"
 
 # Create persistent data directory with strict perms

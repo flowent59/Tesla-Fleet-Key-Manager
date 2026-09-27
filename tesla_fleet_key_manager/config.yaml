@@ -14,7 +14,7 @@ map:
 ports:
   8099/tcp: 8099
 ports_description:
-  8099/tcp: "Tesla public-key HTTP endpoint (.well-known/appspecific/com.tesla.public-key.pem)"
+  8099/tcp: "Tesla public-key HTTP endpoint (/.well-known/appspecific/com.tesla.3p.public-key.pem)"
 ingress: true
 ingress_port: 8100
 ingress_stream: false

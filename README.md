@@ -23,7 +23,7 @@
 Registering your Home Assistant with the **Tesla Fleet API** normally requires:
 
 - generating an EC `prime256v1` key pair,
-- hosting the public key at the exact path `/.well-known/appspecific/com.tesla.public-key.pem`,
+- hosting the public key at the exact path `/.well-known/appspecific/com.tesla.3p.public-key.pem`,
 - exposing it over HTTPS via a reverse proxy,
 - verifying the endpoint responds correctly.
 
@@ -85,7 +85,7 @@ Then reload the add-on store.
 4. Enter your **public domain** (e.g. `ha.example.com`) in the dashboard.
 5. Configure your reverse proxy to forward `/.well-known/appspecific/*` to `homeassistant:8099` — see snippets below.
 6. Click **Test public URL** → you should see ✓ **OK**.
-7. Register the URL `https://<your-domain>/.well-known/appspecific/com.tesla.public-key.pem` with Tesla. 🎉
+7. Register the URL `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem` with Tesla. 🎉
 
 ---
 
@@ -143,8 +143,8 @@ your-domain.com {
 ### 🧪 Manual test
 
 ```bash
-curl -I https://your-domain.com/.well-known/appspecific/com.tesla.public-key.pem
-# Expected: HTTP/1.1 200 OK
+curl -fsS https://your-domain.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+# Expected: HTTP 200 and a body starting with -----BEGIN PUBLIC KEY-----
 ```
 
 ---

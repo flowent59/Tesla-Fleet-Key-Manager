@@ -16,4 +16,4 @@ src = ["tesla_fleet_key_manager/app", "tests"]
 select = ["E", "F", "W", "B", "I", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["keys", "i18n", "main", "public_server", "conftest"]
+known-first-party = ["constants", "keys", "i18n", "main", "public_server", "conftest"]

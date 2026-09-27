@@ -24,6 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not be built at all (`pydantic-core` has no wheel for it and cannot be
   compiled in the image). Supported: `amd64` and `aarch64`.
 
+### Fixed
+- **Breaking:** the public key is now served at the path Tesla actually reads,
+  `/.well-known/appspecific/com.tesla.3p.public-key.pem` (was
+  `…/com.tesla.public-key.pem`, which Tesla never requests). The old path now
+  returns `404`. Reverse proxies forwarding the whole `/.well-known/appspecific/`
+  prefix keep working; a rule written for the old exact path must be updated.
+- The path is defined once (`app/constants.py`) and reused by both servers,
+  the dashboard, the API and the start-up log.
+- Command-line test examples now use `GET` (`curl -fsS …`): the endpoint does not
+  answer `HEAD`, so the previous `curl -I` example always reported `405`.
+
 ### Security
 - Removed a third-party script (`sites.super.myninja.ai/_assets/ninja-daytona-script.js`)
   that was loaded by the dashboard `<head>` although the add-on does not need it.
