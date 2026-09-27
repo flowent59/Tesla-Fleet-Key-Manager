@@ -102,6 +102,9 @@ You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY--
 - `public.pem` is served **read-only**.
 - The public endpoint enforces `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - No authentication and no redirects on the public path (Tesla requirement).
+- The dashboard only runs code shipped with the add-on: it is served with a strict
+  `Content-Security-Policy` (`script-src 'self'`, no inline script, no third-party
+  origin), and automated tests fail if an external script or stylesheet is added.
 
 ## Troubleshooting
 

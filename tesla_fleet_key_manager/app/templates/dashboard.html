@@ -6,7 +6,6 @@
     <title>{{ t.app_title }}</title>
     <link rel="icon" type="image/png" href="static/img/favicon.png">
     <link rel="stylesheet" href="static/css/style.css">
-<script src="https://sites.super.myninja.ai/_assets/ninja-daytona-script.js"></script>
 </head>
 <body data-lang="{{ lang }}">
 
@@ -208,16 +207,15 @@
 
 <div class="tfk-toast" id="toast"></div>
 
-<script>
-    window.TFK_INITIAL = {
-        lang: "{{ lang }}",
-        t: {{ t | tojson }},
-        available_langs: {{ available_langs | tojson }},
-        well_known_path: "{{ well_known_path }}",
-        public_domain: "{{ public_domain }}",
-        public_url: "{{ public_url }}"
-    };
-</script>
+{# Non-executable JSON data block: compatible with a strict script-src CSP. #}
+<script type="application/json" id="tfk-initial">{{ {
+    "lang": lang,
+    "t": t,
+    "available_langs": available_langs,
+    "well_known_path": well_known_path,
+    "public_domain": public_domain,
+    "public_url": public_url,
+} | tojson }}</script>
 <script src="static/js/app.js"></script>
 </body>
 </html>

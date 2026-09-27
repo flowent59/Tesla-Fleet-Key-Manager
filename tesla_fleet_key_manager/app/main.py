@@ -51,6 +51,25 @@ DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 
 WELL_KNOWN_PATH = "/.well-known/appspecific/com.tesla.public-key.pem"
 
+# Content-Security-Policy for the dashboard. Every script, stylesheet, image
+# and API call must come from the add-on itself (the Ingress origin): no
+# third-party JavaScript can be loaded. Inline style attributes are still used
+# by the template, hence 'unsafe-inline' for styles only (never for scripts).
+DASHBOARD_CSP = "; ".join(
+    (
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "connect-src 'self'",
+        "font-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'self'",
+    )
+)
+
 # ---------------------------------------------------------------------------
 # FastAPI app
 # ---------------------------------------------------------------------------
@@ -128,7 +147,9 @@ async def dashboard(request: Request) -> HTMLResponse:
         "well_known_path": WELL_KNOWN_PATH,
         "version": "1.0.0",
     }
-    return templates.TemplateResponse("dashboard.html", context)
+    response = templates.TemplateResponse("dashboard.html", context)
+    response.headers["Content-Security-Policy"] = DASHBOARD_CSP
+    return response
 
 
 # ===========================================================================
