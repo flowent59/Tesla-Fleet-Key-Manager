@@ -198,6 +198,24 @@ Tesla-Fleet-Key-Manager/
 
 Pull requests are welcome! Please open an issue first to discuss major changes.
 
+### Running the checks locally
+
+The CI runs exactly these commands on every pull request; they must all pass.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+
+ruff check .                                             # lint (blocking)
+python -m compileall -q tesla_fleet_key_manager/app tests
+pytest                                                   # unit + HTTP tests
+```
+
+The tests use temporary key directories and throw-away keys: they never touch
+`/config/tesla_fleet`, never call Tesla and need no secret. The multi-arch
+Docker images are built by the `docker-build` CI job (one job per architecture,
+each with its own status).
+
 ---
 
 ## 📄 License

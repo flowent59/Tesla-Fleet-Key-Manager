@@ -5,7 +5,6 @@ import json
 import logging
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, List
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +14,7 @@ SUPPORTED_LANGS = ["en", "fr"]
 
 
 @lru_cache(maxsize=16)
-def load_language(lang: str) -> Dict[str, str]:
+def load_language(lang: str) -> dict[str, str]:
     """Load a translation dictionary by language code."""
     code = (lang or DEFAULT_LANG).lower()
     if code == "auto" or code not in SUPPORTED_LANGS:
@@ -47,5 +46,5 @@ def resolve_language(requested: str, accept_language: str | None = None) -> str:
     return DEFAULT_LANG
 
 
-def available_languages() -> List[str]:
+def available_languages() -> list[str]:
     return list(SUPPORTED_LANGS)

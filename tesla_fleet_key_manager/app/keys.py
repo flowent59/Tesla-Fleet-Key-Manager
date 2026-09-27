@@ -11,7 +11,6 @@ import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -28,9 +27,9 @@ class KeyInfo:
     exists: bool
     private_path: str
     public_path: str
-    public_pem: Optional[str] = None
-    created_at: Optional[str] = None
-    fingerprint: Optional[str] = None
+    public_pem: str | None = None
+    created_at: str | None = None
+    fingerprint: str | None = None
 
 
 def ensure_data_dir() -> None:
@@ -111,7 +110,7 @@ def _fingerprint(public_pem: str) -> str:
     return hashlib.sha256(public_pem.encode("utf-8")).hexdigest()[:16].upper()
 
 
-def read_public_pem_bytes() -> Optional[bytes]:
+def read_public_pem_bytes() -> bytes | None:
     if not PUBLIC_KEY_PATH.exists():
         return None
     return PUBLIC_KEY_PATH.read_bytes()

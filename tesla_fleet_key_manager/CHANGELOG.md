@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Automated test suite (`pytest`) covering key storage, both HTTP servers,
+  translations and add-on manifests; development commands documented in the README.
+
+### Changed
+- CI: Ruff is now blocking, tests run on every pull request, and the Docker
+  image is built for every declared architecture with an independent status.
+
 ## [1.0.0] - 2024
 
 ### Added
