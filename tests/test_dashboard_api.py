@@ -40,7 +40,9 @@ def test_generate_then_regenerate(admin_client, key_dir):
     again = admin_client.post("/api/key/generate").json()
     assert again["fingerprint"] == first["fingerprint"]
 
-    rotated = admin_client.post("/api/key/regenerate").json()
+    rotated = admin_client.post(
+        "/api/key/regenerate", json={"confirm": first["fingerprint"]}
+    ).json()
     assert rotated["fingerprint"] != first["fingerprint"]
 
     status = admin_client.get("/api/status").json()
