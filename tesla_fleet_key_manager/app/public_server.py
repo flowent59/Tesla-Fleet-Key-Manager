@@ -4,7 +4,9 @@ Minimal public HTTP server serving only the Tesla well-known endpoint.
 Listens on port 8099 (mapped publicly by the add-on) and responds to:
     GET constants.WELL_KNOWN_PATH  (the Tesla-mandated well-known path)
 
-Any other path returns 404. No auth, no redirects, no caching.
+Any other path returns 404. No auth, no redirects, no caching, no CORS.
+Every response carries ``security.PUBLIC_HEADERS``; an unexpected error
+answers a generic 500 with a diagnostic id (details in the log only).
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 
 import keys as keys_module
+import security
 from constants import WELL_KNOWN_PATH
 
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "info").upper()
@@ -30,6 +33,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+security.harden(app, security.PUBLIC_HEADERS, json_errors=False)
 
 
 @app.get(WELL_KNOWN_PATH)

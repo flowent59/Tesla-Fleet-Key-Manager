@@ -106,6 +106,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   NPMPlus access lists, Cloudflare specifics and split-horizon DNS.
 
 ### Security
+- HTTP hygiene (#13): security headers on every response of both servers
+  (CSP, `nosniff`, frame and referrer policies, `no-store`), including errors.
+  The dashboard CSP no longer needs `'unsafe-inline'` for styles (inline styles
+  moved to the stylesheet, visibility uses the `hidden` attribute).
+- Unexpected errors answer a generic `500` with a diagnostic reference that is
+  logged with the details; validation errors no longer echo the submitted
+  values; request bodies are limited to 16 KB and QR code text to 512 characters.
+- The `debug` option no longer serves the Swagger page (third-party scripts);
+  it only exposes the OpenAPI schema.
 - The **Test public URL** check can no longer be used to reach internal
   resources (SSRF): strict host-name validation (HTTPS/443 only, IDNA, no IP
   literal, path, query or credentials), every DNS answer must be public, the

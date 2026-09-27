@@ -11,6 +11,7 @@ from html.parser import HTMLParser
 import pytest
 
 import main
+import security
 from conftest import APP_DIR
 
 TEMPLATES = sorted((APP_DIR / "templates").rglob("*.html"))
@@ -119,7 +120,7 @@ def test_dashboard_is_served_with_strict_csp(admin_client):
     assert directives["script-src"] == ["'self'"]
     assert directives["default-src"] == ["'self'"]
     assert directives["object-src"] == ["'none'"]
-    assert csp == main.DASHBOARD_CSP
+    assert csp == security.DASHBOARD_CSP
 
 
 def test_rendered_dashboard_loads_no_third_party_resource(admin_client):
