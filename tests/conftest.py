@@ -38,6 +38,26 @@ def key_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return data_dir
 
 
+@pytest.fixture(autouse=True)
+def no_real_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The public-URL check must never hit real DNS or Internet in tests."""
+    import domain_check
+
+    async def _forbidden(host, port):
+        raise AssertionError(f"unexpected real DNS lookup for {host!r}")
+
+    monkeypatch.setattr(domain_check, "_resolve", _forbidden)
+    monkeypatch.setattr(domain_check, "_transport", _NoNetworkTransport())
+
+
+class _NoNetworkTransport:
+    async def handle_async_request(self, request):
+        raise AssertionError(f"unexpected real HTTP request to {request.url}")
+
+    async def aclose(self):
+        pass
+
+
 @pytest.fixture
 def generated_key(key_dir: Path) -> keys_module.KeyInfo:
     """A freshly generated throw-away key pair."""

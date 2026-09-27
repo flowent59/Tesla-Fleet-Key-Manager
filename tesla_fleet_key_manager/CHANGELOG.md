@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer `HEAD`, so the previous `curl -I` example always reported `405`.
 
 ### Security
+- The **Test public URL** check can no longer be used to reach internal
+  resources (SSRF): strict host-name validation (HTTPS/443 only, IDNA, no IP
+  literal, path, query or credentials), every DNS answer must be public, the
+  connection is pinned to the validated address (TLS still verified for the
+  domain) to defeat DNS rebinding, no redirects, no environment proxies,
+  bounded time and body size, and only short reason codes are returned to the UI.
 - The dashboard server (port 8100) now only accepts connections from the
   Supervisor Ingress proxy (`172.30.32.2`), as required by the Home Assistant
   add-on guidelines, and ignores forwarded-for headers. Other add-ons,

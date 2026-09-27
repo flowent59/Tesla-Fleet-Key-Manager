@@ -155,6 +155,28 @@
         }
     }
 
+    // Reason codes returned by /api/test (see domain_check.py).
+    const TEST_FAILURE_KEYS = {
+        no_domain: "test_fail_no_domain",
+        no_key: "status_key_missing",
+        invalid_domain: "test_fail_invalid_domain",
+        forbidden_address: "test_fail_forbidden_address",
+        dns_error: "test_fail_dns",
+        redirect: "test_fail_redirect",
+        timeout: "test_fail_timeout",
+        too_large: "test_fail_wrong_content",
+        wrong_content: "test_fail_wrong_content",
+    };
+
+    function failureMessage(data) {
+        const key = TEST_FAILURE_KEYS[data.reason] || "test_fail_unreachable";
+        let message = t(key);
+        if (data.status_code && data.reason !== "match") {
+            message += " (HTTP " + Number(data.status_code) + ")";
+        }
+        return message;
+    }
+
     async function testUrl() {
         const domain = document.getElementById("domain-input").value.trim();
         const resultEl = document.getElementById("test-result");
@@ -192,14 +214,13 @@
                 statusUrl.textContent = t("status_url_error");
             } else {
                 resultEl.className = "tfk-test-result show tfk-test-result--err";
-                resultEl.textContent = t("test_fail_unreachable") +
-                    (data.error ? " (" + data.error + ")" : "");
+                resultEl.textContent = failureMessage(data);
                 dotUrl.className = "tfk-dot tfk-dot--err";
                 statusUrl.textContent = t("status_url_error");
             }
         } catch (e) {
             resultEl.className = "tfk-test-result show tfk-test-result--err";
-            resultEl.textContent = t("test_fail_unreachable") + " (" + e.message + ")";
+            resultEl.textContent = t("test_fail_unreachable");
         } finally {
             btn.disabled = false;
             btn.textContent = originalText;

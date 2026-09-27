@@ -47,6 +47,11 @@
   "test_fail_unreachable": "✗ Impossible de joindre l'endpoint. Vérifiez votre reverse proxy.",
   "test_fail_wrong_content": "✗ Endpoint accessible, mais le contenu ne correspond pas à votre clé publique.",
   "test_fail_no_domain": "Veuillez d'abord configurer votre domaine public (configuration de l'add-on).",
+  "test_fail_invalid_domain": "✗ Domaine invalide. Saisissez uniquement un nom d'hôte public, ex. ha.example.com (HTTPS, sans port ni chemin).",
+  "test_fail_forbidden_address": "✗ Ce domaine pointe vers une adresse locale ou privée. Tesla a besoin d'une adresse HTTPS publique ; le test refuse les cibles internes.",
+  "test_fail_dns": "✗ Le domaine n'a pas pu être résolu (DNS).",
+  "test_fail_redirect": "✗ Le point d'accès répond par une redirection. Tesla exige que la clé soit servie directement, sans redirection.",
+  "test_fail_timeout": "✗ Le point d'accès n'a pas répondu à temps.",
 
   "proxy_intro": "Tesla exige que votre clé publique soit servie en HTTPS sur le chemin exact ci-dessous. Utilisez l'un des exemples pour configurer votre reverse proxy.",
   "proxy_path_label": "Chemin public requis",
