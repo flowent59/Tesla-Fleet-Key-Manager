@@ -59,7 +59,8 @@
             headers: { "Content-Type": "application/json" },
             ...options,
         });
-        if (!resp.ok && resp.status !== 400) {
+        // 400 (bad input) and 409 (key state conflict) carry a JSON explanation.
+        if (!resp.ok && resp.status !== 400 && resp.status !== 409) {
             throw new Error("API " + resp.status);
         }
         return resp.json();
@@ -95,14 +96,25 @@
     // Key management
     // -----------------------------------------------------------------
     function renderKeyState(info) {
-        const hasKey = info && info.exists;
-        document.getElementById("key-meta").style.display = hasKey ? "grid" : "none";
-        document.getElementById("pem-box").style.display = hasKey ? "block" : "none";
-        document.getElementById("key-empty").style.display = hasKey ? "none" : "block";
-        document.getElementById("btn-generate").style.display = hasKey ? "none" : "inline-flex";
-        document.getElementById("btn-regenerate").style.display = hasKey ? "inline-flex" : "none";
-        document.getElementById("btn-copy-pem").style.display = hasKey ? "inline-flex" : "none";
-        document.getElementById("btn-download").style.display = hasKey ? "inline-flex" : "none";
+        const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
+        const hasKey = state === "ok";
+        const show = (id, visible, display) => {
+            document.getElementById(id).style.display = visible ? (display || "inline-flex") : "none";
+        };
+        document.getElementById("key-section").dataset.keyState = state;
+        show("key-meta", hasKey, "grid");
+        show("pem-box", hasKey, "block");
+        show("key-empty", state === "missing", "block");
+        show("btn-generate", state === "missing");
+        show("btn-repair", Boolean(info && info.repairable));
+        show("btn-regenerate", state !== "missing");
+        show("btn-copy-pem", hasKey);
+        show("btn-download", hasKey);
+
+        const problem = document.getElementById("key-problem");
+        const hasProblem = state !== "ok" && state !== "missing";
+        problem.textContent = hasProblem ? t("key_state_" + state) : "";
+        problem.classList.toggle("show", hasProblem);
 
         const dotKey = document.getElementById("dot-key");
         const statusKey = document.getElementById("status-key");
@@ -112,31 +124,48 @@
             document.getElementById("key-fingerprint").textContent = info.fingerprint || "—";
             document.getElementById("key-created").textContent = info.created_at || "—";
             document.getElementById("pem-content").textContent = info.public_pem || "";
-        } else {
+        } else if (state === "missing") {
             dotKey.className = "tfk-dot tfk-dot--warn";
             statusKey.textContent = t("status_key_missing", "No key yet");
+        } else {
+            dotKey.className = "tfk-dot tfk-dot--err";
+            statusKey.textContent = t("status_key_problem", "Key needs attention");
         }
+    }
+
+    // Key endpoints answer the key info, or {ok: false, reason, key} (409).
+    function handleKeyResponse(data, successMessage) {
+        const info = data && data.ok === false ? data.key : data;
+        renderKeyState(info);
+        toast(data && data.ok === false ? t("key_state_" + data.reason) : successMessage);
+        refreshQr();
     }
 
     async function generateKey() {
         const btn = document.getElementById("btn-generate");
         btn.disabled = true;
         try {
-            const info = await api("api/key/generate", { method: "POST" });
-            renderKeyState(info);
-            toast(t("status_key_ok", "Key generated"));
-            // Refresh QR
-            refreshQr();
+            handleKeyResponse(await api("api/key/generate", { method: "POST" }),
+                t("status_key_ok", "Key generated"));
         } finally {
             btn.disabled = false;
         }
     }
 
     async function regenerateKey() {
-        const info = await api("api/key/regenerate", { method: "POST" });
-        renderKeyState(info);
-        toast(t("status_key_ok", "Key generated"));
-        refreshQr();
+        handleKeyResponse(await api("api/key/regenerate", { method: "POST" }),
+            t("status_key_ok", "Key generated"));
+    }
+
+    async function repairKey() {
+        const btn = document.getElementById("btn-repair");
+        btn.disabled = true;
+        try {
+            handleKeyResponse(await api("api/key/repair", { method: "POST" }),
+                t("key_repaired", "Public key rebuilt"));
+        } finally {
+            btn.disabled = false;
+        }
     }
 
     // -----------------------------------------------------------------
@@ -265,6 +294,7 @@
     // -----------------------------------------------------------------
     function bindEvents() {
         document.getElementById("btn-generate").addEventListener("click", generateKey);
+        document.getElementById("btn-repair").addEventListener("click", repairKey);
 
         document.getElementById("btn-regenerate").addEventListener("click", () => {
             document.getElementById("modal-regen").classList.add("show");
