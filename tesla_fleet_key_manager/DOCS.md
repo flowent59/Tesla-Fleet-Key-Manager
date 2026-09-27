@@ -44,60 +44,143 @@ Enables `/api/docs` (Swagger) and verbose logs. Disable in production.
 
 ## Reverse proxy
 
-The add-on cannot terminate TLS by itself. Configure **one** of the following in your existing reverse proxy (Home Assistant OS users: install the official *Nginx Proxy Manager* add-on or use your home router's reverse proxy).
+The add-on does not terminate TLS. Your existing reverse proxy must publish
+**one path only**:
 
-### Nginx / Nginx Proxy Manager
+```
+https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem  ->  http://192.168.1.10:8099/.well-known/appspecific/com.tesla.3p.public-key.pem
+```
 
-In the "Advanced" tab of the proxy host, add:
+Rules that apply to every proxy:
+
+- **Exact path, prefix kept.** Match only `/.well-known/appspecific/com.tesla.3p.public-key.pem` and forward it unchanged
+  (no prefix stripping, no rewrite). Do not publish `/.well-known/appspecific/`
+  as a whole, `/` or port 8100.
+- **HTTPS with a valid public certificate** (Let's Encrypt or similar) on the
+  domain you register with Tesla.
+- **No redirect, authentication, access list, geo/IP filter, WAF or bot
+  challenge, and no cache** on this path: Tesla's servers must get the PEM
+  directly with `200`. An HTTP→HTTPS redirect on port 80 is fine.
+- **Upstream address:** use the IP address of your Home Assistant host
+  (`192.168.1.10` in the examples) and port `8099`, which the add-on publishes
+  on the host. The `homeassistant` host name only resolves for containers on
+  the Home Assistant internal network.
+
+The snippets below are the files in
+[`app/proxy_examples/`](app/proxy_examples), also shown in the dashboard. The CI
+runs each of them through the real proxy and checks that the official path
+returns the exact PEM and that no other path (add-on API, health, traversal,
+legacy path…) reaches the add-on.
+
+### Nginx / Nginx Proxy Manager / NPMPlus
+
+In NPM/NPMPlus, open the proxy host for your domain (the one that already
+serves Home Assistant, with its SSL certificate), go to the **Advanced** tab
+and paste the block below. Plain Nginx: paste it inside the `server { … }`
+block of the domain.
 
 ```nginx
-location /.well-known/appspecific/ {
-    proxy_pass http://homeassistant:8099/.well-known/appspecific/;
+# Tesla Fleet public key: forward this exact path only, nothing else.
+# Nginx: paste inside your existing `server { ... }` block for ha.example.com.
+# Nginx Proxy Manager / NPMPlus: proxy host "ha.example.com" > Advanced tab.
+# Replace 192.168.1.10 with the IP address of your Home Assistant host.
+location = /.well-known/appspecific/com.tesla.3p.public-key.pem {
+    proxy_pass http://192.168.1.10:8099;
     proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_redirect off;
+    # Tesla must get the key directly: no login, no IP filtering here.
+    auth_basic off;
+    allow all;
 }
 ```
 
-Make sure this **precedes** your catch-all Home Assistant location.
-
-### Traefik
-
-```yaml
-labels:
-  - "traefik.enable=true"
-  - "traefik.http.routers.tesla.rule=Host(`your-domain.com`) && PathPrefix(`/.well-known/appspecific/`)"
-  - "traefik.http.routers.tesla.entrypoints=websecure"
-  - "traefik.http.routers.tesla.tls=true"
-  - "traefik.http.routers.tesla.tls.certresolver=letsencrypt"
-  - "traefik.http.services.tesla.loadbalancer.server.port=8099"
-```
+`location =` is an exact match: it takes precedence over your Home Assistant
+`location /` whatever the order. `auth_basic off` / `allow all` neutralise an
+access list inherited from the proxy host (NPMPlus *Access List*): Tesla cannot
+log in.
 
 ### Caddy
 
 ```caddy
-your-domain.com {
-    handle_path /.well-known/appspecific/* {
-        reverse_proxy homeassistant:8099
-    }
-    # … your other handlers (e.g. reverse_proxy homeassistant:8123) …
+# Tesla Fleet public key: exact path, prefix kept (use `handle`, never `handle_path`).
+# Replace 192.168.1.10 with the IP address of your Home Assistant host.
+ha.example.com {
+	handle /.well-known/appspecific/com.tesla.3p.public-key.pem {
+		reverse_proxy 192.168.1.10:8099
+	}
+	handle {
+		# Everything else: your usual Home Assistant proxy, for example
+		# reverse_proxy 192.168.1.10:8123
+		respond 404
+	}
 }
 ```
 
+Use `handle` and **not** `handle_path`: `handle_path` strips the matched
+prefix, so the add-on would receive the wrong path and answer `404`.
+
+### Traefik
+
+Dynamic configuration for the file provider (Home Assistant is not a Docker
+container managed by Traefik, so labels do not apply):
+
+```yaml
+# Tesla Fleet public key: Traefik dynamic configuration (file provider).
+# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+http:
+  routers:
+    tesla-fleet-key:
+      rule: "Host(`ha.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
+      entryPoints:
+        - websecure
+      service: tesla-fleet-key
+      priority: 1000
+      # Add `certResolver: <your resolver>` under tls to use Let's Encrypt.
+      tls: {}
+  services:
+    tesla-fleet-key:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.10:8099"
+```
+
+`Path` (not `PathPrefix`) matches only the Tesla file. Make sure no middleware
+(authentication, IP allow-list, redirect) is attached to the router or
+globally to the `websecure` entry point.
+
 ### Cloudflare Tunnel
 
-Add a public hostname route with:
+`config.yml` of `cloudflared` (or the equivalent *Public Hostname* entries in
+the Zero Trust dashboard, where **Path** is a regular expression):
 
-- **Path:** `/.well-known/appspecific/*`
-- **Service:** `http://homeassistant:8099`
+```yaml
+# Tesla Fleet public key: Cloudflare Tunnel (cloudflared config.yml ingress rules).
+# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+ingress:
+  - hostname: ha.example.com
+    path: ^/\.well-known/appspecific/com\.tesla\.3p\.public-key\.pem$
+    service: http://192.168.1.10:8099
+  - hostname: ha.example.com
+    service: http://192.168.1.10:8123
+  - service: http_status:404
+```
+
+Cloudflare specifics: exclude this path from **Cloudflare Access**, **Bot Fight
+Mode**, **Under Attack Mode** and any WAF *challenge* rule (add a WAF *skip*
+rule for the path if needed); Tesla cannot solve a challenge.
+
+### Split-horizon DNS
+
+If `ha.example.com` resolves to a LAN address inside your network, your local
+tests hit a different route than Tesla does. Always confirm from outside (for
+example a phone on mobile data) with the `curl` command below.
 
 ## Testing
 
 Use the **Test public URL** button in the dashboard, or manually:
 
 ```bash
-curl -v https://your-domain.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
 You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY-----`.
@@ -149,7 +232,7 @@ internal bridge.
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `Test public URL` → unreachable | Reverse proxy not forwarding `/.well-known/appspecific/` | Check proxy config & reload |
+| `Test public URL` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
 | `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
 | `404 Public key not generated yet` on the public URL | You haven't clicked **Generate key** | Open dashboard → Generate key |
 | Permission denied on `/config/tesla_fleet` | SELinux / AppArmor | Check add-on logs; apparmor profile is included |

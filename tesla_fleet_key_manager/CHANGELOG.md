@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Command-line test examples now use `GET` (`curl -fsS …`): the endpoint does not
   answer `HEAD`, so the previous `curl -I` example always reported `405`.
 
+### Changed
+- Reverse-proxy examples rewritten to publish **only** the Tesla path on port
+  8099: Nginx/NPMPlus (`location =`), Caddy (`handle`, the previous
+  `handle_path` example stripped the prefix and returned `404`), Traefik (file
+  provider, `Path`) and Cloudflare Tunnel (anchored path regex). The snippets
+  live in `app/proxy_examples/`, are shown as-is in the dashboard and docs, and
+  are run through the real proxies in CI.
+- Documentation: TLS, no redirect/authentication/challenge on the path,
+  NPMPlus access lists, Cloudflare specifics and split-horizon DNS.
+
 ### Security
 - The **Test public URL** check can no longer be used to reach internal
   resources (SSRF): strict host-name validation (HTTPS/443 only, IDNA, no IP

@@ -83,7 +83,7 @@ Then reload the add-on store.
 2. Open the web UI (ingress).
 3. Click **Generate key** — your EC key pair is created and persisted to `/config/tesla_fleet/`.
 4. Enter your **public domain** (e.g. `ha.example.com`) in the dashboard.
-5. Configure your reverse proxy to forward `/.well-known/appspecific/*` to `homeassistant:8099` — see snippets below.
+5. Configure your reverse proxy to forward exactly `/.well-known/appspecific/com.tesla.3p.public-key.pem` to `<HA host IP>:8099` — see snippets below.
 6. Click **Test public URL** → you should see ✓ **OK**.
 7. Register the URL `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem` with Tesla. 🎉
 
@@ -109,41 +109,87 @@ debug: false           # enables /api/docs and verbose logs
 
 ## 🛠 Reverse proxy examples
 
-### 🔵 Nginx / Nginx Proxy Manager
+Forward **only** `/.well-known/appspecific/com.tesla.3p.public-key.pem` to port **8099** of your Home Assistant host, over
+HTTPS. Replace `ha.example.com` with your domain and `192.168.1.10` with the IP
+address of your Home Assistant host. Never forward port 8100 (dashboard).
+These exact snippets are exercised by the CI against real Nginx, Caddy,
+Traefik and cloudflared; see [DOCS.md](tesla_fleet_key_manager/DOCS.md#reverse-proxy)
+for details (NPMPlus, Cloudflare, split-horizon DNS).
+
+### 🔵 Nginx / Nginx Proxy Manager / NPMPlus
 
 ```nginx
-location /.well-known/appspecific/ {
-    proxy_pass http://homeassistant:8099/.well-known/appspecific/;
+# Tesla Fleet public key: forward this exact path only, nothing else.
+# Nginx: paste inside your existing `server { ... }` block for ha.example.com.
+# Nginx Proxy Manager / NPMPlus: proxy host "ha.example.com" > Advanced tab.
+# Replace 192.168.1.10 with the IP address of your Home Assistant host.
+location = /.well-known/appspecific/com.tesla.3p.public-key.pem {
+    proxy_pass http://192.168.1.10:8099;
     proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
+    proxy_redirect off;
+    # Tesla must get the key directly: no login, no IP filtering here.
+    auth_basic off;
+    allow all;
 }
-```
-
-### 🟣 Traefik
-
-```yaml
-labels:
-  - "traefik.enable=true"
-  - "traefik.http.routers.tesla.rule=Host(`your-domain.com`) && PathPrefix(`/.well-known/appspecific/`)"
-  - "traefik.http.routers.tesla.entrypoints=websecure"
-  - "traefik.http.routers.tesla.tls=true"
-  - "traefik.http.services.tesla.loadbalancer.server.port=8099"
 ```
 
 ### 🟢 Caddy
 
 ```caddy
-your-domain.com {
-    handle_path /.well-known/appspecific/* {
-        reverse_proxy homeassistant:8099
-    }
+# Tesla Fleet public key: exact path, prefix kept (use `handle`, never `handle_path`).
+# Replace 192.168.1.10 with the IP address of your Home Assistant host.
+ha.example.com {
+	handle /.well-known/appspecific/com.tesla.3p.public-key.pem {
+		reverse_proxy 192.168.1.10:8099
+	}
+	handle {
+		# Everything else: your usual Home Assistant proxy, for example
+		# reverse_proxy 192.168.1.10:8123
+		respond 404
+	}
 }
+```
+
+### 🟣 Traefik (file provider)
+
+```yaml
+# Tesla Fleet public key: Traefik dynamic configuration (file provider).
+# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+http:
+  routers:
+    tesla-fleet-key:
+      rule: "Host(`ha.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
+      entryPoints:
+        - websecure
+      service: tesla-fleet-key
+      priority: 1000
+      # Add `certResolver: <your resolver>` under tls to use Let's Encrypt.
+      tls: {}
+  services:
+    tesla-fleet-key:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.10:8099"
+```
+
+### 🟠 Cloudflare Tunnel
+
+```yaml
+# Tesla Fleet public key: Cloudflare Tunnel (cloudflared config.yml ingress rules).
+# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+ingress:
+  - hostname: ha.example.com
+    path: ^/\.well-known/appspecific/com\.tesla\.3p\.public-key\.pem$
+    service: http://192.168.1.10:8099
+  - hostname: ha.example.com
+    service: http://192.168.1.10:8123
+  - service: http_status:404
 ```
 
 ### 🧪 Manual test
 
 ```bash
-curl -fsS https://your-domain.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 # Expected: HTTP 200 and a body starting with -----BEGIN PUBLIC KEY-----
 ```
 

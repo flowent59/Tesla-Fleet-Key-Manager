@@ -47,6 +47,20 @@ logger = logging.getLogger("tesla_fleet")
 APP_DIR = Path(__file__).parent
 STATIC_DIR = APP_DIR / "static"
 TEMPLATES_DIR = APP_DIR / "templates"
+PROXY_EXAMPLES_DIR = APP_DIR / "proxy_examples"
+
+# Reverse-proxy snippets shown in the dashboard. They are the very files the CI
+# smoke test runs through real Nginx, Caddy, Traefik and cloudflared.
+PROXY_EXAMPLE_FILES = {
+    "nginx": "nginx.conf",
+    "caddy": "Caddyfile",
+    "traefik": "traefik.yml",
+    "cloudflared": "cloudflared.yml",
+}
+PROXY_EXAMPLES = {
+    name: (PROXY_EXAMPLES_DIR / filename).read_text(encoding="utf-8").rstrip("\n")
+    for name, filename in PROXY_EXAMPLE_FILES.items()
+}
 
 PUBLIC_DOMAIN = os.environ.get("PUBLIC_DOMAIN", "").strip()
 LANGUAGE = os.environ.get("LANGUAGE", "auto").strip().lower()
@@ -125,6 +139,7 @@ async def dashboard(request: Request) -> HTMLResponse:
         "public_domain": PUBLIC_DOMAIN,
         "public_url": public_url,
         "well_known_path": WELL_KNOWN_PATH,
+        "proxy_examples": PROXY_EXAMPLES,
         "version": "1.0.0",
     }
     response = templates.TemplateResponse("dashboard.html", context)

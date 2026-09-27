@@ -1,0 +1,17 @@
+# Tesla Fleet public key: Traefik dynamic configuration (file provider).
+# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+http:
+  routers:
+    tesla-fleet-key:
+      rule: "Host(`ha.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
+      entryPoints:
+        - websecure
+      service: tesla-fleet-key
+      priority: 1000
+      # Add `certResolver: <your resolver>` under tls to use Let's Encrypt.
+      tls: {}
+  services:
+    tesla-fleet-key:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.10:8099"

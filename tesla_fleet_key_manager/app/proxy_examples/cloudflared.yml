@@ -1,0 +1,9 @@
+# Tesla Fleet public key: Cloudflare Tunnel (cloudflared config.yml ingress rules).
+# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+ingress:
+  - hostname: ha.example.com
+    path: ^/\.well-known/appspecific/com\.tesla\.3p\.public-key\.pem$
+    service: http://192.168.1.10:8099
+  - hostname: ha.example.com
+    service: http://192.168.1.10:8123
+  - service: http_status:404
