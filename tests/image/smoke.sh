@@ -68,7 +68,10 @@ migrated=$(docker run --rm --platform "$PLATFORM" --workdir /app \
 python3 -m migration && python3 -m migration &&
 python3 -c "import keys; i = keys.read_key_info(); print(i.state, i.fingerprint)"' | tail -1)
 echo "legacy=$expected migrated=$migrated"
-[ -n "$expected" ] && [ "$migrated" = "ok $expected" ] || { echo "::error::migration failed"; exit 1; }
+if [ -z "$expected" ] || [ "$migrated" != "ok $expected" ]; then
+    echo "::error::migration failed"
+    exit 1
+fi
 
 echo "== Container start (run.sh) and public endpoint"
 docker run -d --name "$NAME" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
