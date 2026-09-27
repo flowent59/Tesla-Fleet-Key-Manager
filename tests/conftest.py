@@ -1,7 +1,7 @@
 """Shared pytest fixtures.
 
 Every test runs against a throw-away key directory: nothing is ever read from
-or written to the real ``/config/tesla_fleet`` and no key material is stored in
+or written to the real key folder (``/config/keys``) and no key material is stored in
 the repository. No test performs a real network call.
 """
 from __future__ import annotations

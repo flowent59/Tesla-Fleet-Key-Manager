@@ -63,6 +63,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the current fingerprint (`{"confirm": ...}`) so an accidental or stale
   request cannot rotate the key.
 
+- **Key location**: keys now live in the add-on's own folder
+  (`addon_config`: `/addon_configs/<repository>_tesla_fleet_key_manager/keys/`).
+  Keys created by 1.0.0 in `/config/tesla_fleet/` are migrated automatically
+  at start-up (idempotent, verified byte for byte, fingerprint and creation
+  date kept); the old folder is left untouched as a rollback copy. The add-on
+  refuses to start if the migration fails.
+- **Least privilege**: Home Assistant's configuration is mapped read-only
+  (legacy migration only) instead of read-write; `ssl`, `hassio_api` and
+  `homeassistant_api` are no longer requested. Requires Home Assistant 2023.11+.
+- **AppArmor**: new profile based on the Home Assistant template (s6-overlay
+  init allowed, which the previous profile did not) with the add-on confined in
+  a child profile: its own folder read-write, the legacy key folder read-only,
+  nothing else of the Home Assistant configuration.
+
 ### Removed
 - `python-multipart`: unused (no form or upload in the add-on).
 - **Breaking:** 32-bit architectures `armv7`, `armhf` and `i386` are no longer

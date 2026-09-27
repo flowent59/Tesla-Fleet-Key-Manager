@@ -6,7 +6,11 @@ set -e
 # -----------------------------------------------------------------------------
 
 CONFIG_PATH=/data/options.json
-DATA_DIR=/config/tesla_fleet
+# /config = this add-on's own folder (addon_config), i.e.
+# /addon_configs/<repository>_tesla_fleet_key_manager on the host.
+DATA_DIR=/config/keys
+# Keys created by 1.0.0 (Home Assistant config folder, mapped read-only).
+LEGACY_DATA_DIR=/homeassistant/tesla_fleet
 PRIVATE_KEY="${DATA_DIR}/private.pem"
 PUBLIC_KEY="${DATA_DIR}/public.pem"
 
@@ -24,7 +28,7 @@ else
 fi
 
 export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE DEBUG
-export DATA_DIR PRIVATE_KEY PUBLIC_KEY
+export DATA_DIR PRIVATE_KEY PUBLIC_KEY LEGACY_DATA_DIR
 
 # Single source of truth for the Tesla path: app/constants.py
 WELL_KNOWN_PATH=$(cd /app && python3 -c 'from constants import WELL_KNOWN_PATH; print(WELL_KNOWN_PATH)')
@@ -46,6 +50,13 @@ mkdir -p "${DATA_DIR}"
 chmod 700 "${DATA_DIR}" || true
 
 cd /app
+
+# Move keys created by 1.0.0 into the add-on folder (idempotent, never touches
+# the legacy copy). Refuse to start rather than run without the user's keys.
+if ! python3 -m migration; then
+    echo "[error] Key migration failed; see the messages above. Nothing was deleted."
+    exit 1
+fi
 
 # Graceful shutdown — forward signals to children
 trap 'echo "[info] Shutting down…"; kill -TERM $PUBLIC_PID $UI_PID 2>/dev/null || true; wait' TERM INT

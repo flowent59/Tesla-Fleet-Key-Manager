@@ -49,7 +49,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 logger = logging.getLogger(__name__)
 
-DATA_DIR = Path(os.environ.get("DATA_DIR", "/config/tesla_fleet"))
+# /config is the add-on's own `addon_config` folder (see config.yaml).
+DATA_DIR = Path(os.environ.get("DATA_DIR", "/config/keys"))
 PRIVATE_KEY_PATH = Path(os.environ.get("PRIVATE_KEY", DATA_DIR / "private.pem"))
 PUBLIC_KEY_PATH = Path(os.environ.get("PUBLIC_KEY", DATA_DIR / "public.pem"))
 

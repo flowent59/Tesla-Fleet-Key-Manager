@@ -93,6 +93,6 @@
   "proxy_note_placeholders": "Remplacez ha.example.com par votre domaine et 192.168.1.10 par l'adresse IP de votre hôte Home Assistant.",
 
   "about_title": "À propos de cet add-on",
-  "about_body": "Tesla Fleet Key Manager génère une paire de clés EC prime256v1, la stocke en sécurité dans /config/tesla_fleet/, et sert la clé publique sur le port 8099 au chemin /.well-known/appspecific/com.tesla.3p.public-key.pem. Il ne vous reste qu'à exposer ce chemin en HTTPS.",
+  "about_body": "Tesla Fleet Key Manager génère une paire de clés EC prime256v1, la stocke en sécurité dans le dossier propre de l'add-on (addon_configs), et sert la clé publique sur le port 8099 au chemin /.well-known/appspecific/com.tesla.3p.public-key.pem. Il ne vous reste qu'à exposer ce chemin en HTTPS.",
   "about_open_source": "Open source sur GitHub"
 }

@@ -8,9 +8,16 @@ arch:
   - amd64
   - aarch64
 init: false
+# Least privilege: the add-on's own folder (keys) read-write, and Home Assistant's
+# configuration read-only, only to migrate keys created by 1.0.0 from
+# /homeassistant/tesla_fleet (AppArmor restricts that mount to this folder).
 map:
-  - config:rw
-  - ssl
+  - type: addon_config
+    read_only: false
+  - type: homeassistant_config
+    read_only: true
+# `addon_config` / `homeassistant_config` mappings need Home Assistant 2023.11+.
+homeassistant: "2023.11.0"
 ports:
   8099/tcp: 8099
 ports_description:
@@ -21,8 +28,6 @@ ingress_stream: false
 panel_icon: mdi:car-electric
 panel_title: "Tesla Fleet Key Manager"
 panel_admin: true
-hassio_api: true
-homeassistant_api: true
 host_network: false
 options:
   log_level: "info"

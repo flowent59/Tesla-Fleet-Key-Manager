@@ -43,11 +43,24 @@ docker run --rm --platform "$PLATFORM" --entrypoint pip3 "$IMAGE" check
 echo "== Application modules import and generate a throw-away key"
 docker run --rm --platform "$PLATFORM" --workdir /app -e DATA_DIR=/tmp/tfk \
     --entrypoint python3 "$IMAGE" -c '
-import constants, domain_check, i18n, ingress, keys, main, public_server
+import constants, domain_check, i18n, ingress, keys, main, migration, public_server
 info = keys.generate_keypair()
 assert info.exists and info.public_pem.startswith("-----BEGIN PUBLIC KEY-----")
 print("ok", info.fingerprint)
 '
+
+echo "== Migration of 1.0.0 keys (legacy folder mounted read-only, run twice)"
+legacy=$(mktemp -d)
+expected=$(docker run --rm --platform "$PLATFORM" --workdir /app -e DATA_DIR=/legacy \
+    -v "$legacy:/legacy" --entrypoint python3 "$IMAGE" \
+    -c 'import keys; print(keys.generate_keypair().fingerprint)' 2>/dev/null | tail -1)
+migrated=$(docker run --rm --platform "$PLATFORM" --workdir /app \
+    -e DATA_DIR=/config/keys -e LEGACY_DATA_DIR=/homeassistant/tesla_fleet \
+    -v "$legacy:/homeassistant/tesla_fleet:ro" --entrypoint sh "$IMAGE" -c '
+python3 -m migration && python3 -m migration &&
+python3 -c "import keys; i = keys.read_key_info(); print(i.state, i.fingerprint)"' | tail -1)
+echo "legacy=$expected migrated=$migrated"
+[ -n "$expected" ] && [ "$migrated" = "ok $expected" ] || { echo "::error::migration failed"; exit 1; }
 
 echo "== Container start (run.sh) and public endpoint"
 docker run -d --name "$NAME" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
