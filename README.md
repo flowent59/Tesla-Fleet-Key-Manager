@@ -103,7 +103,7 @@ debug: false           # enables /api/docs and verbose logs
 | Port | Purpose | Expose publicly? |
 | --- | --- | --- |
 | `8099` | Public Tesla well-known endpoint | ✅ yes (via reverse proxy + HTTPS) |
-| `8100` | Dashboard (ingress) | ❌ no — behind HA auth |
+| `8100` | Dashboard (ingress) | ❌ never — not published, accepts Home Assistant Ingress only |
 
 ---
 
@@ -152,7 +152,8 @@ curl -fsS https://your-domain.com/.well-known/appspecific/com.tesla.3p.public-ke
 ## 🔐 Security
 
 - The **private key** is stored in `/config/tesla_fleet/private.pem` with permissions `0600`.
-- Only the **public key** is ever served over the network.
+- Only the **public key** is ever served over the network: port 8099 answers the Tesla path and `/health`, nothing else.
+- The dashboard (key generation/rotation, port 8100) is **Ingress-only**: not published on the host, no CORS, and every connection not coming from the Supervisor Ingress proxy (`172.30.32.2`) is rejected with `403`.
 - The public endpoint accepts **GET only**, returns raw PEM, and sets `Cache-Control: no-store`.
 - No authentication and no redirects are performed on the public path — as required by Tesla.
 - The dashboard loads **no third-party code**: strict `Content-Security-Policy`, no CDN, no inline script.

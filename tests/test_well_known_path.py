@@ -29,13 +29,16 @@ def test_both_servers_use_the_shared_constant():
         assert "com.tesla" not in source, f"{module} hard-codes the Tesla path"
 
 
-@pytest.mark.parametrize("client_fixture", ["public_client", "admin_client"])
-def test_official_path_returns_exact_pem(request, client_fixture, generated_key, key_dir):
-    client = request.getfixturevalue(client_fixture)
-    resp = client.get(OFFICIAL_PATH)
+def test_official_path_returns_exact_pem(public_client, generated_key, key_dir):
+    resp = public_client.get(OFFICIAL_PATH)
     assert resp.status_code == 200
     assert resp.content == (key_dir / "public.pem").read_bytes()
     assert resp.content.startswith(b"-----BEGIN PUBLIC KEY-----")
+
+
+def test_dashboard_server_does_not_serve_the_public_key(admin_client, generated_key):
+    """Only port 8099 serves the key: the dashboard must never be proxied publicly."""
+    assert admin_client.get(OFFICIAL_PATH).status_code == 404
 
 
 @pytest.mark.parametrize("client_fixture", ["public_client", "admin_client"])

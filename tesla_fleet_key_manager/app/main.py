@@ -1,9 +1,10 @@
 """
 Tesla Fleet Key Manager — FastAPI application (UI + Ingress).
 
-Dashboard served on port 8100 (behind Home Assistant ingress auth).
-The public Tesla well-known endpoint is served by ``public_server.py``
-on port 8099 so that the reverse proxy can forward it over HTTPS.
+Dashboard served on port 8100, reachable only through Home Assistant Ingress
+(see ``ingress.py``). It is never published on the host nor meant to sit
+behind a public reverse proxy. The public Tesla well-known endpoint is served
+exclusively by ``public_server.py`` on port 8099.
 """
 from __future__ import annotations
 
@@ -15,7 +16,6 @@ from pathlib import Path
 import httpx
 import qrcode
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -28,6 +28,7 @@ from fastapi.templating import Jinja2Templates
 import i18n
 import keys as keys_module
 from constants import WELL_KNOWN_PATH
+from ingress import IngressOnlyMiddleware
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -82,12 +83,9 @@ app = FastAPI(
     openapi_url="/api/openapi.json" if DEBUG else None,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
+# No CORS middleware: the UI and its API share the Ingress origin, so no
+# cross-origin access is needed or allowed.
+app.add_middleware(IngressOnlyMiddleware)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -103,25 +101,6 @@ async def _on_startup() -> None:
         PUBLIC_DOMAIN or "<none>",
         LANGUAGE,
         DEBUG,
-    )
-
-
-# ===========================================================================
-# PUBLIC endpoint — also served here as a fallback (useful if the user points
-# their proxy at port 8100 too). The main public endpoint is on port 8099.
-# ===========================================================================
-@app.get(WELL_KNOWN_PATH, include_in_schema=False)
-async def serve_public_key() -> Response:
-    data = keys_module.read_public_pem_bytes()
-    if not data:
-        raise HTTPException(status_code=404, detail="Public key not generated yet")
-    return Response(
-        content=data,
-        media_type="application/x-pem-file",
-        headers={
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
     )
 
 
