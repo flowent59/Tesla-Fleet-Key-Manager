@@ -13,7 +13,6 @@ import logging
 import os
 from pathlib import Path
 
-import httpx
 import qrcode
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import (
@@ -24,7 +23,9 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
 
+import domain_check
 import i18n
 import keys as keys_module
 from constants import WELL_KNOWN_PATH
@@ -177,38 +178,28 @@ async def api_download_public() -> Response:
     )
 
 
+class PublicUrlTest(BaseModel):
+    domain: str | None = Field(default=None, max_length=domain_check.MAX_INPUT_LENGTH)
+
+
 @app.post("/api/test")
-async def api_test(payload: dict) -> JSONResponse:
-    """Test the public URL and verify it returns the exact public key."""
-    domain: str = (payload.get("domain") or PUBLIC_DOMAIN or "").strip()
+async def api_test(payload: PublicUrlTest) -> JSONResponse:
+    """Fetch the public URL and verify it returns the exact public key.
+
+    The domain typed in the dashboard is accepted (it may not be saved in the
+    add-on options yet), but only after the SSRF checks in ``domain_check``.
+    """
+    domain = (payload.domain or PUBLIC_DOMAIN or "").strip()
     if not domain:
         return JSONResponse({"ok": False, "reason": "no_domain"}, status_code=400)
 
-    url = _compute_public_url(domain)
     local_pem = keys_module.read_public_pem_bytes()
     if not local_pem:
         return JSONResponse({"ok": False, "reason": "no_key"}, status_code=400)
 
-    result: dict = {"url": url, "ok": False}
-    try:
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
-            resp = await client.get(url)
-        result["status_code"] = resp.status_code
-        if resp.status_code != 200:
-            result["reason"] = "unreachable"
-            return JSONResponse(result)
-
-        remote = resp.content.strip()
-        if remote == local_pem.strip():
-            result["ok"] = True
-            result["reason"] = "match"
-        else:
-            result["reason"] = "wrong_content"
-    except Exception as exc:
-        logger.warning("Test failed: %s", exc)
-        result["reason"] = "unreachable"
-        result["error"] = str(exc)
-    return JSONResponse(result)
+    result = await domain_check.check_public_key(domain, local_pem)
+    status_code = 400 if result.reason in ("invalid_domain", "forbidden_address") else 200
+    return JSONResponse(result.as_dict(), status_code=status_code)
 
 
 @app.get("/api/qr")

@@ -102,6 +102,26 @@ curl -v https://your-domain.com/.well-known/appspecific/com.tesla.3p.public-key.
 
 You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY-----`.
 
+### What the dashboard test accepts
+
+The **Test public URL** button makes the add-on itself fetch your URL, so the
+input is checked strictly to prevent it from being abused to reach your
+internal network (SSRF):
+
+- a public host name only (`ha.example.com` or `https://ha.example.com`):
+  HTTPS, port 443, no path, query, credentials or IP address;
+- every DNS answer must be a **public** address — domains resolving to
+  `127.0.0.1`, `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, link-local, CGNAT,
+  ULA IPv6… are refused (see *split-horizon DNS* below);
+- the connection goes to the address that was checked, redirects are **not**
+  followed (Tesla does not follow them either), environment proxies are
+  ignored, and time/size are bounded.
+
+**Split-horizon DNS:** if your domain resolves to a LAN address *inside* your
+network, the in-dashboard test reports "local or private address". That does
+not mean Tesla cannot reach you: run the `curl` above from outside your network
+(e.g. a phone on mobile data) instead.
+
 ## Security
 
 - `private.pem` is chmod `0600` and never served over HTTP.
