@@ -4,17 +4,20 @@
 
 Until a release has been published **and validated**, `config.yaml` declares
 no `image:`. The Home Assistant Supervisor then builds the add-on locally from
-`tesla_fleet_key_manager/Dockerfile`, using the base image of `build.yaml` for
-the host architecture (`amd64` or `aarch64`).
+`tesla_fleet_key_manager/Dockerfile`, whose `FROM` is a multi-arch Home
+Assistant base image (there is no `build.yaml`: the Supervisor no longer uses
+it since 2026.04).
 
-Once published, the images are:
+Once published, the image is a **multi-arch manifest** (the form recommended
+by Home Assistant, no `{arch}` placeholder):
 
 ```
-ghcr.io/flowent59/tesla-fleet-key-manager-{arch}:<version>
+ghcr.io/flowent59/tesla-fleet-key-manager:<version>
 ```
 
-where `{arch}` is `amd64` or `aarch64` and `<version>` is the `version` of
-`tesla_fleet_key_manager/config.yaml`. The Supervisor pulls exactly
+with the per-architecture images also tagged `<version>-amd64` and
+`<version>-aarch64`. `<version>` is the `version` of
+`tesla_fleet_key_manager/config.yaml`: the Supervisor pulls exactly
 `<image>:<version>`, so the tag must always equal the add-on version.
 
 ## Workflows
@@ -22,14 +25,15 @@ where `{arch}` is `amd64` or `aarch64` and `<version>` is the `version` of
 | Workflow | Trigger | Pushes? |
 | --- | --- | --- |
 | `CI` (`build.yml`) | pull requests, pushes to `main`, weekly | **never** |
-| `Release images` (`release.yml`) | GitHub release `vX.Y.Z` | `…-{arch}:X.Y.Z` |
-| `Release images` (`release.yml`) | manual run (*Run workflow*) | `…-test-{arch}:X.Y.Z-test.<run>` |
+| `Release images` (`release.yml`) | GitHub release `vX.Y.Z` | `…:X.Y.Z` (+ `-amd64`, `-aarch64`) |
+| `Release images` (`release.yml`) | manual run (*Run workflow*) | `…-test:X.Y.Z-test.<run>` |
 
 `Release images` builds each architecture for its real platform, runs
 `tests/image/smoke.sh` inside the image, and only then pushes **the image it
-tested**. Building runs with `contents: read`; only the publish job receives
-`packages: write`, and it does not check out or build any code. If one
-architecture fails, nothing is published.
+tested**, then assembles the multi-arch manifest. Building runs with
+`contents: read`; only the publish job receives `packages: write`, and it does
+not check out or build any code. If one architecture fails, nothing is
+published.
 
 ## Steps
 
@@ -37,17 +41,17 @@ architecture fails, nothing is published.
    `Unreleased` section of `tesla_fleet_key_manager/CHANGELOG.md` under that
    version. Merge to `main` with a green CI.
 2. **Test images:** Actions → *Release images* → *Run workflow* on `main`.
-   It publishes `ghcr.io/flowent59/tesla-fleet-key-manager-test-{arch}:X.Y.Z-test.<run>`.
-   To try them on a **test** Home Assistant instance, use a copy of the add-on
+   It publishes `ghcr.io/flowent59/tesla-fleet-key-manager-test:X.Y.Z-test.<run>`.
+   To try it on a **test** Home Assistant instance, use a copy of the add-on
    folder whose `config.yaml` has
-   `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test-{arch}"` and
+   `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` and
    `version: "X.Y.Z-test.<run>"`.
 3. **Release:** create a GitHub release with tag `vX.Y.Z` (exactly the
    `config.yaml` version, otherwise the workflow stops before building).
 4. **First publication only:** GHCR creates new packages as **private**. In the
-   package settings, make `tesla-fleet-key-manager-amd64` and
-   `tesla-fleet-key-manager-aarch64` public, otherwise the Supervisor cannot
-   pull them.
+   package settings, make `tesla-fleet-key-manager` (and the `-test` package if
+   you test from another machine) public, otherwise the Supervisor cannot pull
+   it.
 5. After checking that a real installation pulls and starts the published
    image, uncomment `image:` in `config.yaml` (and update
    `tests/test_workflows.py::test_no_phantom_image_in_config`). From then on,

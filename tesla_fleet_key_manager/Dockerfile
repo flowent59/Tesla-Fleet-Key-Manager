@@ -1,5 +1,9 @@
-ARG BUILD_FROM
-FROM ${BUILD_FROM}
+# Home Assistant maintained base image: multi-arch manifest (amd64, arm64) with a
+# pinned CPython and the Home Assistant musllinux wheel index preconfigured.
+# The FROM is a literal on purpose: since Supervisor 2026.04 build.yaml and
+# BUILD_FROM are no longer used, and older Supervisors pass a BUILD_FROM
+# without Python that must not replace this image.
+FROM ghcr.io/home-assistant/base-python:3.13-alpine3.24
 
 # Passed by the Home Assistant Supervisor (local build) and by the CI/release workflows.
 ARG BUILD_ARCH
@@ -38,6 +42,10 @@ LABEL \
     io.hass.arch="${BUILD_ARCH}" \
     io.hass.type="addon" \
     io.hass.version="${BUILD_VERSION}" \
-    maintainer="flowent59"
+    maintainer="flowent59" \
+    org.opencontainers.image.title="Tesla Fleet Key Manager" \
+    org.opencontainers.image.description="Tesla Fleet setup made simple" \
+    org.opencontainers.image.source="https://github.com/flowent59/Tesla-Fleet-Key-Manager" \
+    org.opencontainers.image.licenses="MIT"
 
 CMD ["/run.sh"]
