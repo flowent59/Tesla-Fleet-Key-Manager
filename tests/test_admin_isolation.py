@@ -38,12 +38,37 @@ OUTSIDERS = [
 ]
 
 
+LOOPBACK = ("127.0.0.1", "::1")
+
+
 @pytest.mark.parametrize("peer", OUTSIDERS)
 @pytest.mark.parametrize(("method", "path"), ADMIN_REQUESTS)
 def test_non_ingress_peers_are_rejected(admin_client_from, peer, method, path):
+    if (method, path) == ("GET", "/api/health") and peer in LOOPBACK:
+        pytest.skip("container health check, see test_loopback_may_only_read_health")
     resp = admin_client_from(peer).request(method, path)
     assert resp.status_code == 403
     assert "PUBLIC KEY" not in resp.text
+
+
+@pytest.mark.parametrize("peer", LOOPBACK)
+def test_loopback_may_only_read_health(admin_client_from, peer):
+    """/healthcheck.sh runs inside the container (#12): only GET /api/health is open to it."""
+    client = admin_client_from(peer)
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.text == "ok"
+    for method, path in ADMIN_REQUESTS:
+        if (method, path) != ("GET", "/api/health"):
+            assert client.request(method, path).status_code == 403, (method, path)
+    assert client.post("/api/health").status_code == 403
+    assert client.get("/api/health/").status_code == 403
+    assert client.get("/api/healthz").status_code == 403
+
+
+@pytest.mark.parametrize("peer", ["192.168.1.50", "172.30.33.7", "172.30.32.1", "2001:db8::1"])
+def test_health_is_not_open_to_other_peers(admin_client_from, peer):
+    assert admin_client_from(peer).get("/api/health").status_code == 403
 
 
 def test_rejected_generation_does_not_touch_keys(admin_client_from, key_dir):
@@ -134,6 +159,7 @@ def test_run_sh_dashboard_flags():
     block = re.search(r"python3 -m uvicorn main:app(.*?)&\n", RUN_SH, re.S)
     assert block, "dashboard uvicorn command not found in run.sh"
     flags = block.group(1)
-    assert "--port 8100" in flags
+    assert '--port "${UI_PORT}"' in flags
+    assert 'UI_PORT="${TFKM_UI_PORT:-8100}"' in RUN_SH
     assert "--no-proxy-headers" in flags
     assert "--forwarded-allow-ips" not in flags

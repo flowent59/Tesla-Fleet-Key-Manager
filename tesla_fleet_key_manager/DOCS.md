@@ -339,6 +339,40 @@ Out of scope: a compromised Home Assistant host or Supervisor, or a container
 with enough network privileges to spoof the Supervisor's address on the
 internal bridge.
 
+## Operation: start, stop and health
+
+What happens when the add-on runs, and what to look for in its log:
+
+1. **Start.** Options are read, the key folder is created (`0700`) and keys
+   created by 1.0.0 are migrated if needed. Both servers are then started and
+   the add-on waits until both answer; the log then shows
+   `[info] Ready: public endpoint on :8099, dashboard on :8100`.
+   If a server cannot start (port already in use, error at start-up), or if
+   they do not answer within 60 seconds, the add-on stops with an error
+   instead of running half-way.
+2. **Health.** A Docker health check runs every 15 seconds inside the
+   container: the public server must answer `/health` and the dashboard
+   `/api/health`. It only tells whether the servers answer; it never depends
+   on the key. A missing or damaged key is shown in the dashboard and does not
+   make the add-on unhealthy. The dashboard answers `/api/health` to the
+   container itself (loopback) only; every other page stays reserved to Ingress.
+3. **Failure.** If one server stops on its own (crash, killed…), the log
+   names it (`The public server (port 8099) exited unexpectedly`), the other
+   one is stopped and the add-on exits with an error code: Home Assistant
+   shows it as failed rather than silently half-running.
+4. **Stop.** On *Stop*, *Restart*, an update or a Home Assistant shutdown,
+   both servers are stopped (log: `Stop requested (SIGTERM)` then `Stopped`)
+   and the add-on exits with code `0`. A server that does not stop within
+   5 seconds is killed.
+
+**Watchdog.** Enable the *Watchdog* toggle on the add-on's *Info* page to let
+the Supervisor restart the add-on automatically when it fails (step 3) or
+stays unhealthy (step 2). Tesla fetches the public key when you register or
+pair, so an add-on that silently stopped would break those steps.
+
+Log levels: `trace` and `debug` are the same for the servers (`debug`),
+`notice` behaves like `info`, `fatal` like `critical`.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
@@ -347,6 +381,9 @@ internal bridge.
 | `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
 | `404 Public key not generated yet` on the public URL | You haven't clicked **Generate key** | Open dashboard → Generate key |
 | Add-on stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |
+| Add-on stops with "exited unexpectedly" | one of the two servers crashed | Read the lines above it in the log; enable the *Watchdog* to restart automatically |
+| Add-on stops with "did not answer within 60s" | the servers started but never answered (very slow storage or CPU) | Restart the add-on; report the log if it persists |
+| *Unhealthy* in the add-on info | a server no longer answers `/health` | Restart the add-on (automatic with the *Watchdog*); report the log |
 | AppArmor denial in the host log | a path the profile does not allow | Report it with the `journalctl _TRANSPORT="audit" -g apparmor` line |
 
 ## Changelog

@@ -11,6 +11,8 @@ from __future__ import annotations
 import io
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import qrcode
@@ -89,6 +91,23 @@ DASHBOARD_CSP = "; ".join(
 # ---------------------------------------------------------------------------
 # FastAPI app
 # ---------------------------------------------------------------------------
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Any exception here makes uvicorn exit non-zero: run.sh then stops the
+    # add-on instead of serving a dashboard that cannot reach its key store.
+    keys_module.ensure_data_dir()
+    info = keys_module.startup_check()
+    logger.info(
+        "Dashboard ready — key state=%s, domain=%s, language=%s, debug=%s",
+        info.state,
+        PUBLIC_DOMAIN or "<none>",
+        LANGUAGE,
+        DEBUG,
+    )
+    yield
+    logger.info("Dashboard stopped")
+
+
 app = FastAPI(
     title="Tesla Fleet Key Manager",
     description="Tesla Fleet setup made simple",
@@ -96,6 +115,7 @@ app = FastAPI(
     docs_url="/api/docs" if DEBUG else None,
     redoc_url=None,
     openapi_url="/api/openapi.json" if DEBUG else None,
+    lifespan=lifespan,
 )
 
 # No CORS middleware: the UI and its API share the Ingress origin, so no
@@ -106,17 +126,6 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
-@app.on_event("startup")
-async def _on_startup() -> None:
-    keys_module.ensure_data_dir()
-    info = keys_module.startup_check()
-    logger.info(
-        "Dashboard ready — key state=%s, domain=%s, language=%s, debug=%s",
-        info.state,
-        PUBLIC_DOMAIN or "<none>",
-        LANGUAGE,
-        DEBUG,
-    )
 
 
 # ===========================================================================

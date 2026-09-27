@@ -52,6 +52,13 @@ def test_profile_name_matches_slug():
     assert f"/run.sh cx -> {CONFIG['slug']}_app," in PROFILE
 
 
+def test_healthcheck_runs_in_the_confined_child_profile():
+    """The Docker HEALTHCHECK is exec'd under the outer profile, which has no network (#12)."""
+    assert f"/healthcheck.sh cx -> {CONFIG['slug']}_app," in PROFILE
+    outer = PROFILE.split("profile tesla_fleet_key_manager_app", 1)[0]
+    assert "network" not in " ".join(_rules(outer))
+
+
 def test_child_profile_cannot_write_home_assistant_config():
     rules = _rules(_child_profile())
     ha_rules = [r for r in rules if r.startswith("/homeassistant")]
@@ -67,15 +74,17 @@ def test_child_profile_cannot_write_home_assistant_config():
 def test_child_profile_allows_what_run_sh_executes():
     rules = " ".join(_rules(_child_profile()))
     for binary in ("/usr/bin/env ix", "/bin/bash ix", "/bin/busybox ix", "/usr/bin/jq ix",
-                   "/usr/local/bin/python3* ix"):
+                   "/usr/bin/curl ix", "/usr/local/bin/python3* ix", "/healthcheck.sh r"):
         assert binary in rules, binary
     assert "/config/** rwk" in rules
     assert "/app/** r" in rules
 
 
 def test_run_sh_paths_are_covered_by_the_profile():
-    data_dir = re.search(r"^DATA_DIR=(\S+)$", RUN_SH, re.M).group(1)
-    legacy = re.search(r"^LEGACY_DATA_DIR=(\S+)$", RUN_SH, re.M).group(1)
+    data_dir = re.search(r'^DATA_DIR="\$\{TFKM_DATA_DIR:-(\S+)\}"$', RUN_SH, re.M).group(1)
+    legacy = re.search(
+        r'^LEGACY_DATA_DIR="\$\{TFKM_LEGACY_DATA_DIR:-(\S+)\}"$', RUN_SH, re.M
+    ).group(1)
     assert data_dir.startswith("/config/")
     assert legacy == "/homeassistant/tesla_fleet"
     assert "python3 -m migration" in RUN_SH

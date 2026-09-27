@@ -86,7 +86,9 @@ def test_run_sh_derives_path_from_constant(tmp_path):
     """run.sh must print the path computed from constants.py, not a copy."""
     script = (ADDON_DIR / "rootfs" / "run.sh").read_text(encoding="utf-8")
     assert "com.tesla" not in script
-    match = re.search(r"^WELL_KNOWN_PATH=\$\(cd /app && (python3 -c '.*')\)$", script, re.M)
+    match = re.search(
+        r'^WELL_KNOWN_PATH=\$\(cd "\$\{APP_DIR\}" && (python3 -c \'.*\')\)$', script, re.M
+    )
     assert match, "run.sh no longer derives WELL_KNOWN_PATH from constants.py"
     out = subprocess.run(
         ["bash", "-c", match.group(1).replace("python3", "python")],
