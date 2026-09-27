@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - CI: Ruff is now blocking, tests run on every pull request, and the Docker
   image is built for every declared architecture with an independent status.
+- Docker image: depend on plain `uvicorn` instead of `uvicorn[standard]`; the unused
+  extras (`watchfiles`, `httptools`) have no wheel for armv7/armhf/i386 and broke
+  those builds.
 
 ## [1.0.0] - 2024
 
