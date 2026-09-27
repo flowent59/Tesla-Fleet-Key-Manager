@@ -3,8 +3,7 @@
 # Python: bump the pin in tesla_fleet_key_manager/app/requirements.in and
 # regenerate requirements.txt (see the header of requirements.in);
 # tests/test_manifests.py fails if the two files disagree.
-# Base images (build.yaml) are not tracked by Dependabot: check
-# ghcr.io/home-assistant/<arch>-base-python tags when bumping them.
+# The base image is the FROM of tesla_fleet_key_manager/Dockerfile.
 version: 2
 updates:
   - package-ecosystem: pip
@@ -24,6 +23,10 @@ updates:
     groups:
       python-dev:
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /tesla_fleet_key_manager
+    schedule:
+      interval: weekly
   - package-ecosystem: github-actions
     directory: /
     schedule:

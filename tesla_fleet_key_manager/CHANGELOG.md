@@ -18,9 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extras (`watchfiles`, `httptools`) have no prebuilt wheel on some platforms and
   broke the build.
 
-- Base image: Home Assistant `base-python` **3.13 / Alpine 3.24** (was
-  `base` 3.19 with Alpine's Python 3.11). Python packages are installed from
-  prebuilt wheels only, with `pip check`.
+- Base image: Home Assistant multi-arch `base-python` **3.13 / Alpine 3.24**
+  (was per-arch `base` 3.19 with Alpine's Python 3.11), set directly in the
+  Dockerfile; `build.yaml` removed (no longer used by the Supervisor since
+  2026.04). Python packages are installed from prebuilt wheels only, with
+  `pip check`.
 - Dependencies updated: FastAPI 0.141, Starlette 1.7, Uvicorn 0.54,
   cryptography 50, httpx 0.28, Jinja2 3.1.6, qrcode 8.2. This clears the known
   vulnerabilities of the previous set (Starlette, python-multipart, Jinja2).

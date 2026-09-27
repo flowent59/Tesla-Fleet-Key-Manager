@@ -9,7 +9,8 @@ import yaml
 from conftest import ADDON_DIR, APP_DIR, REPO_ROOT
 
 CONFIG = yaml.safe_load((ADDON_DIR / "config.yaml").read_text(encoding="utf-8"))
-BUILD = yaml.safe_load((ADDON_DIR / "build.yaml").read_text(encoding="utf-8"))
+DOCKERFILE = (ADDON_DIR / "Dockerfile").read_text(encoding="utf-8")
+FROM_IMAGE = re.search(r"^FROM\s+(\S+)", DOCKERFILE, re.M).group(1)
 
 
 def test_config_required_keys():
@@ -27,8 +28,18 @@ def test_ingress_port_is_not_published():
     assert str(CONFIG["ingress_port"]) not in published
 
 
-def test_build_covers_every_declared_arch():
-    assert set(BUILD["build_from"]) == set(CONFIG["arch"])
+def test_no_legacy_build_yaml():
+    """Supervisor >= 2026.04 ignores build.yaml: the Dockerfile is the only source."""
+    assert not (ADDON_DIR / "build.yaml").exists()
+
+
+def test_base_image_is_pinned_multi_arch_and_literal():
+    # Literal FROM: older Supervisors pass a BUILD_FROM (without Python) that
+    # must not be able to replace the base image.
+    assert "$" not in FROM_IMAGE
+    assert FROM_IMAGE.startswith("ghcr.io/home-assistant/base-python:"), FROM_IMAGE
+    assert not FROM_IMAGE.endswith(":latest")
+    assert len(re.findall(r"^FROM\s", DOCKERFILE, re.M)) == 1
 
 
 def test_arch_lists_are_consistent():
@@ -52,17 +63,8 @@ def _workflow():
     )
 
 
-def test_all_arches_use_the_same_base_image_tag():
-    tags = {image.rsplit(":", 1)[1] for image in BUILD["build_from"].values()}
-    assert len(tags) == 1, BUILD["build_from"]
-    for arch, image in BUILD["build_from"].items():
-        assert image.startswith(f"ghcr.io/home-assistant/{arch}-base-python:"), image
-
-
 def test_ci_tests_with_the_image_python_version():
-    image_python = re.search(
-        r"base-python:(\d+\.\d+)-", next(iter(BUILD["build_from"].values()))
-    ).group(1)
+    image_python = re.search(r"base-python:(\d+\.\d+)-", FROM_IMAGE).group(1)
     for name, job in _workflow()["jobs"].items():
         for step in job.get("steps", []):
             if "setup-python" in str(step.get("uses", "")):
