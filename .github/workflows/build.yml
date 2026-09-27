@@ -41,10 +41,14 @@ jobs:
         run: ruff check --output-format=github .
       - name: Byte-compile
         run: python -m compileall -q tesla_fleet_key_manager/app tests
-      - name: Shell syntax
+      - name: Shell syntax and ShellCheck
         run: |
           bash -n tesla_fleet_key_manager/rootfs/run.sh
+          bash -n tesla_fleet_key_manager/rootfs/healthcheck.sh
           bash -n tests/image/smoke.sh
+          shellcheck --version
+          shellcheck tesla_fleet_key_manager/rootfs/run.sh \
+            tesla_fleet_key_manager/rootfs/healthcheck.sh tests/image/smoke.sh
 
   test:
     name: Tests (pytest)

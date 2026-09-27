@@ -13,9 +13,17 @@ WELL_KNOWN="/.well-known/appspecific/com.tesla.3p.public-key.pem"
 
 cleanup() {
     docker logs "$NAME" >/tmp/tfk-smoke.log 2>&1 || true
-    docker rm -f "$NAME" >/dev/null 2>&1 || true
+    docker rm -f "$NAME" "$NAME-crash" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+
+# `docker logs ... | grep -q` is unreliable with pipefail: grep exits at the first
+# match and docker logs then fails with SIGPIPE. Read the logs first.
+logs_contain() {
+    local container=$1 pattern=$2 logs
+    logs=$(docker logs "$container" 2>&1)
+    grep -q -- "$pattern" <<<"$logs"
+}
 
 echo "== Image platform and Home Assistant labels"
 actual_platform=$(docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}}')
@@ -60,7 +68,10 @@ migrated=$(docker run --rm --platform "$PLATFORM" --workdir /app \
 python3 -m migration && python3 -m migration &&
 python3 -c "import keys; i = keys.read_key_info(); print(i.state, i.fingerprint)"' | tail -1)
 echo "legacy=$expected migrated=$migrated"
-[ -n "$expected" ] && [ "$migrated" = "ok $expected" ] || { echo "::error::migration failed"; exit 1; }
+if [ -z "$expected" ] || [ "$migrated" != "ok $expected" ]; then
+    echo "::error::migration failed"
+    exit 1
+fi
 
 echo "== Container start (run.sh) and public endpoint"
 docker run -d --name "$NAME" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
@@ -81,9 +92,52 @@ status=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18099${WELL_KN
 status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18099/api/status)
 [ "$status" = "404" ] || { echo "::error::admin API reachable on 8099 ($status)"; exit 1; }
 
-if docker logs "$NAME" 2>&1 | grep -q "Traceback"; then
+if logs_contain "$NAME" "Traceback"; then
     echo "::error::traceback in container logs"
     docker logs "$NAME"
     exit 1
 fi
+echo "== Docker HEALTHCHECK reports healthy (no key, both servers answering)"
+health=""
+for _ in $(seq 1 120); do
+    health=$(docker inspect -f '{{.State.Health.Status}}' "$NAME")
+    [ "$health" = "healthy" ] && break
+    sleep 1
+done
+if [ "$health" != "healthy" ]; then
+    echo "::error::container health is '$health'"
+    docker inspect -f '{{json .State.Health}}' "$NAME"
+    exit 1
+fi
+if logs_contain "$NAME" "Rejected dashboard request"; then
+    echo "::error::the health check is logged as a rejected dashboard request"
+    exit 1
+fi
+
+echo "== docker stop: both servers stop and the container exits 0"
+started=$(date +%s)
+docker stop -t 10 "$NAME" >/dev/null
+took=$(( $(date +%s) - started ))
+code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME")
+echo "exit code $code after ${took}s"
+docker logs "$NAME" 2>&1 | tail -n 5
+[ "$code" = "0" ] || { echo "::error::exit code $code on docker stop (the Supervisor expects 0)"; exit 1; }
+[ "$took" -lt 10 ] || { echo "::error::stop took ${took}s (killed by the timeout?)"; exit 1; }
+logs_contain "$NAME" "Stop requested (SIGTERM)" \
+    || { echo "::error::run.sh did not receive SIGTERM"; exit 1; }
+
+echo "== A crashed server stops the container with an error"
+docker run -d --name "$NAME-crash" --platform "$PLATFORM" "$IMAGE" >/dev/null
+for _ in $(seq 1 90); do
+    logs_contain "$NAME-crash" "\[info\] Ready:" && break
+    sleep 1
+done
+docker exec "$NAME-crash" pkill -9 -f "uvicorn public_server:app"
+timeout 30 docker wait "$NAME-crash" >/dev/null || { echo "::error::container still running"; exit 1; }
+code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME-crash")
+docker logs "$NAME-crash" 2>&1 | tail -n 5
+[ "$code" != "0" ] || { echo "::error::exit code 0 after a crash"; exit 1; }
+logs_contain "$NAME-crash" "The public server (port 8099) exited unexpectedly" \
+    || { echo "::error::crash not reported"; exit 1; }
+
 echo "Smoke test OK on $PLATFORM"

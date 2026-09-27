@@ -1,18 +1,46 @@
 #!/usr/bin/env bash
-set -e
-
 # -----------------------------------------------------------------------------
 # Tesla Fleet Key Manager - entrypoint
+#
+# Runs as the image CMD under s6-overlay (/init). With S6_CMD_RECEIVE_SIGNALS=1
+# (Dockerfile) `docker stop` sends SIGTERM to this script first; it stops both
+# servers and exits 0, which the Supervisor expects from a clean stop.
+# If either server dies on its own, the other one is stopped too and the script
+# exits non-zero, so the container (and the add-on state) shows the failure
+# and the Supervisor watchdog, when enabled, restarts the add-on.
+#
+# The TFKM_* variables only exist for the lifecycle tests (tests/test_run_lifecycle.py);
+# Home Assistant never sets them.
 # -----------------------------------------------------------------------------
+set -e
 
-CONFIG_PATH=/data/options.json
+# Stop requests are recorded and handled between steps: bash runs a trap only
+# once the current foreground command (e.g. the migration) has finished.
+STOP_SIGNAL=""
+PUBLIC_PID=""
+UI_PID=""
+for sig in TERM INT QUIT HUP PWR; do
+    # shellcheck disable=SC2064  # expand $sig now
+    trap "STOP_SIGNAL=${sig}" "${sig}"
+done
+trap '' USR1 USR2
+
+CONFIG_PATH="${TFKM_CONFIG_PATH:-/data/options.json}"
 # /config = this add-on's own folder (addon_config), i.e.
 # /addon_configs/<repository>_tesla_fleet_key_manager on the host.
-DATA_DIR=/config/keys
+DATA_DIR="${TFKM_DATA_DIR:-/config/keys}"
 # Keys created by 1.0.0 (Home Assistant config folder, mapped read-only).
-LEGACY_DATA_DIR=/homeassistant/tesla_fleet
+LEGACY_DATA_DIR="${TFKM_LEGACY_DATA_DIR:-/homeassistant/tesla_fleet}"
 PRIVATE_KEY="${DATA_DIR}/private.pem"
 PUBLIC_KEY="${DATA_DIR}/public.pem"
+APP_DIR="${TFKM_APP_DIR:-/app}"
+PUBLIC_PORT="${TFKM_PUBLIC_PORT:-8099}"
+UI_PORT="${TFKM_UI_PORT:-8100}"
+# Time allowed for both servers to answer after start, and for them to exit
+# after SIGTERM before SIGKILL (the Supervisor's own stop timeout is 10 s).
+READY_TIMEOUT="${TFKM_READY_TIMEOUT:-60}"
+STOP_GRACE="${TFKM_STOP_GRACE:-5}"
+HEALTHCHECK="${TFKM_HEALTHCHECK:-/healthcheck.sh}"
 
 # Read options (fallbacks if jq/options.json unavailable)
 if [ -f "${CONFIG_PATH}" ]; then
@@ -31,7 +59,7 @@ export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE DEBUG
 export DATA_DIR PRIVATE_KEY PUBLIC_KEY LEGACY_DATA_DIR
 
 # Single source of truth for the Tesla path: app/constants.py
-WELL_KNOWN_PATH=$(cd /app && python3 -c 'from constants import WELL_KNOWN_PATH; print(WELL_KNOWN_PATH)')
+WELL_KNOWN_PATH=$(cd "${APP_DIR}" && python3 -c 'from constants import WELL_KNOWN_PATH; print(WELL_KNOWN_PATH)')
 
 echo "╔══════════════════════════════════════════════════════════════╗"
 echo "║          Tesla Fleet Key Manager - Starting...              ║"
@@ -42,14 +70,14 @@ echo "[info] Public domain   : ${PUBLIC_DOMAIN:-<not configured>}"
 echo "[info] Language        : ${LANGUAGE}"
 echo "[info] Debug           : ${DEBUG}"
 echo "[info] Data directory  : ${DATA_DIR}"
-echo "[info] Public endpoint : :8099${WELL_KNOWN_PATH}"
-echo "[info] Dashboard       : :8100 (HA ingress)"
+echo "[info] Public endpoint : :${PUBLIC_PORT}${WELL_KNOWN_PATH}"
+echo "[info] Dashboard       : :${UI_PORT} (HA ingress)"
 
 # Create persistent data directory with strict perms
 mkdir -p "${DATA_DIR}"
 chmod 700 "${DATA_DIR}" || true
 
-cd /app
+cd "${APP_DIR}"
 
 # Move keys created by 1.0.0 into the add-on folder (idempotent, never touches
 # the legacy copy). Refuse to start rather than run without the user's keys.
@@ -58,8 +86,17 @@ if ! python3 -m migration; then
     exit 1
 fi
 
-# Graceful shutdown — forward signals to children
-trap 'echo "[info] Shutting down…"; kill -TERM $PUBLIC_PID $UI_PID 2>/dev/null || true; wait' TERM INT
+stop_requested() {
+    if [ -n "${STOP_SIGNAL}" ]; then
+        echo "[info] Stop requested (SIG${STOP_SIGNAL})"
+        return 0
+    fi
+    return 1
+}
+
+if stop_requested; then
+    exit 0
+fi
 
 # Map "trace" to "debug" for uvicorn
 UVICORN_LOG_LEVEL="${LOG_LEVEL}"
@@ -67,34 +104,117 @@ UVICORN_LOG_LEVEL="${LOG_LEVEL}"
 [ "${UVICORN_LOG_LEVEL}" = "notice" ] && UVICORN_LOG_LEVEL="info"
 [ "${UVICORN_LOG_LEVEL}" = "fatal" ] && UVICORN_LOG_LEVEL="critical"
 
-# Start PUBLIC server on port 8099 (Tesla well-known)
+# Start PUBLIC server (Tesla well-known)
 python3 -m uvicorn public_server:app \
     --host 0.0.0.0 \
-    --port 8099 \
+    --port "${PUBLIC_PORT}" \
     --log-level "${UVICORN_LOG_LEVEL}" \
+    --timeout-graceful-shutdown 3 \
     --no-access-log &
 PUBLIC_PID=$!
 
-# Start INGRESS dashboard on port 8100.
+# Start INGRESS dashboard.
 # Not published on the host (see config.yaml); it only accepts connections from
 # the Supervisor Ingress proxy (172.30.32.2, enforced in app/ingress.py).
 # --no-proxy-headers: the client address is always the TCP peer, never a value
 # taken from X-Forwarded-For.
 python3 -m uvicorn main:app \
     --host 0.0.0.0 \
-    --port 8100 \
+    --port "${UI_PORT}" \
     --no-proxy-headers \
     --log-level "${UVICORN_LOG_LEVEL}" \
+    --timeout-graceful-shutdown 3 \
     --no-access-log &
 UI_PID=$!
 
 echo "[info] Public server PID: ${PUBLIC_PID}"
 echo "[info] Dashboard  PID   : ${UI_PID}"
 
-# Wait for either process to exit
-wait -n $PUBLIC_PID $UI_PID
-EXIT_CODE=$?
-echo "[warn] A child process exited (code=${EXIT_CODE}); stopping the other…"
-kill -TERM $PUBLIC_PID $UI_PID 2>/dev/null || true
-wait
-exit $EXIT_CODE
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+
+# Stop both servers: SIGTERM, then SIGKILL after STOP_GRACE seconds.
+stop_servers() {
+    local pid waited=0
+    for pid in "${PUBLIC_PID}" "${UI_PID}"; do
+        alive "${pid}" && kill -TERM "${pid}" 2>/dev/null
+    done
+    while alive "${PUBLIC_PID}" || alive "${UI_PID}"; do
+        if [ "${waited}" -ge $((STOP_GRACE * 10)) ]; then
+            echo "[warn] A server did not stop within ${STOP_GRACE}s; killing it"
+            for pid in "${PUBLIC_PID}" "${UI_PID}"; do
+                alive "${pid}" && kill -KILL "${pid}" 2>/dev/null
+            done
+            break
+        fi
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    # Reap both children (no zombies); their status no longer matters.
+    wait "${PUBLIC_PID}" "${UI_PID}" 2>/dev/null || true
+}
+
+clean_stop() {
+    stop_servers
+    echo "[info] Stopped"
+    exit 0
+}
+
+# A server exited on its own: report which one, stop the other, exit non-zero.
+server_died() {
+    local code=$1 name
+    # s6 or `docker stop` may signal every process at once: a stop request
+    # that arrives together with the servers' exit is still a clean stop.
+    sleep 0.5
+    stop_requested && clean_stop
+    if ! alive "${PUBLIC_PID}"; then
+        name="public server (port ${PUBLIC_PORT})"
+    else
+        name="dashboard (port ${UI_PORT})"
+    fi
+    echo "[error] The ${name} exited unexpectedly (code=${code}); stopping the add-on"
+    stop_servers
+    # Never report success for an unexpected exit, so the add-on shows as failed.
+    [ "${code}" -eq 0 ] && code=1
+    exit "${code}"
+}
+
+# From here on, exit codes are handled explicitly.
+set +e
+
+# Readiness: both servers must answer before the add-on is reported as started.
+ready=0
+for _ in $(seq 1 $((READY_TIMEOUT * 2))); do
+    stop_requested && clean_stop
+    if ! alive "${PUBLIC_PID}" || ! alive "${UI_PID}"; then
+        break
+    fi
+    if TFKM_PUBLIC_PORT="${PUBLIC_PORT}" TFKM_UI_PORT="${UI_PORT}" \
+            "${HEALTHCHECK}" >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
+    sleep 0.5
+done
+if [ "${ready}" != 1 ]; then
+    if ! alive "${PUBLIC_PID}" || ! alive "${UI_PID}"; then
+        # One of them could not start (port in use, import error...).
+        wait -n "${PUBLIC_PID}" "${UI_PID}"
+        server_died $?
+    fi
+    echo "[error] The servers did not answer within ${READY_TIMEOUT}s; stopping the add-on"
+    stop_servers
+    exit 1
+fi
+echo "[info] Ready: public endpoint on :${PUBLIC_PORT}, dashboard on :${UI_PORT}"
+
+# Supervise: wait for either server to exit, or for a stop request.
+while true; do
+    wait -n "${PUBLIC_PID}" "${UI_PID}"
+    code=$?
+    stop_requested && clean_stop
+    # wait -n returns > 128 when interrupted by a signal we do not stop on.
+    if alive "${PUBLIC_PID}" && alive "${UI_PID}"; then
+        continue
+    fi
+    server_died "${code}"
+done

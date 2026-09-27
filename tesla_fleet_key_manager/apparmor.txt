@@ -28,8 +28,9 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
   # Add-on options
   /data/** rw,
 
-  # The add-on: run.sh and everything it starts
+  # The add-on: run.sh and everything it starts, and the Docker HEALTHCHECK
   /run.sh cx -> tesla_fleet_key_manager_app,
+  /healthcheck.sh cx -> tesla_fleet_key_manager_app,
 
   profile tesla_fleet_key_manager_app flags=(attach_disconnected,mediate_deleted) {
     #include <abstractions/base>
@@ -40,10 +41,12 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
 
     # Entrypoint and the programs it runs
     /run.sh r,
+    /healthcheck.sh r,
     /usr/bin/env ix,
     /bin/bash ix,
     /bin/busybox ix,
     /usr/bin/jq ix,
+    /usr/bin/curl ix,
     /usr/local/bin/python3* ix,
 
     # Runtime libraries (musl, OpenSSL, CPython and site-packages)

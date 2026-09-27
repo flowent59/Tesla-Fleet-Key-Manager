@@ -9,7 +9,10 @@ FROM ghcr.io/home-assistant/base-python:3.13-alpine3.24
 ARG BUILD_ARCH
 ARG BUILD_VERSION
 
+# S6_CMD_RECEIVE_SIGNALS: `docker stop` sends SIGTERM to run.sh (the CMD) rather
+# than to s6's pid 1, so run.sh stops both servers cleanly and exits 0.
 ENV LANG=C.UTF-8 \
+    S6_CMD_RECEIVE_SIGNALS=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -32,7 +35,13 @@ COPY app /app
 # Copy root filesystem (services, scripts)
 COPY rootfs /
 
-RUN chmod a+x /run.sh
+RUN chmod a+x /run.sh /healthcheck.sh
+
+# Both servers must answer (never depends on the key). The Supervisor waits for
+# "healthy" when starting the add-on, and its watchdog, when enabled, restarts
+# an "unhealthy" one.
+HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=3 \
+    CMD ["/healthcheck.sh"]
 
 EXPOSE 8099 8100
 

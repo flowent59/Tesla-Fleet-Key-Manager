@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Automated test suite (`pytest`) covering key storage, both HTTP servers,
   translations and add-on manifests; development commands documented in the README.
+- Docker `HEALTHCHECK` (`/healthcheck.sh`, every 15 s): both servers must answer;
+  independent of the key state. The Supervisor waits for it at start and its
+  watchdog restarts an unhealthy add-on. The dashboard answers `GET /api/health`
+  to loopback clients for this purpose; everything else remains Ingress-only.
+- Lifecycle tests of `run.sh` (signals, crashes, start-up failures, restart)
+  and image smoke tests for `docker stop` (exit code 0), health and crashes.
 
 ### Changed
 - CI: Ruff is now blocking, tests run on every pull request, and the Docker
@@ -85,6 +91,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compiled in the image). Supported: `amd64` and `aarch64`.
 
 ### Fixed
+- Start and stop of the two servers (#12): the add-on now waits until both
+  servers answer before reporting "ready", stops with an error that names the
+  failed server when one of them dies (even with a "clean" exit), and on stop
+  forwards SIGTERM, waits at most 5 s and exits with code 0 (SIGTERM goes to
+  `run.sh` first: `S6_CMD_RECEIVE_SIGNALS=1`). The start-up hook moved from the
+  deprecated `on_event` to a FastAPI lifespan.
 - **Breaking:** the public key is now served at the path Tesla actually reads,
   `/.well-known/appspecific/com.tesla.3p.public-key.pem` (was
   `…/com.tesla.public-key.pem`, which Tesla never requests). The old path now

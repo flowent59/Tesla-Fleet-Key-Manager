@@ -124,3 +124,16 @@ def test_requirements_are_pinned():
         line = line.strip()
         if line and not line.startswith("#"):
             assert "==" in line, line
+
+
+def test_dockerfile_lifecycle_settings():
+    """#12: run.sh receives `docker stop`, and the Supervisor sees the servers' health."""
+    assert re.search(r"^\s+S6_CMD_RECEIVE_SIGNALS=1 \\$", DOCKERFILE, re.M)
+    healthcheck = re.search(r"^HEALTHCHECK (.*?)\n\s+CMD \[\"/healthcheck.sh\"\]$", DOCKERFILE,
+                            re.M | re.S)
+    assert healthcheck, "HEALTHCHECK running /healthcheck.sh not found"
+    options = dict(re.findall(r"--([a-z-]+)=(\S+)", healthcheck.group(1)))
+    assert set(options) == {"interval", "timeout", "start-period", "retries"}
+    # --start-interval needs Docker 25+: not used, the Supervisor may build with an older one.
+    assert "chmod a+x /run.sh /healthcheck.sh" in DOCKERFILE
+    assert CONFIG.get("init") is False  # s6-overlay (/init) is PID 1, it reaps orphans
