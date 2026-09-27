@@ -93,6 +93,15 @@ def test_release_image_name_matches_documentation():
     text = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     releasing = (REPO_ROOT / "RELEASING.md").read_text(encoding="utf-8")
     config_text = (ADDON_DIR / "config.yaml").read_text(encoding="utf-8")
-    assert 'prefix="ghcr.io/$owner/tesla-fleet-key-manager"' in text
-    assert "ghcr.io/flowent59/tesla-fleet-key-manager-{arch}" in releasing
-    assert '# image: "ghcr.io/flowent59/tesla-fleet-key-manager-{arch}"' in config_text
+    assert 'image="ghcr.io/$owner/tesla-fleet-key-manager"' in text
+    assert "ghcr.io/flowent59/tesla-fleet-key-manager:<version>" in releasing
+    assert '# image: "ghcr.io/flowent59/tesla-fleet-key-manager"' in config_text
+
+
+def test_release_publishes_a_multi_arch_manifest():
+    release = _load(REPO_ROOT / ".github" / "workflows" / "release.yml")
+    runs = " ".join(str(s.get("run", "")) for s in release["jobs"]["publish"]["steps"])
+    archs = {e["arch"] for e in release["jobs"]["build"]["strategy"]["matrix"]["include"]}
+    assert "docker buildx imagetools create" in runs
+    for arch in archs:
+        assert arch in runs, arch

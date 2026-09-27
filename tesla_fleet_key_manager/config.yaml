@@ -34,8 +34,8 @@ schema:
   public_domain: "str?"
   language: "list(auto|en|fr)"
   debug: "bool"
-# No `image:` yet: the Supervisor builds the add-on locally from the Dockerfile
-# and build.yaml. Declaring the GHCR image before it is published would make
-# every installation fail. Add it back once a release has been published and
-# validated (see RELEASING.md):
-# image: "ghcr.io/flowent59/tesla-fleet-key-manager-{arch}"
+# No `image:` yet: the Supervisor builds the add-on locally from the Dockerfile.
+# Declaring the GHCR image before it is published would make every
+# installation fail. Add it back once a release has been published and
+# validated (see RELEASING.md). Multi-arch manifest, no {arch} placeholder:
+# image: "ghcr.io/flowent59/tesla-fleet-key-manager"
