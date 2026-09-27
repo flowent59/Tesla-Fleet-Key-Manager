@@ -44,12 +44,44 @@ def generated_key(key_dir: Path) -> keys_module.KeyInfo:
     return keys_module.generate_keypair()
 
 
+SUPERVISOR_IP = "172.30.32.2"
+
+
+def as_peer(app, host: str):
+    """Wrap an ASGI app so that requests appear to come from ``host``."""
+
+    async def wrapped(scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            scope = {**scope, "client": (host, 40000)}
+        await app(scope, receive, send)
+
+    return wrapped
+
+
 @pytest.fixture
 def admin_client() -> Iterator[TestClient]:
+    """Dashboard client reached the legitimate way: through Supervisor Ingress."""
     import main
 
-    with TestClient(main.app) as client:
+    with TestClient(as_peer(main.app, SUPERVISOR_IP)) as client:
         yield client
+
+
+@pytest.fixture
+def admin_client_from():
+    """Factory: dashboard client whose TCP peer is an arbitrary address."""
+    import main
+
+    clients: list[TestClient] = []
+
+    def _make(host: str) -> TestClient:
+        client = TestClient(as_peer(main.app, host))
+        clients.append(client)
+        return client
+
+    yield _make
+    for client in clients:
+        client.close()
 
 
 @pytest.fixture

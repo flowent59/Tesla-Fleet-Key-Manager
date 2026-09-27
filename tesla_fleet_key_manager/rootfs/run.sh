@@ -64,10 +64,15 @@ python3 -m uvicorn public_server:app \
     --no-access-log &
 PUBLIC_PID=$!
 
-# Start INGRESS dashboard on port 8100
+# Start INGRESS dashboard on port 8100.
+# Not published on the host (see config.yaml); it only accepts connections from
+# the Supervisor Ingress proxy (172.30.32.2, enforced in app/ingress.py).
+# --no-proxy-headers: the client address is always the TCP peer, never a value
+# taken from X-Forwarded-For.
 python3 -m uvicorn main:app \
     --host 0.0.0.0 \
     --port 8100 \
+    --no-proxy-headers \
     --log-level "${UVICORN_LOG_LEVEL}" \
     --no-access-log &
 UI_PID=$!

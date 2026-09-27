@@ -14,7 +14,13 @@ This add-on provides everything needed to satisfy Tesla's Fleet API **public key
 | Port | Role | Should be exposed publicly? |
 |------|------|-----------------------------|
 | 8099 | Tesla well-known endpoint (raw PEM) | ✅ Yes — through your reverse proxy, over HTTPS |
-| 8100 | Dashboard (ingress only)            | ❌ No — only behind Home Assistant auth |
+| 8100 | Dashboard (ingress only)            | ❌ Never — not published on the host, Ingress only |
+
+Port 8099 answers **only** the Tesla well-known path and `/health`; every other
+path returns `404`. Port 8100 (key generation and rotation) is never published
+and rejects every connection that does not come from the Home Assistant
+Supervisor Ingress proxy (`172.30.32.2`), as required by the Home Assistant
+add-on guidelines. Do **not** point a reverse proxy at port 8100.
 
 ## Options
 
@@ -105,6 +111,19 @@ You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY--
 - The dashboard only runs code shipped with the add-on: it is served with a strict
   `Content-Security-Policy` (`script-src 'self'`, no inline script, no third-party
   origin), and automated tests fail if an external script or stylesheet is added.
+
+### Threat model
+
+| Who / where | What they can reach | Why |
+|-------------|---------------------|-----|
+| Internet, through your reverse proxy | the public key on 8099 only | the proxy forwards the single Tesla path; 8099 has no other route |
+| LAN clients | 8099 (published on the host) | 8100 is not published on the host |
+| Other add-ons / containers on the `hassio` network | nothing on 8100 (`403`) | only the Supervisor Ingress address `172.30.32.2` is accepted; `X-Forwarded-For` & co. are ignored |
+| Home Assistant users | the dashboard, through Ingress | Home Assistant authenticates them; `panel_admin: true` limits the panel to administrators |
+
+Out of scope: a compromised Home Assistant host or Supervisor, or a container
+with enough network privileges to spoof the Supervisor's address on the
+internal bridge.
 
 ## Troubleshooting
 

@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer `HEAD`, so the previous `curl -I` example always reported `405`.
 
 ### Security
+- The dashboard server (port 8100) now only accepts connections from the
+  Supervisor Ingress proxy (`172.30.32.2`), as required by the Home Assistant
+  add-on guidelines, and ignores forwarded-for headers. Other add-ons,
+  containers or LAN clients reaching it directly get `403`.
+- Removed the permissive CORS policy (`Access-Control-Allow-Origin: *`) and the
+  fallback copy of the public-key route from the dashboard server: the key is
+  served by port 8099 only.
 - Removed a third-party script (`sites.super.myninja.ai/_assets/ninja-daytona-script.js`)
   that was loaded by the dashboard `<head>` although the add-on does not need it.
 - The dashboard is now served with a strict `Content-Security-Policy`
