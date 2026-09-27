@@ -55,10 +55,15 @@
 
   "proxy_intro": "Tesla exige que votre clé publique soit servie en HTTPS sur le chemin exact ci-dessous. Utilisez l'un des exemples pour configurer votre reverse proxy.",
   "proxy_path_label": "Chemin public requis",
-  "proxy_nginx": "Nginx / Nginx Proxy Manager",
+  "proxy_nginx": "Nginx / NPMPlus",
   "proxy_traefik": "Traefik",
   "proxy_caddy": "Caddy",
+  "proxy_cloudflared": "Cloudflare Tunnel",
   "proxy_test": "Test en ligne de commande",
+  "proxy_note_exact": "Ne transférez que ce chemin exact vers le port 8099 de votre hôte Home Assistant, en HTTPS avec un certificat public valide.",
+  "proxy_note_direct": "Aucune redirection, authentification, liste d'accès, challenge WAF/anti-bot ni règle de cache sur ce chemin : Tesla doit recevoir la clé directement.",
+  "proxy_note_admin": "Ne transférez jamais le port 8100 ni aucun autre chemin vers cet add-on : le tableau de bord n'est accessible que via Home Assistant.",
+  "proxy_note_placeholders": "Remplacez ha.example.com par votre domaine et 192.168.1.10 par l'adresse IP de votre hôte Home Assistant.",
 
   "about_title": "À propos de cet add-on",
   "about_body": "Tesla Fleet Key Manager génère une paire de clés EC prime256v1, la stocke en sécurité dans /config/tesla_fleet/, et sert la clé publique sur le port 8099 au chemin /.well-known/appspecific/com.tesla.3p.public-key.pem. Il ne vous reste qu'à exposer ce chemin en HTTPS.",

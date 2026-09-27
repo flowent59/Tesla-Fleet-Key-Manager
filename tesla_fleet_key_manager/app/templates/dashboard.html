@@ -131,36 +131,35 @@
 
         <div class="tfk-tabs" style="margin-top:18px;">
             <button class="tfk-tab active" data-tab="nginx" data-i18n="proxy_nginx">{{ t.proxy_nginx }}</button>
-            <button class="tfk-tab" data-tab="traefik" data-i18n="proxy_traefik">{{ t.proxy_traefik }}</button>
             <button class="tfk-tab" data-tab="caddy" data-i18n="proxy_caddy">{{ t.proxy_caddy }}</button>
+            <button class="tfk-tab" data-tab="traefik" data-i18n="proxy_traefik">{{ t.proxy_traefik }}</button>
+            <button class="tfk-tab" data-tab="cloudflared" data-i18n="proxy_cloudflared">{{ t.proxy_cloudflared }}</button>
             <button class="tfk-tab" data-tab="test" data-i18n="proxy_test">{{ t.proxy_test }}</button>
         </div>
 
+        {# Snippets are read from app/proxy_examples/: the same files the CI smoke test runs. #}
         <div id="tab-nginx" class="tfk-tab-panel active">
-<pre class="tfk-code">location /.well-known/appspecific/ {
-    proxy_pass http://homeassistant:8099/.well-known/appspecific/;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-}</pre>
-        </div>
-        <div id="tab-traefik" class="tfk-tab-panel">
-<pre class="tfk-code">labels:
-  - "traefik.enable=true"
-  - "traefik.http.routers.tesla.rule=Host(`your-domain.com`) && PathPrefix(`/.well-known/appspecific/`)"
-  - "traefik.http.routers.tesla.entrypoints=websecure"
-  - "traefik.http.routers.tesla.tls=true"
-  - "traefik.http.services.tesla.loadbalancer.server.port=8099"</pre>
+<pre class="tfk-code">{{ proxy_examples.nginx }}</pre>
         </div>
         <div id="tab-caddy" class="tfk-tab-panel">
-<pre class="tfk-code">your-domain.com {
-    handle_path /.well-known/appspecific/* {
-        reverse_proxy homeassistant:8099
-    }
-}</pre>
+<pre class="tfk-code">{{ proxy_examples.caddy }}</pre>
+        </div>
+        <div id="tab-traefik" class="tfk-tab-panel">
+<pre class="tfk-code">{{ proxy_examples.traefik }}</pre>
+        </div>
+        <div id="tab-cloudflared" class="tfk-tab-panel">
+<pre class="tfk-code">{{ proxy_examples.cloudflared }}</pre>
         </div>
         <div id="tab-test" class="tfk-tab-panel">
-<pre class="tfk-code">curl -fsS https://your-domain.com{{ well_known_path }}</pre>
+<pre class="tfk-code">curl -fsS https://ha.example.com{{ well_known_path }}</pre>
         </div>
+
+        <ul class="tfk-proxy-notes" style="margin-top:14px; color:var(--tfk-gray-700); font-size:0.88rem;">
+            <li data-i18n="proxy_note_exact">{{ t.proxy_note_exact }}</li>
+            <li data-i18n="proxy_note_direct">{{ t.proxy_note_direct }}</li>
+            <li data-i18n="proxy_note_admin">{{ t.proxy_note_admin }}</li>
+            <li data-i18n="proxy_note_placeholders">{{ t.proxy_note_placeholders }}</li>
+        </ul>
     </section>
 
     <!-- ======================= About ======================= -->
