@@ -1,6 +1,10 @@
 ARG BUILD_FROM
 FROM ${BUILD_FROM}
 
+# Passed by the Home Assistant Supervisor (local build) and by the CI/release workflows.
+ARG BUILD_ARCH
+ARG BUILD_VERSION
+
 ENV LANG=C.UTF-8 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -31,9 +35,9 @@ EXPOSE 8099 8100
 LABEL \
     io.hass.name="Tesla Fleet Key Manager" \
     io.hass.description="Tesla Fleet setup made simple" \
-    io.hass.arch="amd64|aarch64" \
+    io.hass.arch="${BUILD_ARCH}" \
     io.hass.type="addon" \
-    io.hass.version="1.0.0" \
+    io.hass.version="${BUILD_VERSION}" \
     maintainer="flowent59"
 
 CMD ["/run.sh"]

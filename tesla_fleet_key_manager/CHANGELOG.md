@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   were added, and each architecture's image is smoke-tested (imports, key
   generation, container start, public endpoint). Dependabot is configured.
 
+- CI split: pull requests only lint/test/build (never push); a separate
+  `Release images` workflow publishes to GHCR from a GitHub release `vX.Y.Z`
+  (or `-test` images on manual runs), after an in-image smoke test, with
+  `packages: write` limited to the publish job. Actions pinned by commit SHA
+  (latest majors, Node 24), Docker layer cache, per-arch `io.hass.arch` /
+  `io.hass.version` labels from `BUILD_ARCH` / `BUILD_VERSION`.
+- `config.yaml` no longer declares a GHCR `image:` that was never published
+  (installations would fail to pull it); the Supervisor builds locally until
+  the first release is validated. See `RELEASING.md`.
+
 ### Removed
 - `python-multipart`: unused (no form or upload in the add-on).
 - **Breaking:** 32-bit architectures `armv7`, `armhf` and `i386` are no longer

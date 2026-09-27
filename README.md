@@ -55,6 +55,8 @@ Registering your Home Assistant with the **Tesla Fleet API** normally requires:
 
 > Supported architectures: **amd64** and **aarch64** (64-bit). 32-bit systems
 > (armv7, armhf, i386) are deprecated by Home Assistant and not published.
+> The Supervisor currently builds the add-on locally on installation (a few
+> minutes); prebuilt images will be published on GHCR — see [RELEASING.md](RELEASING.md).
 
 ### Option 1 — HACS / Home Assistant add-on store
 
@@ -239,6 +241,7 @@ Tesla-Fleet-Key-Manager/
 │       ├── static/            # CSS, JS, icons
 │       ├── templates/         # Jinja2 dashboard
 │       └── translations/      # en.json, fr.json
+├── RELEASING.md               # versioning & GHCR publication
 ├── repository.yaml            # HA add-on repository manifest
 ├── hacs.json                  # HACS metadata
 └── docs/                      # Reverse-proxy deep-dive & FAQ
