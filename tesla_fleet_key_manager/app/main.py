@@ -131,7 +131,6 @@ async def dashboard(request: Request) -> HTMLResponse:
     public_url = _compute_public_url(PUBLIC_DOMAIN)
 
     context = {
-        "request": request,
         "t": translations,
         "lang": lang,
         "available_langs": i18n.available_languages(),
@@ -142,7 +141,7 @@ async def dashboard(request: Request) -> HTMLResponse:
         "proxy_examples": PROXY_EXAMPLES,
         "version": "1.0.0",
     }
-    response = templates.TemplateResponse("dashboard.html", context)
+    response = templates.TemplateResponse(request, "dashboard.html", context)
     response.headers["Content-Security-Policy"] = DASHBOARD_CSP
     return response
 

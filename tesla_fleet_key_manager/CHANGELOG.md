@@ -18,7 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extras (`watchfiles`, `httptools`) have no prebuilt wheel on some platforms and
   broke the build.
 
+- Base image: Home Assistant `base-python` **3.13 / Alpine 3.24** (was
+  `base` 3.19 with Alpine's Python 3.11). Python packages are installed from
+  prebuilt wheels only, with `pip check`.
+- Dependencies updated: FastAPI 0.141, Starlette 1.7, Uvicorn 0.54,
+  cryptography 50, httpx 0.28, Jinja2 3.1.6, qrcode 8.2. This clears the known
+  vulnerabilities of the previous set (Starlette, python-multipart, Jinja2).
+  Every transitive package is now pinned (`requirements.in` → `requirements.txt`).
+- CI: tests run on Python 3.13, a `pip-audit` job and a weekly scheduled run
+  were added, and each architecture's image is smoke-tested (imports, key
+  generation, container start, public endpoint). Dependabot is configured.
+
 ### Removed
+- `python-multipart`: unused (no form or upload in the add-on).
 - **Breaking:** 32-bit architectures `armv7`, `armhf` and `i386` are no longer
   published. Home Assistant deprecated 32-bit systems in 2025, and `i386` could
   not be built at all (`pydantic-core` has no wheel for it and cannot be

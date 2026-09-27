@@ -3,25 +3,21 @@ FROM ${BUILD_FROM}
 
 ENV LANG=C.UTF-8 \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Install dependencies
+# Tools used by run.sh (Python comes from the base-python image, /usr/local).
 RUN apk add --no-cache \
-        python3 \
-        py3-pip \
-        openssl \
-        curl \
-        tzdata \
-        jq \
         bash \
-    && python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir --upgrade pip
+        curl \
+        jq
 
-ENV PATH="/opt/venv/bin:$PATH"
-
-# Copy Python app
+# Python dependencies: fully pinned lock file, prebuilt wheels only (fail fast
+# instead of trying to compile when a platform wheel is missing).
 COPY app/requirements.txt /app/requirements.txt
-RUN /opt/venv/bin/pip install --no-cache-dir -r /app/requirements.txt
+RUN pip3 install --only-binary=:all: -r /app/requirements.txt \
+    && pip3 check
 
 COPY app /app
 
