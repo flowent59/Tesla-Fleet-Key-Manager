@@ -41,7 +41,8 @@ def test_values_are_non_empty_strings(lang):
 def test_keys_used_by_ui_exist():
     used = set(re.findall(r'data-i18n="([a-z_]+)"', TEMPLATE.read_text(encoding="utf-8")))
     used |= set(re.findall(r"\bt\.([a-z_]+)", TEMPLATE.read_text(encoding="utf-8")))
-    used |= set(re.findall(r'(?<![\w.])t\("([a-z_]+)"', APP_JS.read_text(encoding="utf-8")))
+    # Literal keys only: t("key_state_" + state) is a prefix, covered elsewhere.
+    used |= set(re.findall(r'(?<![\w.])t\("([a-z_]*[a-z])"', APP_JS.read_text(encoding="utf-8")))
     assert used, "no translation keys found, regex out of date?"
     missing = used - set(_load(i18n.DEFAULT_LANG))
     assert not missing

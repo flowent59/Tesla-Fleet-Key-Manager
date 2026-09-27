@@ -39,6 +39,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (installations would fail to pull it); the Supervisor builds locally until
   the first release is validated. See `RELEASING.md`.
 
+- Key store integrity: the private key is validated (P-256, unencrypted) and
+  the public key must be the one derived from it; each problem is reported as
+  a state (`public_missing`, `invalid_public`, `invalid_private`,
+  `private_missing`, `mismatch`) and an unhealthy pair is never published nor
+  silently overwritten (`409` on generate). New **Rebuild public key** action
+  when only the private key is valid (no rotation).
+- Transactional key writes (staging + commit marker + atomic renames, with
+  roll-back/roll-forward on the next start) and a lock shared by both servers,
+  so concurrent generations create a single key and readers never see a
+  half-replaced pair.
+- The creation date is stored in `key_meta.json` (UTC) instead of being read
+  from the file modification time; existing installations are migrated once.
+
 ### Removed
 - `python-multipart`: unused (no form or upload in the add-on).
 - **Breaking:** 32-bit architectures `armv7`, `armhf` and `i386` are no longer

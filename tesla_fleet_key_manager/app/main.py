@@ -109,10 +109,10 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 @app.on_event("startup")
 async def _on_startup() -> None:
     keys_module.ensure_data_dir()
-    info = keys_module.read_key_info()
+    info = keys_module.startup_check()
     logger.info(
-        "Dashboard ready — key exists=%s, domain=%s, language=%s, debug=%s",
-        info.exists,
+        "Dashboard ready — key state=%s, domain=%s, language=%s, debug=%s",
+        info.state,
         PUBLIC_DOMAIN or "<none>",
         LANGUAGE,
         DEBUG,
@@ -155,12 +155,7 @@ async def api_status() -> JSONResponse:
     return JSONResponse(
         {
             "addon": {"running": True, "version": "1.0.0", "debug": DEBUG},
-            "key": {
-                "exists": key_info.exists,
-                "created_at": key_info.created_at,
-                "fingerprint": key_info.fingerprint,
-                "public_pem": key_info.public_pem,
-            },
+            "key": _key_info_to_dict(key_info),
             "domain": PUBLIC_DOMAIN,
             "public_url": _compute_public_url(PUBLIC_DOMAIN),
             "well_known_path": WELL_KNOWN_PATH,
@@ -168,15 +163,31 @@ async def api_status() -> JSONResponse:
     )
 
 
+# Key operations are plain `def` endpoints: they may wait on the key-store
+# lock and fsync, so FastAPI runs them in its thread pool.
 @app.post("/api/key/generate")
-async def api_generate_key() -> JSONResponse:
-    info = keys_module.generate_keypair(force=False)
+def api_generate_key() -> JSONResponse:
+    try:
+        info = keys_module.generate_keypair(force=False)
+    except keys_module.KeyStoreError as err:
+        # Existing but unhealthy key material is never overwritten implicitly.
+        return _key_state_conflict(err)
     return JSONResponse(_key_info_to_dict(info))
 
 
 @app.post("/api/key/regenerate")
-async def api_regenerate_key() -> JSONResponse:
+def api_regenerate_key() -> JSONResponse:
     info = keys_module.generate_keypair(force=True)
+    return JSONResponse(_key_info_to_dict(info))
+
+
+@app.post("/api/key/repair")
+def api_repair_key() -> JSONResponse:
+    """Rebuild public.pem from the existing private key (no rotation)."""
+    try:
+        info = keys_module.repair_public_key()
+    except keys_module.KeyStoreError as err:
+        return _key_state_conflict(err)
     return JSONResponse(_key_info_to_dict(info))
 
 
@@ -255,10 +266,20 @@ def _compute_public_url(domain: str) -> str:
     return f"{domain}{WELL_KNOWN_PATH}"
 
 
-def _key_info_to_dict(info) -> dict:
+def _key_info_to_dict(info: keys_module.KeyInfo) -> dict:
     return {
         "exists": info.exists,
+        "state": info.state,
+        "repairable": info.repairable,
+        "problem": info.problem,
         "created_at": info.created_at,
         "fingerprint": info.fingerprint,
         "public_pem": info.public_pem,
     }
+
+
+def _key_state_conflict(err: keys_module.KeyStoreError) -> JSONResponse:
+    info = keys_module.read_key_info()
+    return JSONResponse(
+        {"ok": False, "reason": err.reason, "key": _key_info_to_dict(info)}, status_code=409
+    )
