@@ -16,7 +16,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import qrcode
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -30,8 +30,10 @@ from pydantic import BaseModel, Field
 import domain_check
 import i18n
 import keys as keys_module
+import security
 from constants import WELL_KNOWN_PATH
 from ingress import IngressOnlyMiddleware
+from security import BodySizeLimitMiddleware
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -67,26 +69,9 @@ PROXY_EXAMPLES = {
 PUBLIC_DOMAIN = os.environ.get("PUBLIC_DOMAIN", "").strip()
 LANGUAGE = os.environ.get("LANGUAGE", "auto").strip().lower()
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
+# A URL-sized payload; QR version 40 holds at most ~2900 bytes anyway.
+QR_MAX_LENGTH = 512
 
-
-# Content-Security-Policy for the dashboard. Every script, stylesheet, image
-# and API call must come from the add-on itself (the Ingress origin): no
-# third-party JavaScript can be loaded. Inline style attributes are still used
-# by the template, hence 'unsafe-inline' for styles only (never for scripts).
-DASHBOARD_CSP = "; ".join(
-    (
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data:",
-        "connect-src 'self'",
-        "font-src 'self'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'self'",
-    )
-)
 
 # ---------------------------------------------------------------------------
 # FastAPI app
@@ -112,7 +97,9 @@ app = FastAPI(
     title="Tesla Fleet Key Manager",
     description="Tesla Fleet setup made simple",
     version="1.0.0",
-    docs_url="/api/docs" if DEBUG else None,
+    # No Swagger/ReDoc pages: they load third-party scripts, which the CSP
+    # forbids. With the debug option only the raw OpenAPI schema is served.
+    docs_url=None,
     redoc_url=None,
     openapi_url="/api/openapi.json" if DEBUG else None,
     lifespan=lifespan,
@@ -120,7 +107,12 @@ app = FastAPI(
 
 # No CORS middleware: the UI and its API share the Ingress origin, so no
 # cross-origin access is needed or allowed.
+# Middlewares run outermost-last-added: security headers, error ids, Ingress
+# check, then the body size limit (outsiders are refused before any read).
+app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(IngressOnlyMiddleware)
+security.harden(app, security.DASHBOARD_HEADERS, json_errors=True,
+                cacheable_prefixes=("/static/",))
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -151,9 +143,8 @@ async def dashboard(request: Request) -> HTMLResponse:
         "proxy_examples": PROXY_EXAMPLES,
         "version": "1.0.0",
     }
-    response = templates.TemplateResponse(request, "dashboard.html", context)
-    response.headers["Content-Security-Policy"] = DASHBOARD_CSP
-    return response
+    # Content-Security-Policy and the other headers: security.DASHBOARD_HEADERS.
+    return templates.TemplateResponse(request, "dashboard.html", context)
 
 
 # ===========================================================================
@@ -278,7 +269,9 @@ async def api_test(payload: PublicUrlTest) -> JSONResponse:
 
 
 @app.get("/api/qr")
-async def api_qr(payload: str | None = None) -> StreamingResponse:
+async def api_qr(
+    payload: str | None = Query(default=None, max_length=QR_MAX_LENGTH),
+) -> StreamingResponse:
     """Return a PNG QR code for the given payload (defaults to the public URL)."""
     if not payload:
         payload = _compute_public_url(PUBLIC_DOMAIN) or "https://tesla.com"

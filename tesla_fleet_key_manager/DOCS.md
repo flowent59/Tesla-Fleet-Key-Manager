@@ -40,7 +40,10 @@ Examples: `ha.example.com`, `my.domain.fr`.
 
 ### `debug`
 
-Enables `/api/docs` (Swagger) and verbose logs. Disable in production.
+Serves the raw OpenAPI schema of the dashboard API at `api/openapi.json`
+(through Ingress only). There is no Swagger/ReDoc page: they would load
+third-party scripts, which the dashboard's security policy forbids. It does not
+change the log verbosity: use `log_level` for that. Leave it off.
 
 ## Reverse proxy
 
@@ -323,8 +326,39 @@ provided yet; it would be a separate feature.
 - The public endpoint enforces `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - No authentication and no redirects on the public path (Tesla requirement).
 - The dashboard only runs code shipped with the add-on: it is served with a strict
-  `Content-Security-Policy` (`script-src 'self'`, no inline script, no third-party
-  origin), and automated tests fail if an external script or stylesheet is added.
+  `Content-Security-Policy` (`script-src 'self'`, `style-src 'self'`: no inline
+  script or style, no third-party origin), and automated tests fail if an
+  external script or stylesheet, or an inline style, is added.
+
+### HTTP headers
+
+| Header | Dashboard (8100, Ingress) | Public endpoint (8099) |
+|--------|---------------------------|------------------------|
+| `Content-Security-Policy` | `default-src 'self'`, `script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`, `object-src 'none'`, `frame-ancestors 'self'` (Home Assistant shows it in a same-origin frame) | `default-src 'none'; frame-ancestors 'none'` |
+| `X-Content-Type-Options` | `nosniff` | `nosniff` |
+| `X-Frame-Options` | `SAMEORIGIN` | `DENY` |
+| `Referrer-Policy` | `no-referrer` | `no-referrer` |
+| `Cache-Control` | `no-store` (static files excepted) | `no-store` |
+| `Cross-Origin-Resource-Policy` | `same-origin` | — |
+| `Permissions-Policy` | camera, microphone, geolocation, payment, USB disabled | — |
+| CORS | none | none |
+
+Every response carries them, including errors (`403`, `404`, `413`, `500`).
+`Strict-Transport-Security` belongs to your reverse proxy, which terminates HTTPS.
+
+### Errors, logs and limits
+
+- An unexpected error answers `500` with a short reference only
+  (`{"reason": "internal_error", "error_id": "1A2B3C4D"}`, or
+  `Internal error (1A2B3C4D)` on the public endpoint). The log shows the same
+  reference with the details: quote it when reporting a problem.
+- Invalid requests (`422`) name the invalid field but never repeat what was sent.
+- The logs never contain the private key or its content: only fingerprints,
+  states and error types (checked by automated tests on a full session at
+  `debug` level). The public URL test logs the host name and the failure type.
+- Request bodies are limited to 16 KB (`413` above) and the QR code text to
+  512 characters; the dashboard API only takes small JSON objects.
+- The public endpoint only answers `GET` on the Tesla path and `/health`.
 
 ### Threat model
 

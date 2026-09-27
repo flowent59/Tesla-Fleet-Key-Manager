@@ -417,3 +417,25 @@ body {
     font-size: 0.85rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .tfk-backup-list li em { color: var(--tfk-gray-500); font-style: normal; }
+
+/* Hidden elements (key state, empty lists). The CSP has no 'unsafe-inline'
+   for styles: visibility uses the hidden attribute, never style="…". */
+[hidden] { display: none !important; }
+/* Former inline styles of dashboard.html */
+.tfk-version { margin-top: 6px; opacity: 0.8; }
+.tfk-key-empty {
+    padding: 14px; background: var(--tfk-gray-100); border-radius: 8px;
+    color: var(--tfk-gray-500); text-align: center;
+}
+.tfk-label { font-size: 0.85rem; color: var(--tfk-gray-500); }
+.tfk-label--pem { margin: 10px 0 6px; }
+.tfk-label--url { margin: 14px 0 6px; }
+.tfk-label--path { margin-top: 10px; }
+.tfk-text { color: var(--tfk-gray-700); }
+.tfk-text--sm { font-size: 0.9rem; }
+.tfk-text--intro { font-size: 0.92rem; }
+.tfk-note { color: var(--tfk-gray-500); font-size: 0.9rem; }
+.tfk-input--spaced { margin-top: 6px; }
+.tfk-tabs--spaced { margin-top: 18px; }
+.tfk-proxy-notes--spaced { margin-top: 14px; color: var(--tfk-gray-700); font-size: 0.88rem; }
+.tfk-about-links { margin-top: 10px; }

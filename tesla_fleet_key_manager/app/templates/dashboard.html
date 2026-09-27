@@ -21,7 +21,7 @@
                 <button data-lang="{{ l }}" class="{{ 'active' if l == lang else '' }}">{{ l | upper }}</button>
             {% endfor %}
         </div>
-        <div style="margin-top:6px; opacity:0.8;">v{{ version }}</div>
+        <div class="tfk-version">v{{ version }}</div>
     </div>
 </header>
 
@@ -50,15 +50,15 @@
     <section class="tfk-card tfk-card--half" id="key-section" data-key-state="{{ key.state }}">
         <h2>🔑 <span data-i18n="section_key">{{ t.section_key }}</span></h2>
 
-        <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}style="display:none;"{% endif %}>
+        <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}hidden{% endif %}>
             <dt data-i18n="label_fingerprint">{{ t.label_fingerprint }}</dt>
             <dd id="key-fingerprint">{{ key.fingerprint or '—' }}</dd>
             <dt data-i18n="label_created_at">{{ t.label_created_at }}</dt>
             <dd id="key-created">{{ key.created_at or '—' }}</dd>
         </dl>
 
-        <div id="key-empty"
-             style="padding:14px; background:var(--tfk-gray-100); border-radius:8px; color:var(--tfk-gray-500); text-align:center;{% if key.state != 'missing' %} display:none;{% endif %}">
+        <div id="key-empty" class="tfk-key-empty"
+             {% if key.state != 'missing' %}hidden{% endif %}>
             <span data-i18n="status_key_missing">{{ t.status_key_missing }}</span>
         </div>
 
@@ -67,27 +67,27 @@
             {% if key.state not in ('ok', 'missing') %}{{ t['key_state_' ~ key.state] }}{% endif %}
         </div>
 
-        <div id="pem-box" {% if not key.exists %}style="display:none;"{% endif %}>
-            <p style="margin:10px 0 6px; font-size:0.85rem; color:var(--tfk-gray-500);"
+        <div id="pem-box" {% if not key.exists %}hidden{% endif %}>
+            <p class="tfk-label tfk-label--pem"
                data-i18n="label_public_key">{{ t.label_public_key }}</p>
             <pre class="tfk-pem" id="pem-content">{{ key.public_pem or '' }}</pre>
         </div>
 
         <div class="tfk-btn-row">
             <button id="btn-generate" class="tfk-btn tfk-btn--primary"
-                {% if key.state != 'missing' %}style="display:none;"{% endif %}
+                {% if key.state != 'missing' %}hidden{% endif %}
                 data-i18n="btn_generate">{{ t.btn_generate }}</button>
             <button id="btn-repair" class="tfk-btn tfk-btn--primary"
-                {% if not key.repairable %}style="display:none;"{% endif %}
+                {% if not key.repairable %}hidden{% endif %}
                 data-i18n="btn_repair">{{ t.btn_repair }}</button>
             <button id="btn-regenerate" class="tfk-btn tfk-btn--ghost"
-                {% if key.state == 'missing' %}style="display:none;"{% endif %}
+                {% if key.state == 'missing' %}hidden{% endif %}
                 data-i18n="btn_regenerate">{{ t.btn_regenerate }}</button>
             <button id="btn-copy-pem" class="tfk-btn tfk-btn--secondary"
-                {% if not key.exists %}style="display:none;"{% endif %}
+                {% if not key.exists %}hidden{% endif %}
                 data-i18n="btn_copy">{{ t.btn_copy }}</button>
             <a id="btn-download" class="tfk-btn tfk-btn--secondary" href="api/key/public.pem"
-                {% if not key.exists %}style="display:none;"{% endif %}
+                {% if not key.exists %}hidden{% endif %}
                 data-i18n="btn_download_public">{{ t.btn_download_public }}</a>
         </div>
     </section>
@@ -95,9 +95,9 @@
     <!-- ======================= Backups ======================= -->
     <section class="tfk-card tfk-card--half" id="backups-section">
         <h2>🗄 <span data-i18n="section_backups">{{ t.section_backups }}</span></h2>
-        <p data-i18n="backups_intro" style="color:var(--tfk-gray-700); font-size:0.9rem;">{{ t.backups_intro }}</p>
+        <p class="tfk-text tfk-text--sm" data-i18n="backups_intro">{{ t.backups_intro }}</p>
         <ul id="backup-list" class="tfk-backup-list"></ul>
-        <p id="backup-empty" data-i18n="backups_empty" style="color:var(--tfk-gray-500); font-size:0.9rem;">{{ t.backups_empty }}</p>
+        <p class="tfk-note" id="backup-empty" data-i18n="backups_empty">{{ t.backups_empty }}</p>
         <div class="tfk-btn-row">
             <button id="btn-backup-now" class="tfk-btn tfk-btn--secondary"
                     data-i18n="btn_backup_now">{{ t.btn_backup_now }}</button>
@@ -108,13 +108,13 @@
     <section class="tfk-card tfk-card--half">
         <h2>🌐 <span data-i18n="section_public_url">{{ t.section_public_url }}</span></h2>
 
-        <label for="domain-input" style="font-size:0.85rem; color:var(--tfk-gray-500);"
+        <label class="tfk-label" for="domain-input"
                data-i18n="label_domain">{{ t.label_domain }}</label>
-        <input id="domain-input" class="tfk-input" style="margin-top:6px;"
+        <input id="domain-input" class="tfk-input tfk-input--spaced"
                placeholder="your-domain.com"
                value="{{ public_domain }}">
 
-        <p style="margin:14px 0 6px; font-size:0.85rem; color:var(--tfk-gray-500);"
+        <p class="tfk-label tfk-label--url"
            data-i18n="label_public_url">{{ t.label_public_url }}</p>
         <div class="tfk-url">
             <code id="public-url">{{ public_url or well_known_path }}</code>
@@ -143,13 +143,13 @@
     <!-- ======================= Proxy guide ======================= -->
     <section class="tfk-card">
         <h2>🛠 <span data-i18n="nav_proxy_guide">{{ t.nav_proxy_guide }}</span></h2>
-        <p data-i18n="proxy_intro" style="color:var(--tfk-gray-700); font-size:0.92rem;">{{ t.proxy_intro }}</p>
+        <p class="tfk-text tfk-text--intro" data-i18n="proxy_intro">{{ t.proxy_intro }}</p>
 
-        <p style="font-size:0.85rem; color:var(--tfk-gray-500); margin-top:10px;"
+        <p class="tfk-label tfk-label--path"
            data-i18n="proxy_path_label">{{ t.proxy_path_label }}</p>
         <div class="tfk-url"><code>{{ well_known_path }}</code></div>
 
-        <div class="tfk-tabs" style="margin-top:18px;">
+        <div class="tfk-tabs tfk-tabs--spaced">
             <button class="tfk-tab active" data-tab="nginx" data-i18n="proxy_nginx">{{ t.proxy_nginx }}</button>
             <button class="tfk-tab" data-tab="caddy" data-i18n="proxy_caddy">{{ t.proxy_caddy }}</button>
             <button class="tfk-tab" data-tab="traefik" data-i18n="proxy_traefik">{{ t.proxy_traefik }}</button>
@@ -174,7 +174,7 @@
 <pre class="tfk-code">curl -fsS https://ha.example.com{{ well_known_path }}</pre>
         </div>
 
-        <ul class="tfk-proxy-notes" style="margin-top:14px; color:var(--tfk-gray-700); font-size:0.88rem;">
+        <ul class="tfk-proxy-notes tfk-proxy-notes--spaced">
             <li data-i18n="proxy_note_exact">{{ t.proxy_note_exact }}</li>
             <li data-i18n="proxy_note_direct">{{ t.proxy_note_direct }}</li>
             <li data-i18n="proxy_note_admin">{{ t.proxy_note_admin }}</li>
@@ -185,8 +185,8 @@
     <!-- ======================= About ======================= -->
     <section class="tfk-card">
         <h2>ℹ️ <span data-i18n="about_title">{{ t.about_title }}</span></h2>
-        <p data-i18n="about_body" style="color:var(--tfk-gray-700);">{{ t.about_body }}</p>
-        <p style="margin-top:10px;">
+        <p class="tfk-text" data-i18n="about_body">{{ t.about_body }}</p>
+        <p class="tfk-about-links">
             <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener"
                class="tfk-btn tfk-btn--ghost" data-i18n="about_open_source">{{ t.about_open_source }}</a>
         </p>
@@ -202,14 +202,14 @@
 <div class="tfk-modal" id="modal-regen">
     <div class="tfk-modal__content">
         <h3 data-i18n="confirm_regenerate_title">{{ t.confirm_regenerate_title }}</h3>
-        <p data-i18n="confirm_regenerate_body" style="color:var(--tfk-gray-700);">{{ t.confirm_regenerate_body }}</p>
-        <p data-i18n="confirm_regenerate_backup" style="color:var(--tfk-gray-700); font-size:0.9rem;">{{ t.confirm_regenerate_backup }}</p>
+        <p class="tfk-text" data-i18n="confirm_regenerate_body">{{ t.confirm_regenerate_body }}</p>
+        <p class="tfk-text tfk-text--sm" data-i18n="confirm_regenerate_backup">{{ t.confirm_regenerate_backup }}</p>
         {# Second, explicit confirmation: type the start of the current fingerprint. #}
-        <label for="regen-confirm-input" style="font-size:0.85rem; color:var(--tfk-gray-500);">
+        <label class="tfk-label" for="regen-confirm-input">
             <span data-i18n="confirm_regenerate_type">{{ t.confirm_regenerate_type }}</span>
             <code id="regen-confirm-expected"></code>
         </label>
-        <input id="regen-confirm-input" class="tfk-input" autocomplete="off" spellcheck="false" style="margin-top:6px;">
+        <input id="regen-confirm-input" class="tfk-input tfk-input--spaced" autocomplete="off" spellcheck="false">
         <div class="tfk-modal__actions">
             <button class="tfk-btn tfk-btn--secondary" id="btn-regen-cancel"
                     data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>

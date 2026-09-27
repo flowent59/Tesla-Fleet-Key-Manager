@@ -101,13 +101,13 @@
         currentKey = info || {};
         const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
         const hasKey = state === "ok";
-        const show = (id, visible, display) => {
-            document.getElementById(id).style.display = visible ? (display || "inline-flex") : "none";
+        const show = (id, visible) => {
+            document.getElementById(id).hidden = !visible;
         };
         document.getElementById("key-section").dataset.keyState = state;
-        show("key-meta", hasKey, "grid");
-        show("pem-box", hasKey, "block");
-        show("key-empty", state === "missing", "block");
+        show("key-meta", hasKey);
+        show("pem-box", hasKey);
+        show("key-empty", state === "missing");
         show("btn-generate", state === "missing");
         show("btn-repair", Boolean(info && info.repairable));
         show("btn-regenerate", state !== "missing");
@@ -193,7 +193,7 @@
     function renderBackups(backups) {
         const list = document.getElementById("backup-list");
         list.replaceChildren();
-        document.getElementById("backup-empty").style.display = backups.length ? "none" : "block";
+        document.getElementById("backup-empty").hidden = backups.length > 0;
         backups.forEach(b => {
             const li = document.createElement("li");
             const text = document.createElement("span");
