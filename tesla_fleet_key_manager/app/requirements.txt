@@ -1,5 +1,7 @@
 fastapi==0.115.4
-uvicorn[standard]==0.32.0
+# Plain uvicorn (h11 + asyncio): the [standard] extras (watchfiles, httptools,
+# uvloop...) are not used and may need a compiler when no wheel is published.
+uvicorn==0.32.0
 cryptography==43.0.3
 qrcode[pil]==7.4.2
 jinja2==3.1.4

@@ -11,7 +11,6 @@ import io
 import logging
 import os
 from pathlib import Path
-from typing import Optional
 
 import httpx
 import qrcode
@@ -26,8 +25,8 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-import keys as keys_module
 import i18n
+import keys as keys_module
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -213,7 +212,7 @@ async def api_test(payload: dict) -> JSONResponse:
 
 
 @app.get("/api/qr")
-async def api_qr(payload: Optional[str] = None) -> StreamingResponse:
+async def api_qr(payload: str | None = None) -> StreamingResponse:
     """Return a PNG QR code for the given payload (defaults to the public URL)."""
     if not payload:
         payload = _compute_public_url(PUBLIC_DOMAIN) or "https://tesla.com"

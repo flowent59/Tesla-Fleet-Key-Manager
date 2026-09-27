@@ -53,6 +53,9 @@ Registering your Home Assistant with the **Tesla Fleet API** normally requires:
 
 ## 📦 Installation
 
+> Supported architectures: **amd64** and **aarch64** (64-bit). 32-bit systems
+> (armv7, armhf, i386) are deprecated by Home Assistant and not published.
+
 ### Option 1 — HACS / Home Assistant add-on store
 
 1. In Home Assistant, open **Settings → Add-ons → Add-on Store**.
@@ -197,6 +200,24 @@ Tesla-Fleet-Key-Manager/
 ## 🤝 Contributing
 
 Pull requests are welcome! Please open an issue first to discuss major changes.
+
+### Running the checks locally
+
+The CI runs exactly these commands on every pull request; they must all pass.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+
+ruff check .                                             # lint (blocking)
+python -m compileall -q tesla_fleet_key_manager/app tests
+pytest                                                   # unit + HTTP tests
+```
+
+The tests use temporary key directories and throw-away keys: they never touch
+`/config/tesla_fleet`, never call Tesla and need no secret. The multi-arch
+Docker images are built by the `docker-build` CI job (one job per architecture,
+each with its own status).
 
 ---
 

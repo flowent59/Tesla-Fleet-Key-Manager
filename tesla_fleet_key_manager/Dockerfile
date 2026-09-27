@@ -35,7 +35,7 @@ EXPOSE 8099 8100
 LABEL \
     io.hass.name="Tesla Fleet Key Manager" \
     io.hass.description="Tesla Fleet setup made simple" \
-    io.hass.arch="amd64|aarch64|armv7|armhf|i386" \
+    io.hass.arch="amd64|aarch64" \
     io.hass.type="addon" \
     io.hass.version="1.0.0" \
     maintainer="flowent59"

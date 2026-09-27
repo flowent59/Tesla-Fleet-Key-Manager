@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import os
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import PlainTextResponse
