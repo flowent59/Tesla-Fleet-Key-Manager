@@ -53,6 +53,9 @@ Registering your Home Assistant with the **Tesla Fleet API** normally requires:
 
 ## 📦 Installation
 
+> Supported architectures: **amd64** and **aarch64** (64-bit). 32-bit systems
+> (armv7, armhf, i386) are deprecated by Home Assistant and not published.
+
 ### Option 1 — HACS / Home Assistant add-on store
 
 1. In Home Assistant, open **Settings → Add-ons → Add-on Store**.

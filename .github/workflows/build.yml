@@ -62,7 +62,7 @@ jobs:
       # must not hide (or cancel) the result of the others.
       fail-fast: false
       matrix:
-        arch: [amd64, aarch64, armv7, armhf, i386]
+        arch: [amd64, aarch64]
     steps:
       - uses: actions/checkout@v4
       - name: Resolve base image from build.yaml

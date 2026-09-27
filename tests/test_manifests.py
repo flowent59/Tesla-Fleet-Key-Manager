@@ -31,6 +31,18 @@ def test_build_covers_every_declared_arch():
     assert set(BUILD["build_from"]) == set(CONFIG["arch"])
 
 
+def test_arch_lists_are_consistent():
+    """config.yaml, Dockerfile label and the CI build matrix announce the same arches."""
+    dockerfile = (ADDON_DIR / "Dockerfile").read_text(encoding="utf-8")
+    label = re.search(r'io\.hass\.arch="([^"]+)"', dockerfile).group(1)
+    assert set(label.split("|")) == set(CONFIG["arch"])
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    )
+    matrix = workflow["jobs"]["docker-build"]["strategy"]["matrix"]["arch"]
+    assert set(matrix) == set(CONFIG["arch"])
+
+
 def test_versions_are_consistent():
     version = CONFIG["version"]
     dockerfile = (ADDON_DIR / "Dockerfile").read_text(encoding="utf-8")
