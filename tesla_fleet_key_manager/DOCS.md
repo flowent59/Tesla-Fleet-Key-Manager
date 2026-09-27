@@ -5,7 +5,7 @@
 This add-on provides everything needed to satisfy Tesla's Fleet API **public key hosting** requirement:
 
 1. Generates an **EC prime256v1** private/public key pair.
-2. Persists the keys in `/config/tesla_fleet/` so they survive add-on upgrades and restarts.
+2. Persists the keys in the add-on's own folder (`/addon_configs/<repository>_tesla_fleet_key_manager/keys/`) so they survive add-on upgrades and restarts.
 3. Exposes the public key on `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` (port **8099**).
 4. Provides a Home Assistant **ingress** dashboard (port **8100**) with full UI, QR code and tests.
 
@@ -207,7 +207,9 @@ not mean Tesla cannot reach you: run the `curl` above from outside your network
 
 ## Key storage and integrity
 
-Files in `/config/tesla_fleet/`:
+Files in the add-on's folder, `/addon_configs/<repository>_tesla_fleet_key_manager/keys/` on the host
+(`/config/keys/` inside the add-on; `<repository>` is `local` for a local
+install, otherwise a hash of the repository URL):
 
 | File | Mode | Content |
 | --- | --- | --- |
@@ -237,6 +239,43 @@ sees a pair being replaced. At start-up the private key permissions are reset
 to `0600` if needed, and installations created before `key_meta.json` get their
 creation date recorded once (from the file date).
 
+## Upgrading from 1.0.0 (key location and permissions)
+
+1.0.0 stored the keys in Home Assistant's configuration folder
+(`/config/tesla_fleet/` on the host) and required write access to the **whole**
+Home Assistant configuration, plus Supervisor and Home Assistant API access
+that it never used.
+
+The add-on now:
+
+- stores the keys in **its own folder** (`addon_config`, read-write);
+- maps Home Assistant's configuration **read-only**, and its AppArmor profile
+  only lets it read the legacy `tesla_fleet` folder there;
+- no longer requests `hassio_api`, `homeassistant_api` or the `ssl` folder;
+- requires Home Assistant **2023.11** or later (for `addon_config`).
+
+At every start, before the servers run, a migration step checks
+`/config/tesla_fleet/` (seen read-only by the add-on):
+
+- no legacy keys → nothing to do;
+- the add-on folder has no key yet → the legacy files are copied with the key
+  store transaction, compared byte for byte, and the creation date is kept
+  (fingerprint unchanged: nothing to pair again);
+- the same key is already in the add-on folder → nothing to do;
+- a **different** key is already there → nothing is changed, a warning is
+  logged;
+- the copy fails → the add-on **stops** (rather than starting without your key
+  and letting you generate a new one), nothing is deleted.
+
+The legacy folder is **never modified**. Once the dashboard shows your usual
+fingerprint, you can delete `/config/tesla_fleet/` yourself (File editor,
+Samba, SSH). Until then it is your rollback copy: reinstalling 1.0.0 would use
+it as before.
+
+Home Assistant backups that include this add-on also include its folder, hence
+the keys and their backups: protect your Home Assistant backups (they contain
+the private key). Restoring such a backup restores the keys with the add-on.
+
 ## Changing the key, backups and restore
 
 **Changing the key breaks your vehicle commands** until the new key is paired
@@ -248,7 +287,7 @@ The API refuses a rotation that does not name the current key's fingerprint
 page or a double click cannot replace a key by accident.
 
 Before every key change or restore, the add-on writes a **backup** to
-`/config/tesla_fleet/backups/<date>-<fingerprint>/` (folder `0700`, files
+`keys/backups/<date>-<fingerprint>/` (folder `0700`, files
 `0600`), reads it back and verifies it. If the backup cannot be written,
 **nothing is changed**. The last 5 backups are kept; you can also create one
 with **Back up now**.
@@ -260,18 +299,17 @@ fingerprint is identical, so a vehicle paired with that key works again as
 soon as it is published.
 
 Backups never leave the Home Assistant host through the add-on (no download
-or public route). They are included in Home Assistant backups of the
-configuration folder: protect those accordingly.
+or public route). They are included in Home Assistant backups of this add-on:
+protect those accordingly.
 
 ### Offline restore (add-on not running)
 
 1. Stop the add-on.
-2. In `/config/tesla_fleet/backups/`, pick the folder whose name ends with the
-   fingerprint you want.
-3. Copy its `private.pem` and `public.pem` over `/config/tesla_fleet/private.pem`
-   and `/config/tesla_fleet/public.pem`; keep `private.pem` in mode `0600`
-   (`chmod 600`).
-4. Delete `/config/tesla_fleet/key_meta.json` (it is rebuilt from the file date).
+2. In `/addon_configs/<repository>_tesla_fleet_key_manager/keys/backups/`, pick the folder whose name ends
+   with the fingerprint you want.
+3. Copy its `private.pem` and `public.pem` over `keys/private.pem` and
+   `keys/public.pem`; keep `private.pem` in mode `0600` (`chmod 600`).
+4. Delete `keys/key_meta.json` (it is rebuilt from the file date).
 5. Start the add-on: the dashboard must show state `ok` and the expected
    fingerprint. Any inconsistency is reported and nothing is published.
 
@@ -308,7 +346,8 @@ internal bridge.
 | `Test public URL` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
 | `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
 | `404 Public key not generated yet` on the public URL | You haven't clicked **Generate key** | Open dashboard → Generate key |
-| Permission denied on `/config/tesla_fleet` | SELinux / AppArmor | Check add-on logs; apparmor profile is included |
+| Add-on stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |
+| AppArmor denial in the host log | a path the profile does not allow | Report it with the `journalctl _TRANSPORT="audit" -g apparmor` line |
 
 ## Changelog
 

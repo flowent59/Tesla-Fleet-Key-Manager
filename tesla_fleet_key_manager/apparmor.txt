@@ -1,35 +1,89 @@
 #include <tunables/global>
 
+# Based on the Home Assistant app template (developers docs, "AppArmor"):
+# the outer profile covers the s6-overlay init of the base image, the add-on
+# itself runs in the confined child profile below. The Supervisor renames the
+# outer profile to "<repository>_tesla_fleet_key_manager".
 profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
-  #include <abstractions/python>
-  #include <abstractions/nameservice>
 
-  # Executables
-  /run.sh ix,
-  /usr/local/bin/python3* ix,
-  /usr/bin/jq ix,
-  /bin/bash ix,
-  /bin/sh ix,
+  # Capabilities
+  file,
+  signal (send) set=(kill,term,int,hup,cont),
 
-  # Add-on code
-  /app/** r,
-  /usr/local/lib/** rm,
-
-  # Runtime data
-  /data/** rwk,
-
-  # Persistent HA config
-  /config/tesla_fleet/** rwk,
-  /config/** r,
-
-  # Networking
-  network inet stream,
-  network inet6 stream,
-  network unix stream,
-
-  # Standard io
+  # S6-Overlay
+  /init ix,
+  /bin/** ix,
+  /usr/bin/** ix,
+  /run/{s6,s6-rc*,service}/** ix,
+  /package/** ix,
+  /command/** ix,
+  /etc/services.d/** rwix,
+  /etc/cont-init.d/** rwix,
+  /etc/cont-finish.d/** rwix,
+  /run/{,**} rwk,
   /dev/tty rw,
-  /proc/*/stat r,
-  /proc/sys/kernel/hostname r,
+  /tmp/** rwk,
+
+  # Add-on options
+  /data/** rw,
+
+  # The add-on: run.sh and everything it starts
+  /run.sh cx -> tesla_fleet_key_manager_app,
+
+  profile tesla_fleet_key_manager_app flags=(attach_disconnected,mediate_deleted) {
+    #include <abstractions/base>
+
+    # Signals from s6 (outer profile) and between run.sh and its servers
+    signal (receive) peer=*_tesla_fleet_key_manager,
+    signal (send, receive) peer=*_tesla_fleet_key_manager//tesla_fleet_key_manager_app,
+
+    # Entrypoint and the programs it runs
+    /run.sh r,
+    /usr/bin/env ix,
+    /bin/bash ix,
+    /bin/busybox ix,
+    /usr/bin/jq ix,
+    /usr/local/bin/python3* ix,
+
+    # Runtime libraries (musl, OpenSSL, CPython and site-packages)
+    /lib/** mr,
+    /usr/lib/** mr,
+    /usr/local/** mr,
+    /usr/share/** r,
+    /etc/** r,
+
+    # Add-on code (read-only)
+    /app/ r,
+    /app/** r,
+
+    # Add-on options (written by the Supervisor)
+    /data/ r,
+    /data/options.json r,
+
+    # Key store: the add-on's own folder (addon_config mounted at /config)
+    /config/ rw,
+    /config/** rwk,
+
+    # Legacy key location (Home Assistant config mapped read-only), used only
+    # to migrate keys created by 1.0.0. Nothing else of /homeassistant.
+    /homeassistant/ r,
+    /homeassistant/tesla_fleet/ r,
+    /homeassistant/tesla_fleet/** r,
+
+    # Temporary files, process information, devices
+    /tmp/** rwk,
+    owner @{PROC}/@{pid}/** r,
+    @{PROC}/sys/kernel/random/** r,
+    /sys/devices/system/cpu/{,**} r,
+    /dev/tty rw,
+
+    # HTTP servers (8099, 8100), public URL check (HTTPS) and DNS
+    network inet stream,
+    network inet6 stream,
+    network inet dgram,
+    network inet6 dgram,
+    network unix stream,
+    network unix dgram,
+  }
 }

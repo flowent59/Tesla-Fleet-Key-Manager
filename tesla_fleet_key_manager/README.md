@@ -6,7 +6,7 @@ Generate, host and verify your Tesla Fleet public key — in a few clicks, witho
 
 ## What this add-on does
 
-- Generates an EC `prime256v1` key pair and stores it safely in `/config/tesla_fleet/`
+- Generates an EC `prime256v1` key pair and stores it safely in the add-on's own folder (`addon_configs`)
 - Serves your public key at the exact path `/.well-known/appspecific/com.tesla.3p.public-key.pem` on port **8099**
 - Gives you a clean multilingual dashboard (🇬🇧 / 🇫🇷) to generate, test, copy and QR-code your setup
 - Includes tested reverse-proxy snippets for **Nginx / NPMPlus**, **Caddy**, **Traefik** and **Cloudflare Tunnel**

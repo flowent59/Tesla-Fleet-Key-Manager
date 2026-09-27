@@ -31,7 +31,7 @@ Registering your Home Assistant with the **Tesla Fleet API** normally requires:
 
 | ✅ What you do | ⚙️ What the add-on does |
 | --- | --- |
-| Install & start the add-on | Generates the EC key pair, stores it safely in `/config/tesla_fleet/` |
+| Install & start the add-on | Generates the EC key pair, stores it safely in the add-on's own folder |
 | Point your reverse proxy to port 8099 | Serves the public key at the Tesla-mandated path |
 | Click **Test public URL** | Verifies HTTP 200 + correct PEM content end-to-end |
 | Scan the QR code | Gets your public URL on mobile in one scan |
@@ -83,7 +83,7 @@ Then reload the add-on store.
 
 1. **Start** the add-on.
 2. Open the web UI (ingress).
-3. Click **Generate key** — your EC key pair is created and persisted to `/config/tesla_fleet/`.
+3. Click **Generate key** — your EC key pair is created and persisted in the add-on's folder (`/addon_configs/<repository>_tesla_fleet_key_manager/keys/`).
 4. Enter your **public domain** (e.g. `ha.example.com`) in the dashboard.
 5. Configure your reverse proxy to forward exactly `/.well-known/appspecific/com.tesla.3p.public-key.pem` to `<HA host IP>:8099` — see snippets below.
 6. Click **Test public URL** → you should see ✓ **OK**.
@@ -199,7 +199,8 @@ curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key
 
 ## 🔐 Security
 
-- The **private key** is stored in `/config/tesla_fleet/private.pem` with permissions `0600`.
+- The **private key** is stored in the add-on's own folder (`/addon_configs/<repository>_tesla_fleet_key_manager/keys/private.pem`) with permissions `0600`.
+- **Least privilege**: the add-on only writes to its own folder (`addon_config`); Home Assistant's configuration is mapped read-only and AppArmor limits it to the legacy `tesla_fleet` folder (migration from 1.0.0). No Supervisor or Home Assistant API access is requested.
 - Only the **public key** is ever served over the network: port 8099 answers the Tesla path and `/health`, nothing else.
 - The dashboard (key generation/rotation, port 8100) is **Ingress-only**: not published on the host, no CORS, and every connection not coming from the Supervisor Ingress proxy (`172.30.32.2`) is rejected with `403`.
 - The public endpoint accepts **GET only**, returns raw PEM, and sets `Cache-Control: no-store`.
@@ -288,7 +289,7 @@ pytest                                                   # unit + HTTP tests
   Actions.
 
 The tests use temporary key directories and throw-away keys: they never touch
-`/config/tesla_fleet`, never call Tesla and need no secret. The multi-arch
+the real key folder, never call Tesla and need no secret. The multi-arch
 Docker images are built by the `docker-build` CI job (one job per architecture,
 each with its own status).
 
