@@ -226,7 +226,6 @@ To add, say, Spanish:
 Tesla-Fleet-Key-Manager/
 ├── tesla_fleet_key_manager/
 │   ├── config.yaml            # HA add-on manifest
-│   ├── build.yaml             # Multi-arch base images
 │   ├── Dockerfile
 │   ├── apparmor.txt
 │   ├── icon.png / logo.png
@@ -280,11 +279,13 @@ pytest                                                   # unit + HTTP tests
 
   `pip-audit -r tesla_fleet_key_manager/app/requirements.txt` must report no
   known vulnerability (the CI checks it on every PR and weekly).
-- Base images: `build.yaml` uses Home Assistant's
-  `ghcr.io/home-assistant/<arch>-base-python:<python>-alpine<version>`; keep the
-  same tag for every architecture and the CI `python-version` equal to it
-  (enforced by the tests).
-- Dependabot opens weekly PRs for Python packages and GitHub Actions.
+- Base image: the `FROM` of `tesla_fleet_key_manager/Dockerfile`, Home Assistant's
+  multi-arch `ghcr.io/home-assistant/base-python:<python>-alpine<version>`
+  (pinned, never `latest`). Keep the CI `python-version` equal to its Python
+  (enforced by the tests). There is no `build.yaml`: the Supervisor no longer
+  uses it (2026.04+).
+- Dependabot opens weekly PRs for Python packages, the base image and GitHub
+  Actions.
 
 The tests use temporary key directories and throw-away keys: they never touch
 `/config/tesla_fleet`, never call Tesla and need no secret. The multi-arch

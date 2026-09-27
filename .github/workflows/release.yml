@@ -1,12 +1,13 @@
 name: Release images
 
-# Publishes the add-on images to GHCR:
+# Publishes the add-on image to GHCR as a multi-arch manifest (the name the
+# Supervisor resolves for amd64 and aarch64), plus one tag per architecture:
 #   - GitHub release "vX.Y.Z" (must equal config.yaml version):
-#       ghcr.io/<owner>/tesla-fleet-key-manager-<arch>:X.Y.Z
+#       ghcr.io/<owner>/tesla-fleet-key-manager:X.Y.Z   (+ :X.Y.Z-amd64, :X.Y.Z-aarch64)
 #   - manual run (workflow_dispatch), for validation on a test instance:
-#       ghcr.io/<owner>/tesla-fleet-key-manager-test-<arch>:X.Y.Z-test.<run>
+#       ghcr.io/<owner>/tesla-fleet-key-manager-test:X.Y.Z-test.<run>
 # Images are built and smoke-tested with read-only permissions; only the
-# publish job gets packages:write, and it pushes exactly the tested image.
+# publish job gets packages:write, and it pushes exactly the tested images.
 # See RELEASING.md.
 on:
   release:
@@ -28,7 +29,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      image_prefix: ${{ steps.meta.outputs.image_prefix }}
+      image: ${{ steps.meta.outputs.image }}
       tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,18 +49,18 @@ jobs:
               echo "::error::Release tag $REF_NAME does not match config.yaml version v$version"
               exit 1
             fi
-            prefix="ghcr.io/$owner/tesla-fleet-key-manager"
+            image="ghcr.io/$owner/tesla-fleet-key-manager"
             tag="$version"
           else
-            prefix="ghcr.io/$owner/tesla-fleet-key-manager-test"
+            image="ghcr.io/$owner/tesla-fleet-key-manager-test"
             tag="$version-test.$RUN_NUMBER"
           fi
           {
             echo "version=$version"
-            echo "image_prefix=$prefix"
+            echo "image=$image"
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
-          echo "Publishing ${prefix}-<arch>:${tag}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Publishing ${image}:${tag} (amd64, aarch64)" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build and test (${{ matrix.arch }})
@@ -80,9 +81,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Resolve base image
-        id: base
-        run: echo "image=$(yq -r '.build_from.${{ matrix.arch }}' tesla_fleet_key_manager/build.yaml)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build
@@ -92,22 +90,21 @@ jobs:
           platforms: ${{ matrix.platform }}
           push: false
           load: true
-          tags: ${{ needs.prepare.outputs.image_prefix }}-${{ matrix.arch }}:${{ needs.prepare.outputs.tag }}
+          tags: ${{ needs.prepare.outputs.image }}:${{ needs.prepare.outputs.tag }}-${{ matrix.arch }}
           build-args: |
-            BUILD_FROM=${{ steps.base.outputs.image }}
             BUILD_ARCH=${{ matrix.arch }}
             BUILD_VERSION=${{ needs.prepare.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.arch }}
       - name: Smoke test inside the image
         env:
-          IMAGE: ${{ needs.prepare.outputs.image_prefix }}-${{ matrix.arch }}:${{ needs.prepare.outputs.tag }}
+          IMAGE: ${{ needs.prepare.outputs.image }}:${{ needs.prepare.outputs.tag }}-${{ matrix.arch }}
           PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
           EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
         run: bash tests/image/smoke.sh
       - name: Export the tested image
         env:
-          IMAGE: ${{ needs.prepare.outputs.image_prefix }}-${{ matrix.arch }}:${{ needs.prepare.outputs.tag }}
+          IMAGE: ${{ needs.prepare.outputs.image }}:${{ needs.prepare.outputs.tag }}-${{ matrix.arch }}
         run: docker save "$IMAGE" | gzip > image-${{ matrix.arch }}.tar.gz
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -117,29 +114,40 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish to GHCR (${{ matrix.arch }})
+    name: Publish to GHCR (multi-arch)
     needs: [prepare, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       packages: write
-    strategy:
-      matrix:
-        arch: [amd64, aarch64]
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: image-${{ matrix.arch }}
-      - name: Load the tested image
-        run: gunzip -c image-${{ matrix.arch }}.tar.gz | docker load
+          pattern: image-*
+          merge-multiple: true
+      - name: Load the tested images
+        run: |
+          for arch in amd64 aarch64; do
+            gunzip -c "image-$arch.tar.gz" | docker load
+          done
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push
+      - name: Push per-arch tags and the multi-arch manifest
         env:
-          IMAGE: ${{ needs.prepare.outputs.image_prefix }}-${{ matrix.arch }}:${{ needs.prepare.outputs.tag }}
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          docker push "$IMAGE"
-          echo "Pushed \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+          for arch in amd64 aarch64; do
+            docker push "$IMAGE:$TAG-$arch"
+          done
+          docker buildx imagetools create --tag "$IMAGE:$TAG" \
+            "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-aarch64"
+          docker buildx imagetools inspect "$IMAGE:$TAG"
+          {
+            echo "Pushed \`$IMAGE:$TAG\` (multi-arch)"
+            echo "and \`$IMAGE:$TAG-amd64\`, \`$IMAGE:$TAG-aarch64\`"
+          } >> "$GITHUB_STEP_SUMMARY"
