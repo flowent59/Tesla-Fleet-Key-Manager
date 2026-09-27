@@ -237,6 +237,47 @@ sees a pair being replaced. At start-up the private key permissions are reset
 to `0600` if needed, and installations created before `key_meta.json` get their
 creation date recorded once (from the file date).
 
+## Changing the key, backups and restore
+
+**Changing the key breaks your vehicle commands** until the new key is paired
+with the car (Tesla app) and the new public key is published. Only regenerate
+if the current key is lost or compromised. The dashboard therefore asks twice:
+a warning, then you must type the first characters of the current fingerprint.
+The API refuses a rotation that does not name the current key's fingerprint
+(`POST /api/key/regenerate` with `{"confirm": "<fingerprint>"}`), so an old
+page or a double click cannot replace a key by accident.
+
+Before every key change or restore, the add-on writes a **backup** to
+`/config/tesla_fleet/backups/<date>-<fingerprint>/` (folder `0700`, files
+`0600`), reads it back and verifies it. If the backup cannot be written,
+**nothing is changed**. The last 5 backups are kept; you can also create one
+with **Back up now**.
+
+**Restore** (dashboard → *Key backups* → *Restore*) only accepts a backup whose
+private and public keys form a valid P-256 pair, backs up the current key
+first, and puts the old pair back with its original creation date: the
+fingerprint is identical, so a vehicle paired with that key works again as
+soon as it is published.
+
+Backups never leave the Home Assistant host through the add-on (no download
+or public route). They are included in Home Assistant backups of the
+configuration folder: protect those accordingly.
+
+### Offline restore (add-on not running)
+
+1. Stop the add-on.
+2. In `/config/tesla_fleet/backups/`, pick the folder whose name ends with the
+   fingerprint you want.
+3. Copy its `private.pem` and `public.pem` over `/config/tesla_fleet/private.pem`
+   and `/config/tesla_fleet/public.pem`; keep `private.pem` in mode `0600`
+   (`chmod 600`).
+4. Delete `/config/tesla_fleet/key_meta.json` (it is rebuilt from the file date).
+5. Start the add-on: the dashboard must show state `ok` and the expected
+   fingerprint. Any inconsistency is reported and nothing is published.
+
+An encrypted export of the key (to store it outside Home Assistant) is not
+provided yet; it would be a separate feature.
+
 ## Security
 
 - `private.pem` is chmod `0600` and never served over HTTP.

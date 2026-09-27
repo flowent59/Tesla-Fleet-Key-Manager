@@ -135,6 +135,7 @@ async def dashboard(request: Request) -> HTMLResponse:
         "lang": lang,
         "available_langs": i18n.available_languages(),
         "key": key_info,
+        "key_json": _key_info_to_dict(key_info),
         "public_domain": PUBLIC_DOMAIN,
         "public_url": public_url,
         "well_known_path": WELL_KNOWN_PATH,
@@ -175,10 +176,50 @@ def api_generate_key() -> JSONResponse:
     return JSONResponse(_key_info_to_dict(info))
 
 
+class KeyConfirmation(BaseModel):
+    # Fingerprint of the key being replaced (or restored): proves the caller
+    # saw the key it is about to change. See keys.confirmation_token().
+    confirm: str = Field(min_length=1, max_length=64)
+
+
 @app.post("/api/key/regenerate")
-def api_regenerate_key() -> JSONResponse:
-    info = keys_module.generate_keypair(force=True)
-    return JSONResponse(_key_info_to_dict(info))
+def api_regenerate_key(payload: KeyConfirmation) -> JSONResponse:
+    """Rotate the key pair: always backed up first, never without confirmation."""
+    try:
+        info, backup = keys_module.rotate_keypair(payload.confirm)
+    except keys_module.KeyStoreError as err:
+        return _key_state_conflict(err)
+    return JSONResponse({**_key_info_to_dict(info), "backup": _backup_to_dict(backup)})
+
+
+@app.get("/api/key/backups")
+def api_list_backups() -> JSONResponse:
+    backups = keys_module.list_backups()
+    return JSONResponse(
+        {"backups": [_backup_to_dict(b) for b in backups], "max": keys_module.MAX_BACKUPS}
+    )
+
+
+@app.post("/api/key/backups")
+def api_create_backup() -> JSONResponse:
+    try:
+        backup = keys_module.create_backup("manual")
+    except keys_module.KeyStoreError as err:
+        return _key_state_conflict(err)
+    if backup is None:
+        return JSONResponse({"ok": False, "reason": "missing"}, status_code=409)
+    return JSONResponse({"ok": True, "backup": _backup_to_dict(backup)})
+
+
+@app.post("/api/key/backups/{backup_id}/restore")
+def api_restore_backup(backup_id: str, payload: KeyConfirmation) -> JSONResponse:
+    try:
+        info, safety = keys_module.restore_backup(backup_id, payload.confirm)
+    except keys_module.KeyStoreError as err:
+        if err.reason == "backup_not_found":
+            return JSONResponse({"ok": False, "reason": err.reason}, status_code=404)
+        return _key_state_conflict(err)
+    return JSONResponse({**_key_info_to_dict(info), "backup": _backup_to_dict(safety)})
 
 
 @app.post("/api/key/repair")
@@ -275,6 +316,21 @@ def _key_info_to_dict(info: keys_module.KeyInfo) -> dict:
         "created_at": info.created_at,
         "fingerprint": info.fingerprint,
         "public_pem": info.public_pem,
+        "confirm_token": keys_module.confirmation_token(info),
+    }
+
+
+def _backup_to_dict(backup: keys_module.BackupInfo | None) -> dict | None:
+    if backup is None:
+        return None
+    return {
+        "id": backup.id,
+        "fingerprint": backup.fingerprint,
+        "state": backup.state,
+        "key_created_at": backup.key_created_at,
+        "backed_up_at": backup.backed_up_at,
+        "reason": backup.reason,
+        "valid": backup.valid,
     }
 
 

@@ -95,7 +95,10 @@
     // -----------------------------------------------------------------
     // Key management
     // -----------------------------------------------------------------
+    let currentKey = INITIAL.key || {};
+
     function renderKeyState(info) {
+        currentKey = info || {};
         const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
         const hasKey = state === "ok";
         const show = (id, visible, display) => {
@@ -152,9 +155,91 @@
         }
     }
 
+    // Phrase the user must type before a rotation (second confirmation).
+    function expectedRegenPhrase() {
+        return currentKey.fingerprint ? currentKey.fingerprint.slice(0, 6) : "RESET";
+    }
+
+    function openRegenModal() {
+        document.getElementById("regen-confirm-expected").textContent = expectedRegenPhrase();
+        const input = document.getElementById("regen-confirm-input");
+        input.value = "";
+        document.getElementById("btn-regen-confirm").disabled = true;
+        document.getElementById("modal-regen").classList.add("show");
+        input.focus();
+    }
+
     async function regenerateKey() {
-        handleKeyResponse(await api("api/key/regenerate", { method: "POST" }),
-            t("status_key_ok", "Key generated"));
+        // confirm_token = fingerprint of the key being replaced: the server
+        // refuses the rotation if the key changed since this page loaded.
+        const data = await api("api/key/regenerate", {
+            method: "POST",
+            body: JSON.stringify({ confirm: currentKey.confirm_token || "" }),
+        });
+        handleKeyResponse(data, t("key_rotated", "New key generated, previous key backed up."));
+        loadBackups();
+    }
+
+    // -----------------------------------------------------------------
+    // Backups
+    // -----------------------------------------------------------------
+    function backupLabel(b) {
+        const reason = t("backup_reason_" + b.reason, b.reason);
+        const fp = b.fingerprint || t("backup_unhealthy", "damaged key");
+        return (b.backed_up_at || "").replace("T", " ").replace("+00:00", " UTC") +
+            " — " + fp + " — " + reason;
+    }
+
+    function renderBackups(backups) {
+        const list = document.getElementById("backup-list");
+        list.replaceChildren();
+        document.getElementById("backup-empty").style.display = backups.length ? "none" : "block";
+        backups.forEach(b => {
+            const li = document.createElement("li");
+            const text = document.createElement("span");
+            text.textContent = backupLabel(b);
+            li.appendChild(text);
+            const active = b.fingerprint && b.fingerprint === currentKey.fingerprint &&
+                currentKey.state === "ok";
+            if (b.valid && !active) {
+                const btn = document.createElement("button");
+                btn.className = "tfk-btn tfk-btn--ghost";
+                btn.textContent = t("btn_restore", "Restore");
+                btn.addEventListener("click", () => restoreBackup(b));
+                li.appendChild(btn);
+            } else if (active) {
+                const tag = document.createElement("em");
+                tag.textContent = t("backup_active", "active key");
+                li.appendChild(tag);
+            }
+            list.appendChild(li);
+        });
+    }
+
+    async function loadBackups() {
+        try {
+            const data = await api("api/key/backups");
+            renderBackups(data.backups || []);
+        } catch (e) {
+            console.error("Failed to load backups", e);
+        }
+    }
+
+    async function backupNow() {
+        const data = await api("api/key/backups", { method: "POST" });
+        toast(data.ok ? t("backup_created", "Backup created") : t("status_key_missing"));
+        loadBackups();
+    }
+
+    async function restoreBackup(b) {
+        const message = t("confirm_restore", "Restore key {fp}?").replace("{fp}", b.fingerprint);
+        if (!window.confirm(message)) return;
+        const data = await api("api/key/backups/" + encodeURIComponent(b.id) + "/restore", {
+            method: "POST",
+            body: JSON.stringify({ confirm: b.fingerprint }),
+        });
+        handleKeyResponse(data, t("key_restored", "Key restored"));
+        loadBackups();
     }
 
     async function repairKey() {
@@ -296,13 +381,18 @@
         document.getElementById("btn-generate").addEventListener("click", generateKey);
         document.getElementById("btn-repair").addEventListener("click", repairKey);
 
-        document.getElementById("btn-regenerate").addEventListener("click", () => {
-            document.getElementById("modal-regen").classList.add("show");
+        document.getElementById("btn-regenerate").addEventListener("click", openRegenModal);
+        document.getElementById("regen-confirm-input").addEventListener("input", (e) => {
+            const typed = e.target.value.trim().toUpperCase();
+            document.getElementById("btn-regen-confirm").disabled =
+                typed !== expectedRegenPhrase().toUpperCase();
         });
+        document.getElementById("btn-backup-now").addEventListener("click", backupNow);
         document.getElementById("btn-regen-cancel").addEventListener("click", () => {
             document.getElementById("modal-regen").classList.remove("show");
         });
         document.getElementById("btn-regen-confirm").addEventListener("click", async () => {
+            if (document.getElementById("btn-regen-confirm").disabled) return;
             document.getElementById("modal-regen").classList.remove("show");
             await regenerateKey();
         });
@@ -347,6 +437,7 @@
 
     document.addEventListener("DOMContentLoaded", () => {
         bindEvents();
+        loadBackups();
         updatePublicUrlDisplay();
         applyTranslations();
     });

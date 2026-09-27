@@ -52,6 +52,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The creation date is stored in `key_meta.json` (UTC) instead of being read
   from the file modification time; existing installations are migrated once.
 
+- **Key backups**: every key change or restore first writes a verified backup
+  (`backups/`, `0700`/`0600`, last 5 kept); if it fails, nothing is changed.
+  New *Key backups* card with **Back up now** and **Restore** (verified pair
+  only, current key backed up first, same fingerprint and creation date).
+- **Safer rotation**: stronger warning about vehicle commands, second
+  confirmation (type the start of the fingerprint), and the API now requires
+  the current fingerprint (`{"confirm": ...}`) so an accidental or stale
+  request cannot rotate the key.
+
 ### Removed
 - `python-multipart`: unused (no form or upload in the add-on).
 - **Breaking:** 32-bit architectures `armv7`, `armhf` and `i386` are no longer

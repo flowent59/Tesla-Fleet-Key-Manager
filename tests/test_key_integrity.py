@@ -271,11 +271,10 @@ def test_recovery_happens_on_first_read_after_restart(generated_key, key_dir, mo
 
 def test_write_error_before_commit_keeps_old_pair(generated_key, key_dir, monkeypatch):
     real_write = keys_module._write_durable
-    calls = {"n": 0}
 
     def failing_write(path, data, mode):
-        calls["n"] += 1
-        if calls["n"] == 2:
+        # private.pem.new is already staged when public.pem.new fails.
+        if path.name == "public.pem.new":
             raise OSError(28, "No space left on device")
         real_write(path, data, mode)
 

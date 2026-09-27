@@ -20,6 +20,10 @@ Integrity rules
   read never observes a pair in the middle of a replacement.
 * The creation date is stored in ``key_meta.json`` instead of relying on file
   modification times.
+* Rotation and restore always start with a verified backup in ``backups/``
+  (``0700``, files ``0600``, ``MAX_BACKUPS`` kept); if the backup fails,
+  nothing is overwritten. Rotation requires the caller to confirm the
+  fingerprint of the key being replaced (checked under the lock).
 
 Nothing in this module ever logs or returns private key material.
 """
@@ -31,6 +35,8 @@ import hashlib
 import json
 import logging
 import os
+import re
+import shutil
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -68,6 +74,13 @@ STATE_MISMATCH = "mismatch"  # both valid but not the same key pair
 
 REPAIRABLE_STATES = frozenset({STATE_PUBLIC_MISSING, STATE_INVALID_PUBLIC})
 
+BACKUP_DIRNAME = "backups"
+BACKUP_INFO_FILENAME = "backup.json"
+MAX_BACKUPS = 5
+BACKUP_FILE_MODE = 0o600
+# <UTC timestamp to the microsecond>Z-<fingerprint or STATE>[-n]: ids sort chronologically.
+_BACKUP_ID_RE = re.compile(r"^\d{8}T\d{12}Z-[0-9A-Z_]{1,32}(?:-\d{1,3})?$")
+
 
 class KeyStoreError(Exception):
     """An operation refused because of the current key state."""
@@ -81,6 +94,17 @@ class _InvalidKey(Exception):
     def __init__(self, reason: str):
         super().__init__(reason)
         self.reason = reason
+
+
+@dataclass
+class BackupInfo:
+    id: str
+    fingerprint: str | None  # fingerprint of the backed-up pair (None if it was unhealthy)
+    state: str  # key state when the backup was taken
+    key_created_at: str | None
+    backed_up_at: str
+    reason: str  # before_rotation | before_restore | manual
+    valid: bool  # the backup holds a healthy P-256 pair and can be restored
 
 
 @dataclass
@@ -391,46 +415,76 @@ def _file_time(path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(timespec="seconds")
 
 
+def confirmation_token(info: KeyInfo) -> str:
+    """Value a caller must send back to replace the current key material."""
+    return info.fingerprint or info.state
+
+
 def generate_keypair(force: bool = False) -> KeyInfo:
     """Generate a new EC P-256 key pair.
 
     Without ``force`` a healthy pair is returned unchanged, and existing but
     unhealthy key material is never overwritten (``KeyStoreError``): it must
-    be repaired or explicitly replaced.
+    be repaired or explicitly replaced. With ``force`` any existing material is
+    backed up first (see ``rotate_keypair`` for the confirmed variant).
+    """
+    with _locked(exclusive=True):
+        _recover_locked()
+        return _generate_locked(force=force)
+
+
+def rotate_keypair(confirm: str) -> tuple[KeyInfo, BackupInfo | None]:
+    """Replace the key pair, after a backup, if ``confirm`` names the current key.
+
+    ``confirm`` must equal ``confirmation_token()`` of the current state (the
+    current fingerprint for a healthy pair): a stale page or an accidental
+    request cannot rotate a key it has not seen.
     """
     with _locked(exclusive=True):
         _recover_locked()
         current = _inspect()
-        if not force:
-            if current.state == STATE_OK:
-                logger.info(
-                    "Key already exists (fingerprint %s), skipping generation", current.fingerprint
-                )
-                return current
-            if current.state != STATE_MISSING:
-                raise KeyStoreError(current.state)
+        if current.state == STATE_MISSING:
+            raise KeyStoreError(STATE_MISSING)
+        if not isinstance(confirm, str) or confirm != confirmation_token(current):
+            raise KeyStoreError("confirmation_mismatch")
+        backup = _create_backup_locked("before_rotation")
+        return _generate_locked(force=True, backed_up=True), backup
 
-        logger.info("Generating new EC prime256v1 key pair")
-        private_key = ec.generate_private_key(ec.SECP256R1())
-        private_pem = private_key.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-        public_pem = _public_pem_of(private_key)
-        fingerprint = _fingerprint(public_pem.decode("ascii"))
-        _commit(
-            {
-                PRIVATE_KEY_PATH: (private_pem, PRIVATE_MODE),
-                PUBLIC_KEY_PATH: (public_pem, PUBLIC_MODE),
-                _meta_path(): (_meta_bytes(fingerprint, _now(), "generated"), META_MODE),
-            }
-        )
-        info = _inspect()
-        if info.state != STATE_OK:  # pragma: no cover - defensive
-            raise KeyStoreError(info.state)
-        logger.info("Key pair generated successfully (fingerprint %s)", info.fingerprint)
-        return info
+
+def _generate_locked(force: bool, backed_up: bool = False) -> KeyInfo:
+    current = _inspect()
+    if not force:
+        if current.state == STATE_OK:
+            logger.info(
+                "Key already exists (fingerprint %s), skipping generation", current.fingerprint
+            )
+            return current
+        if current.state != STATE_MISSING:
+            raise KeyStoreError(current.state)
+    elif current.state != STATE_MISSING and not backed_up:
+        _create_backup_locked("before_rotation")
+
+    logger.info("Generating new EC prime256v1 key pair")
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    private_pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    public_pem = _public_pem_of(private_key)
+    fingerprint = _fingerprint(public_pem.decode("ascii"))
+    _commit(
+        {
+            PRIVATE_KEY_PATH: (private_pem, PRIVATE_MODE),
+            PUBLIC_KEY_PATH: (public_pem, PUBLIC_MODE),
+            _meta_path(): (_meta_bytes(fingerprint, _now(), "generated"), META_MODE),
+        }
+    )
+    info = _inspect()
+    if info.state != STATE_OK:  # pragma: no cover - defensive
+        raise KeyStoreError(info.state)
+    logger.info("Key pair generated successfully (fingerprint %s)", info.fingerprint)
+    return info
 
 
 def repair_public_key() -> KeyInfo:
@@ -462,6 +516,7 @@ def startup_check() -> KeyInfo:
     """Recover interrupted writes, harden permissions and record missing metadata."""
     with _locked(exclusive=True):
         _recover_locked()
+        _cleanup_backup_leftovers_locked()
         if PRIVATE_KEY_PATH.exists():
             mode = PRIVATE_KEY_PATH.stat().st_mode & 0o777
             if mode != PRIVATE_MODE:
@@ -479,3 +534,197 @@ def startup_check() -> KeyInfo:
                 "Key store is not healthy: state=%s problem=%s", info.state, info.problem
             )
         return info
+
+
+# ---------------------------------------------------------------------------
+# Backups
+# ---------------------------------------------------------------------------
+class BackupError(KeyStoreError):
+    """A backup could not be written: the operation that needed it is aborted."""
+
+
+def _backups_dir() -> Path:
+    return DATA_DIR / BACKUP_DIRNAME
+
+
+def _ensure_backups_dir() -> Path:
+    root = _backups_dir()
+    root.mkdir(mode=DIR_MODE, exist_ok=True)
+    os.chmod(root, DIR_MODE)
+    return root
+
+
+def _validate_pair_bytes(private_bytes: bytes | None, public_bytes: bytes | None) -> str:
+    """Return the fingerprint of a healthy pair, or raise _InvalidKey."""
+    if private_bytes is None or public_bytes is None:
+        raise _InvalidKey("incomplete")
+    private_key = _load_private(private_bytes)
+    public_key = _load_public(public_bytes)
+    if public_key.public_numbers() != private_key.public_key().public_numbers():
+        raise _InvalidKey("mismatch")
+    return _fingerprint(public_bytes.decode("ascii"))
+
+
+def _create_backup_locked(reason: str) -> BackupInfo | None:
+    """Copy the current key material into a new verified backup. Caller holds the lock.
+
+    Returns None when there is nothing to back up. Raises BackupError (and
+    leaves no partial backup) if the copy cannot be written and verified.
+    """
+    sources = {
+        "private.pem": _read_optional(PRIVATE_KEY_PATH),
+        "public.pem": _read_optional(PUBLIC_KEY_PATH),
+    }
+    if all(data is None for data in sources.values()):
+        return None
+    current = _inspect()
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    label = current.fingerprint if current.state == STATE_OK else current.state.upper()
+    tmp: Path | None = None
+    try:
+        root = _ensure_backups_dir()
+        backup_id = f"{stamp}-{label}"
+        suffix = 1
+        while (root / backup_id).exists():
+            suffix += 1
+            backup_id = f"{stamp}-{label}-{suffix}"
+        info = BackupInfo(
+            id=backup_id,
+            fingerprint=current.fingerprint if current.state == STATE_OK else None,
+            state=current.state,
+            key_created_at=current.created_at,
+            backed_up_at=_now(),
+            reason=reason,
+            valid=current.state == STATE_OK,
+        )
+        tmp = root / f".tmp-{backup_id}"
+        tmp.mkdir(mode=DIR_MODE)
+        for name, data in sources.items():
+            if data is not None:
+                _write_durable(tmp / name, data, BACKUP_FILE_MODE)
+        record = {
+            "version": METADATA_VERSION,
+            "id": info.id,
+            "fingerprint": info.fingerprint,
+            "state": info.state,
+            "key_created_at": info.key_created_at,
+            "backed_up_at": info.backed_up_at,
+            "reason": info.reason,
+        }
+        _write_durable(tmp / BACKUP_INFO_FILENAME, json.dumps(record, indent=2).encode(), 0o600)
+        _fsync_dir(tmp)
+        # Read back and compare before trusting the copy.
+        for name, data in sources.items():
+            if data is not None and (tmp / name).read_bytes() != data:
+                raise OSError(f"backup verification failed for {name}")
+        os.rename(tmp, root / backup_id)
+        tmp = None
+        _fsync_dir(root)
+    except (OSError, ValueError) as exc:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)
+        logger.error("Key backup failed (%s): the key was not changed", type(exc).__name__)
+        raise BackupError("backup_failed") from None
+    logger.info("Key backup %s created (%s)", info.id, reason)
+    _prune_backups_locked(keep=info.id)
+    return info
+
+
+def _backup_ids() -> list[str]:
+    root = _backups_dir()
+    if not root.is_dir():
+        return []
+    ids = [p.name for p in root.iterdir() if p.is_dir() and _BACKUP_ID_RE.match(p.name)]
+    return sorted(ids, reverse=True)  # newest first (ids start with a UTC timestamp)
+
+
+def _prune_backups_locked(keep: str) -> None:
+    for backup_id in _backup_ids()[MAX_BACKUPS:]:
+        if backup_id != keep:
+            shutil.rmtree(_backups_dir() / backup_id, ignore_errors=True)
+            logger.info("Old key backup %s removed (keeping %d)", backup_id, MAX_BACKUPS)
+
+
+def _read_backup(backup_id: str) -> tuple[BackupInfo, bytes | None, bytes | None]:
+    if not isinstance(backup_id, str) or not _BACKUP_ID_RE.match(backup_id):
+        raise KeyStoreError("backup_not_found")
+    folder = _backups_dir() / backup_id
+    if not folder.is_dir():
+        raise KeyStoreError("backup_not_found")
+    try:
+        record = json.loads((folder / BACKUP_INFO_FILENAME).read_text(encoding="utf-8"))
+        if not isinstance(record, dict):
+            record = {}
+    except (OSError, ValueError):
+        record = {}
+    private_bytes = _read_optional(folder / "private.pem")
+    public_bytes = _read_optional(folder / "public.pem")
+    try:
+        fingerprint = _validate_pair_bytes(private_bytes, public_bytes)
+        valid = True
+    except _InvalidKey:
+        fingerprint, valid = None, False
+    info = BackupInfo(
+        id=backup_id,
+        fingerprint=fingerprint,
+        state=str(record.get("state", "unknown")),
+        key_created_at=record.get("key_created_at"),
+        backed_up_at=str(record.get("backed_up_at", "")),
+        reason=str(record.get("reason", "unknown")),
+        valid=valid,
+    )
+    return info, private_bytes, public_bytes
+
+
+def list_backups() -> list[BackupInfo]:
+    """Backups, newest first, each re-validated (never returns key material)."""
+    ensure_data_dir()
+    _recover_if_needed()
+    with _locked(exclusive=False):
+        return [_read_backup(backup_id)[0] for backup_id in _backup_ids()]
+
+
+def create_backup(reason: str = "manual") -> BackupInfo | None:
+    with _locked(exclusive=True):
+        _recover_locked()
+        return _create_backup_locked(reason)
+
+
+def restore_backup(backup_id: str, confirm: str) -> tuple[KeyInfo, BackupInfo | None]:
+    """Make a verified backup the active pair again (after backing up the current one).
+
+    ``confirm`` must be the fingerprint of the backup being restored.
+    """
+    with _locked(exclusive=True):
+        _recover_locked()
+        info, private_bytes, public_bytes = _read_backup(backup_id)
+        if not info.valid:
+            raise KeyStoreError("backup_invalid")
+        if not isinstance(confirm, str) or confirm != info.fingerprint:
+            raise KeyStoreError("confirmation_mismatch")
+        current = _inspect()
+        if current.state == STATE_OK and current.fingerprint == info.fingerprint:
+            return current, None
+        safety = _create_backup_locked("before_restore")
+        created_at = info.key_created_at or _now()
+        source = "restored" if info.key_created_at else "restore_time"
+        _commit(
+            {
+                PRIVATE_KEY_PATH: (private_bytes, PRIVATE_MODE),
+                PUBLIC_KEY_PATH: (public_bytes, PUBLIC_MODE),
+                _meta_path(): (_meta_bytes(info.fingerprint, created_at, source), META_MODE),
+            }
+        )
+        restored = _inspect()
+        if restored.state != STATE_OK:  # pragma: no cover - defensive
+            raise KeyStoreError(restored.state)
+        logger.warning("Key backup %s restored (fingerprint %s)", backup_id, restored.fingerprint)
+        return restored, safety
+
+
+def _cleanup_backup_leftovers_locked() -> None:
+    root = _backups_dir()
+    if root.is_dir():
+        for leftover in root.glob(".tmp-*"):
+            shutil.rmtree(leftover, ignore_errors=True)
+            logger.warning("Removed an incomplete key backup left by an interruption")

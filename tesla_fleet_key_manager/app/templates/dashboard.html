@@ -92,6 +92,18 @@
         </div>
     </section>
 
+    <!-- ======================= Backups ======================= -->
+    <section class="tfk-card tfk-card--half" id="backups-section">
+        <h2>🗄 <span data-i18n="section_backups">{{ t.section_backups }}</span></h2>
+        <p data-i18n="backups_intro" style="color:var(--tfk-gray-700); font-size:0.9rem;">{{ t.backups_intro }}</p>
+        <ul id="backup-list" class="tfk-backup-list"></ul>
+        <p id="backup-empty" data-i18n="backups_empty" style="color:var(--tfk-gray-500); font-size:0.9rem;">{{ t.backups_empty }}</p>
+        <div class="tfk-btn-row">
+            <button id="btn-backup-now" class="tfk-btn tfk-btn--secondary"
+                    data-i18n="btn_backup_now">{{ t.btn_backup_now }}</button>
+        </div>
+    </section>
+
     <!-- ======================= Public URL & test ======================= -->
     <section class="tfk-card tfk-card--half">
         <h2>🌐 <span data-i18n="section_public_url">{{ t.section_public_url }}</span></h2>
@@ -191,10 +203,17 @@
     <div class="tfk-modal__content">
         <h3 data-i18n="confirm_regenerate_title">{{ t.confirm_regenerate_title }}</h3>
         <p data-i18n="confirm_regenerate_body" style="color:var(--tfk-gray-700);">{{ t.confirm_regenerate_body }}</p>
+        <p data-i18n="confirm_regenerate_backup" style="color:var(--tfk-gray-700); font-size:0.9rem;">{{ t.confirm_regenerate_backup }}</p>
+        {# Second, explicit confirmation: type the start of the current fingerprint. #}
+        <label for="regen-confirm-input" style="font-size:0.85rem; color:var(--tfk-gray-500);">
+            <span data-i18n="confirm_regenerate_type">{{ t.confirm_regenerate_type }}</span>
+            <code id="regen-confirm-expected"></code>
+        </label>
+        <input id="regen-confirm-input" class="tfk-input" autocomplete="off" spellcheck="false" style="margin-top:6px;">
         <div class="tfk-modal__actions">
             <button class="tfk-btn tfk-btn--secondary" id="btn-regen-cancel"
                     data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>
-            <button class="tfk-btn tfk-btn--primary" id="btn-regen-confirm"
+            <button class="tfk-btn tfk-btn--primary" id="btn-regen-confirm" disabled
                     data-i18n="confirm_yes">{{ t.confirm_yes }}</button>
         </div>
     </div>
@@ -222,6 +241,7 @@
     "well_known_path": well_known_path,
     "public_domain": public_domain,
     "public_url": public_url,
+    "key": key_json,
 } | tojson }}</script>
 <script src="static/js/app.js"></script>
 </body>
