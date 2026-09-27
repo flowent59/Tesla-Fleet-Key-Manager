@@ -155,6 +155,7 @@ curl -I https://your-domain.com/.well-known/appspecific/com.tesla.public-key.pem
 - Only the **public key** is ever served over the network.
 - The public endpoint accepts **GET only**, returns raw PEM, and sets `Cache-Control: no-store`.
 - No authentication and no redirects are performed on the public path — as required by Tesla.
+- The dashboard loads **no third-party code**: strict `Content-Security-Policy`, no CDN, no inline script.
 
 ---
 

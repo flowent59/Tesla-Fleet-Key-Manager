@@ -4,7 +4,17 @@
 (function () {
     "use strict";
 
-    const INITIAL = window.TFK_INITIAL || {};
+    function readInitialState() {
+        const el = document.getElementById("tfk-initial");
+        try {
+            return el ? JSON.parse(el.textContent) : {};
+        } catch (e) {
+            console.error("Invalid initial state", e);
+            return {};
+        }
+    }
+
+    const INITIAL = readInitialState();
     let translations = INITIAL.t || {};
     let currentLang = INITIAL.lang || "en";
 

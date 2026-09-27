@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not be built at all (`pydantic-core` has no wheel for it and cannot be
   compiled in the image). Supported: `amd64` and `aarch64`.
 
+### Security
+- Removed a third-party script (`sites.super.myninja.ai/_assets/ninja-daytona-script.js`)
+  that was loaded by the dashboard `<head>` although the add-on does not need it.
+- The dashboard is now served with a strict `Content-Security-Policy`
+  (`script-src 'self'`); the initial state is passed as a non-executable JSON block.
+
 ## [1.0.0] - 2024
 
 ### Added
