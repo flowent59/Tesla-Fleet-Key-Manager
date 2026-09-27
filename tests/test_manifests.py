@@ -9,7 +9,8 @@ import yaml
 from conftest import ADDON_DIR, APP_DIR, REPO_ROOT
 
 CONFIG = yaml.safe_load((ADDON_DIR / "config.yaml").read_text(encoding="utf-8"))
-BUILD = yaml.safe_load((ADDON_DIR / "build.yaml").read_text(encoding="utf-8"))
+DOCKERFILE = (ADDON_DIR / "Dockerfile").read_text(encoding="utf-8")
+FROM_IMAGE = re.search(r"^FROM\s+(\S+)", DOCKERFILE, re.M).group(1)
 
 
 def test_config_required_keys():
@@ -27,8 +28,18 @@ def test_ingress_port_is_not_published():
     assert str(CONFIG["ingress_port"]) not in published
 
 
-def test_build_covers_every_declared_arch():
-    assert set(BUILD["build_from"]) == set(CONFIG["arch"])
+def test_no_legacy_build_yaml():
+    """Supervisor >= 2026.04 ignores build.yaml: the Dockerfile is the only source."""
+    assert not (ADDON_DIR / "build.yaml").exists()
+
+
+def test_base_image_is_pinned_multi_arch_and_literal():
+    # Literal FROM: older Supervisors pass a BUILD_FROM (without Python) that
+    # must not be able to replace the base image.
+    assert "$" not in FROM_IMAGE
+    assert FROM_IMAGE.startswith("ghcr.io/home-assistant/base-python:"), FROM_IMAGE
+    assert not FROM_IMAGE.endswith(":latest")
+    assert len(re.findall(r"^FROM\s", DOCKERFILE, re.M)) == 1
 
 
 def test_arch_lists_are_consistent():
@@ -39,8 +50,53 @@ def test_arch_lists_are_consistent():
     workflow = yaml.safe_load(
         (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
     )
-    matrix = workflow["jobs"]["docker-build"]["strategy"]["matrix"]["arch"]
-    assert set(matrix) == set(CONFIG["arch"])
+    matrix = workflow["jobs"]["docker-build"]["strategy"]["matrix"]["include"]
+    assert {entry["arch"] for entry in matrix} == set(CONFIG["arch"])
+    platforms = {"amd64": "linux/amd64", "aarch64": "linux/arm64"}
+    for entry in matrix:
+        assert entry["platform"] == platforms[entry["arch"]], entry
+
+
+def _workflow():
+    return yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    )
+
+
+def test_ci_tests_with_the_image_python_version():
+    image_python = re.search(r"base-python:(\d+\.\d+)-", FROM_IMAGE).group(1)
+    for name, job in _workflow()["jobs"].items():
+        for step in job.get("steps", []):
+            if "setup-python" in str(step.get("uses", "")):
+                version = str(step["with"]["python-version"])
+                assert version == image_python, f"job {name}: {version} != {image_python}"
+
+
+def _pins(path):
+    pins = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line and not line.startswith("-"):
+            name, _, version = line.partition("==")
+            pins[re.sub(r"\[.*\]", "", name).lower().replace("_", "-")] = version
+    return pins
+
+
+def test_lock_file_matches_direct_requirements():
+    """requirements.txt must be regenerated whenever requirements.in changes."""
+    direct = _pins(APP_DIR / "requirements.in")
+    locked = _pins(APP_DIR / "requirements.txt")
+    assert direct, "requirements.in is empty"
+    for name, version in direct.items():
+        assert version, f"{name} must be pinned in requirements.in"
+        assert locked.get(name) == version, f"{name}: .in {version} != lock {locked.get(name)}"
+
+
+def test_unused_dependencies_are_not_installed():
+    locked = _pins(APP_DIR / "requirements.txt")
+    # No form/file upload in the app; [standard] extras need compilers on some arches.
+    for name in ("python-multipart", "watchfiles", "httptools", "uvloop"):
+        assert name not in locked, name
 
 
 def test_versions_are_consistent():

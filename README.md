@@ -224,7 +224,6 @@ To add, say, Spanish:
 Tesla-Fleet-Key-Manager/
 ├── tesla_fleet_key_manager/
 │   ├── config.yaml            # HA add-on manifest
-│   ├── build.yaml             # Multi-arch base images
 │   ├── Dockerfile
 │   ├── apparmor.txt
 │   ├── icon.png / logo.png
@@ -234,7 +233,8 @@ Tesla-Fleet-Key-Manager/
 │       ├── public_server.py   # Port 8099 — Tesla well-known only
 │       ├── keys.py            # EC key generation / persistence
 │       ├── i18n.py            # Translation loader
-│       ├── requirements.txt
+│       ├── requirements.in    # direct dependencies (pinned)
+│       ├── requirements.txt   # full lock file generated from requirements.in
 │       ├── static/            # CSS, JS, icons
 │       ├── templates/         # Jinja2 dashboard
 │       └── translations/      # en.json, fr.json
@@ -252,15 +252,37 @@ Pull requests are welcome! Please open an issue first to discuss major changes.
 ### Running the checks locally
 
 The CI runs exactly these commands on every pull request; they must all pass.
+Use **Python 3.13**, the version shipped in the add-on image.
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
+python3.13 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 
 ruff check .                                             # lint (blocking)
 python -m compileall -q tesla_fleet_key_manager/app tests
 pytest                                                   # unit + HTTP tests
 ```
+
+### Updating dependencies
+
+- Python: edit the pins in `tesla_fleet_key_manager/app/requirements.in`, then
+  regenerate the full lock file (every transitive package pinned):
+
+  ```bash
+  uv pip compile tesla_fleet_key_manager/app/requirements.in \
+    --python-version 3.13 --no-header --annotate \
+    -o tesla_fleet_key_manager/app/requirements.txt
+  ```
+
+  `pip-audit -r tesla_fleet_key_manager/app/requirements.txt` must report no
+  known vulnerability (the CI checks it on every PR and weekly).
+- Base image: the `FROM` of `tesla_fleet_key_manager/Dockerfile`, Home Assistant's
+  multi-arch `ghcr.io/home-assistant/base-python:<python>-alpine<version>`
+  (pinned, never `latest`). Keep the CI `python-version` equal to its Python
+  (enforced by the tests). There is no `build.yaml`: the Supervisor no longer
+  uses it (2026.04+).
+- Dependabot opens weekly PRs for Python packages, the base image and GitHub
+  Actions.
 
 The tests use temporary key directories and throw-away keys: they never touch
 `/config/tesla_fleet`, never call Tesla and need no secret. The multi-arch

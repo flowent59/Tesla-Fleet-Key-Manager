@@ -7,17 +7,14 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
 
   # Executables
   /run.sh ix,
-  /usr/bin/python3* ix,
-  /opt/venv/bin/python3* ix,
-  /opt/venv/bin/uvicorn ix,
+  /usr/local/bin/python3* ix,
   /usr/bin/jq ix,
-  /usr/bin/openssl ix,
   /bin/bash ix,
   /bin/sh ix,
 
   # Add-on code
   /app/** r,
-  /opt/venv/** rm,
+  /usr/local/lib/** rm,
 
   # Runtime data
   /data/** rwk,

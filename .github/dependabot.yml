@@ -1,0 +1,36 @@
+# Weekly dependency update PRs. Every PR runs the full CI (tests, audit,
+# Docker build + in-image smoke test for each architecture).
+# Python: bump the pin in tesla_fleet_key_manager/app/requirements.in and
+# regenerate requirements.txt (see the header of requirements.in);
+# tests/test_manifests.py fails if the two files disagree.
+# The base image is the FROM of tesla_fleet_key_manager/Dockerfile.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /tesla_fleet_key_manager/app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-runtime:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      python-dev:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /tesla_fleet_key_manager
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

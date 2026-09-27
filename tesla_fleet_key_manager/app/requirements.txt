@@ -1,9 +1,64 @@
-fastapi==0.115.4
-# Plain uvicorn (h11 + asyncio): the [standard] extras (watchfiles, httptools,
-# uvloop...) are not used and may need a compiler when no wheel is published.
-uvicorn==0.32.0
-cryptography==43.0.3
-qrcode[pil]==7.4.2
-jinja2==3.1.4
-httpx==0.27.2
-python-multipart==0.0.17
+annotated-doc==0.0.5
+    # via fastapi
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.15.1
+    # via
+    #   httpx
+    #   starlette
+certifi==2026.7.22
+    # via
+    #   httpcore
+    #   httpx
+cffi==2.1.1
+    # via cryptography
+click==8.5.0
+    # via uvicorn
+cryptography==50.0.1
+    # via -r tesla_fleet_key_manager/app/requirements.in
+fastapi==0.141.1
+    # via -r tesla_fleet_key_manager/app/requirements.in
+h11==0.16.0
+    # via
+    #   httpcore
+    #   uvicorn
+httpcore==1.0.9
+    # via httpx
+httpx==0.28.1
+    # via -r tesla_fleet_key_manager/app/requirements.in
+idna==3.20
+    # via
+    #   -r tesla_fleet_key_manager/app/requirements.in
+    #   anyio
+    #   httpx
+jinja2==3.1.6
+    # via -r tesla_fleet_key_manager/app/requirements.in
+markupsafe==3.0.3
+    # via jinja2
+pillow==12.3.0
+    # via qrcode
+pycparser==3.0
+    # via cffi
+pydantic==2.13.5
+    # via
+    #   -r tesla_fleet_key_manager/app/requirements.in
+    #   fastapi
+pydantic-core==2.46.5
+    # via pydantic
+qrcode==8.2
+    # via -r tesla_fleet_key_manager/app/requirements.in
+starlette==1.7.0
+    # via fastapi
+typing-extensions==4.16.0
+    # via
+    #   anyio
+    #   fastapi
+    #   pydantic
+    #   pydantic-core
+    #   typing-inspection
+typing-inspection==0.4.4
+    # via
+    #   fastapi
+    #   pydantic
+uvicorn==0.54.0
+    # via -r tesla_fleet_key_manager/app/requirements.in
