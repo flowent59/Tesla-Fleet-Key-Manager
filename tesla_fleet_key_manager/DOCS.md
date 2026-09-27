@@ -205,6 +205,38 @@ network, the in-dashboard test reports "local or private address". That does
 not mean Tesla cannot reach you: run the `curl` above from outside your network
 (e.g. a phone on mobile data) instead.
 
+## Key storage and integrity
+
+Files in `/config/tesla_fleet/`:
+
+| File | Mode | Content |
+| --- | --- | --- |
+| `private.pem` | `0600` | EC P-256 private key (PKCS#8; the OpenSSL `EC PRIVATE KEY` format is also accepted) |
+| `public.pem` | `0644` | the public key derived from it (what Tesla downloads) |
+| `key_meta.json` | `0600` | fingerprint and creation date (no key material) |
+
+The add-on checks the pair every time it is used and reports one state:
+
+| State | Meaning | What you can do |
+| --- | --- | --- |
+| `ok` | valid P-256 private key and matching public key | — |
+| `missing` | no key yet | **Generate key** |
+| `public_missing` / `invalid_public` | the private key is valid, the public file is absent or damaged | **Rebuild public key**: derived from the private key, the key does not change |
+| `invalid_private` | private key unreadable, encrypted, or not P-256 | restore a backup, or generate a new key |
+| `private_missing` | only a public key: useless for signing | restore a backup, or generate a new key |
+| `mismatch` | the two files are not the same pair | restore a backup, or generate a new key |
+
+Except in `ok`, **nothing is published** on the Tesla path, and **Generate
+key** never overwrites existing key material.
+
+Writes are transactional: the new files are written and flushed next to the
+old ones, then switched after a commit marker. If the add-on or the host stops
+in the middle, the next start either restores the previous pair or completes
+the new one, never a mix of both. Both servers share a lock, so a request never
+sees a pair being replaced. At start-up the private key permissions are reset
+to `0600` if needed, and installations created before `key_meta.json` get their
+creation date recorded once (from the file date).
+
 ## Security
 
 - `private.pem` is chmod `0600` and never served over HTTP.

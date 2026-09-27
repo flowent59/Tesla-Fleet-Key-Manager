@@ -45,27 +45,29 @@ def test_base_image_is_pinned_multi_arch_and_literal():
 def test_arch_lists_are_consistent():
     """config.yaml, Dockerfile label and the CI build matrix announce the same arches."""
     dockerfile = (ADDON_DIR / "Dockerfile").read_text(encoding="utf-8")
-    label = re.search(r'io\.hass\.arch="([^"]+)"', dockerfile).group(1)
-    assert set(label.split("|")) == set(CONFIG["arch"])
-    workflow = yaml.safe_load(
-        (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
-    )
-    matrix = workflow["jobs"]["docker-build"]["strategy"]["matrix"]["include"]
-    assert {entry["arch"] for entry in matrix} == set(CONFIG["arch"])
+    assert 'io.hass.arch="${BUILD_ARCH}"' in dockerfile
     platforms = {"amd64": "linux/amd64", "aarch64": "linux/arm64"}
-    for entry in matrix:
-        assert entry["platform"] == platforms[entry["arch"]], entry
+    for workflow, job in (("build.yml", "docker-build"), ("release.yml", "build")):
+        matrix = _workflow(workflow)["jobs"][job]["strategy"]["matrix"]["include"]
+        assert {entry["arch"] for entry in matrix} == set(CONFIG["arch"]), workflow
+        for entry in matrix:
+            assert entry["platform"] == platforms[entry["arch"]], (workflow, entry)
+    publish_run = " ".join(
+        str(step.get("run", "")) for step in _workflow("release.yml")["jobs"]["publish"]["steps"]
+    )
+    loop = re.search(r"for arch in ([\w ]+);", publish_run)
+    assert loop and set(loop.group(1).split()) == set(CONFIG["arch"])
 
 
-def _workflow():
+def _workflow(name="build.yml"):
     return yaml.safe_load(
-        (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+        (REPO_ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
     )
 
 
 def test_ci_tests_with_the_image_python_version():
     image_python = re.search(r"base-python:(\d+\.\d+)-", FROM_IMAGE).group(1)
-    for name, job in _workflow()["jobs"].items():
+    for name, job in _workflow("build.yml")["jobs"].items():
         for step in job.get("steps", []):
             if "setup-python" in str(step.get("uses", "")):
                 version = str(step["with"]["python-version"])
@@ -102,7 +104,8 @@ def test_unused_dependencies_are_not_installed():
 def test_versions_are_consistent():
     version = CONFIG["version"]
     dockerfile = (ADDON_DIR / "Dockerfile").read_text(encoding="utf-8")
-    assert f'io.hass.version="{version}"' in dockerfile
+    # The Supervisor and the workflows pass BUILD_VERSION (= config.yaml version).
+    assert 'io.hass.version="${BUILD_VERSION}"' in dockerfile
     init = (APP_DIR / "__init__.py").read_text(encoding="utf-8")
     assert f'__version__ = "{version}"' in init
     changelog = (ADDON_DIR / "CHANGELOG.md").read_text(encoding="utf-8")

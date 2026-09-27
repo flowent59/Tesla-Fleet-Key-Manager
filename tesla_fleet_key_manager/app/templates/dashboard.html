@@ -36,8 +36,8 @@
                 <span data-i18n="status_addon_running">{{ t.status_addon_running }}</span>
             </div>
             <div class="tfk-status__item">
-                <span class="tfk-dot {{ 'tfk-dot--ok' if key.exists else 'tfk-dot--warn' }}" id="dot-key"></span>
-                <span id="status-key">{{ t.status_key_ok if key.exists else t.status_key_missing }}</span>
+                <span class="tfk-dot {{ 'tfk-dot--ok' if key.exists else ('tfk-dot--warn' if key.state == 'missing' else 'tfk-dot--err') }}" id="dot-key"></span>
+                <span id="status-key">{{ t.status_key_ok if key.exists else (t.status_key_missing if key.state == 'missing' else t.status_key_problem) }}</span>
             </div>
             <div class="tfk-status__item">
                 <span class="tfk-dot" id="dot-url"></span>
@@ -47,7 +47,7 @@
     </section>
 
     <!-- ======================= Key ======================= -->
-    <section class="tfk-card tfk-card--half">
+    <section class="tfk-card tfk-card--half" id="key-section" data-key-state="{{ key.state }}">
         <h2>🔑 <span data-i18n="section_key">{{ t.section_key }}</span></h2>
 
         <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}style="display:none;"{% endif %}>
@@ -57,9 +57,14 @@
             <dd id="key-created">{{ key.created_at or '—' }}</dd>
         </dl>
 
-        <div id="key-empty" {% if key.exists %}style="display:none;"{% endif %}
-             style="padding:14px; background:var(--tfk-gray-100); border-radius:8px; color:var(--tfk-gray-500); text-align:center;">
+        <div id="key-empty"
+             style="padding:14px; background:var(--tfk-gray-100); border-radius:8px; color:var(--tfk-gray-500); text-align:center;{% if key.state != 'missing' %} display:none;{% endif %}">
             <span data-i18n="status_key_missing">{{ t.status_key_missing }}</span>
+        </div>
+
+        {# Existing key material that is not a healthy pair: explain, never overwrite silently. #}
+        <div id="key-problem" class="tfk-test-result tfk-test-result--err{% if key.state not in ('ok', 'missing') %} show{% endif %}">
+            {% if key.state not in ('ok', 'missing') %}{{ t['key_state_' ~ key.state] }}{% endif %}
         </div>
 
         <div id="pem-box" {% if not key.exists %}style="display:none;"{% endif %}>
@@ -70,10 +75,13 @@
 
         <div class="tfk-btn-row">
             <button id="btn-generate" class="tfk-btn tfk-btn--primary"
-                {% if key.exists %}style="display:none;"{% endif %}
+                {% if key.state != 'missing' %}style="display:none;"{% endif %}
                 data-i18n="btn_generate">{{ t.btn_generate }}</button>
+            <button id="btn-repair" class="tfk-btn tfk-btn--primary"
+                {% if not key.repairable %}style="display:none;"{% endif %}
+                data-i18n="btn_repair">{{ t.btn_repair }}</button>
             <button id="btn-regenerate" class="tfk-btn tfk-btn--ghost"
-                {% if not key.exists %}style="display:none;"{% endif %}
+                {% if key.state == 'missing' %}style="display:none;"{% endif %}
                 data-i18n="btn_regenerate">{{ t.btn_regenerate }}</button>
             <button id="btn-copy-pem" class="tfk-btn tfk-btn--secondary"
                 {% if not key.exists %}style="display:none;"{% endif %}

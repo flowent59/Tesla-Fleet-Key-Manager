@@ -1,17 +1,43 @@
 """
 Tesla Fleet Key Manager - Cryptographic key management.
 
-Handles generation, persistence and retrieval of the EC prime256v1 key pair
-used to register with the Tesla Fleet API.
+Handles generation, validation, persistence and retrieval of the EC
+prime256v1 (P-256) key pair used to register with the Tesla Fleet API.
+
+Integrity rules
+---------------
+* A pair is reported healthy (``state == "ok"``) only when the private key is
+  a readable, unencrypted P-256 key and ``public.pem`` holds exactly the public
+  key derived from it. Anything else gets an explicit state (see ``STATE_*``)
+  and is never served by the public endpoint.
+* Files are replaced as one transaction: every new file is first written and
+  fsynced next to its target (``*.new``), then a commit marker is written, then
+  each staged file is renamed over its target. An interruption before the
+  marker is rolled back, after it rolled forward (``_recover_locked``), so a
+  restart never sees a half-replaced pair.
+* All writers hold an exclusive ``flock`` on the data directory (shared by the
+  dashboard and the public server processes); readers hold a shared one, so a
+  read never observes a pair in the middle of a replacement.
+* The creation date is stored in ``key_meta.json`` instead of relying on file
+  modification times.
+
+Nothing in this module ever logs or returns private key material.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import hashlib
+import json
 import logging
 import os
+import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -21,96 +47,435 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", "/config/tesla_fleet"))
 PRIVATE_KEY_PATH = Path(os.environ.get("PRIVATE_KEY", DATA_DIR / "private.pem"))
 PUBLIC_KEY_PATH = Path(os.environ.get("PUBLIC_KEY", DATA_DIR / "public.pem"))
 
+META_FILENAME = "key_meta.json"
+LOCK_FILENAME = ".keys.lock"
+COMMIT_MARKER_FILENAME = ".keys.commit"
+STAGED_SUFFIX = ".new"
+METADATA_VERSION = 1
+
+PRIVATE_MODE = 0o600
+PUBLIC_MODE = 0o644
+META_MODE = 0o600
+DIR_MODE = 0o700
+
+STATE_OK = "ok"
+STATE_MISSING = "missing"  # no key at all: generation allowed
+STATE_PUBLIC_MISSING = "public_missing"  # valid private key only: repairable
+STATE_INVALID_PUBLIC = "invalid_public"  # valid private, unreadable public: repairable
+STATE_PRIVATE_MISSING = "private_missing"  # public key without its private key
+STATE_INVALID_PRIVATE = "invalid_private"  # unreadable/encrypted/not P-256
+STATE_MISMATCH = "mismatch"  # both valid but not the same key pair
+
+REPAIRABLE_STATES = frozenset({STATE_PUBLIC_MISSING, STATE_INVALID_PUBLIC})
+
+
+class KeyStoreError(Exception):
+    """An operation refused because of the current key state."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class _InvalidKey(Exception):
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
 
 @dataclass
 class KeyInfo:
-    exists: bool
+    exists: bool  # True only for a healthy, consistent pair
     private_path: str
     public_path: str
+    state: str = STATE_MISSING
+    repairable: bool = False
+    problem: str | None = None  # short machine-readable detail, never key material
     public_pem: str | None = None
     created_at: str | None = None
     fingerprint: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Paths and locking
+# ---------------------------------------------------------------------------
+def _meta_path() -> Path:
+    return DATA_DIR / META_FILENAME
+
+
+def _marker_path() -> Path:
+    return DATA_DIR / COMMIT_MARKER_FILENAME
+
+
+def _staged(path: Path) -> Path:
+    return path.with_name(path.name + STAGED_SUFFIX)
+
+
+def _managed_files() -> list[Path]:
+    return [PRIVATE_KEY_PATH, PUBLIC_KEY_PATH, _meta_path()]
 
 
 def ensure_data_dir() -> None:
     """Ensure the persistent data directory exists with strict perms."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(DATA_DIR, 0o700)
+        os.chmod(DATA_DIR, DIR_MODE)
     except PermissionError:  # pragma: no cover
         logger.warning("Could not chmod %s", DATA_DIR)
 
 
-def generate_keypair(force: bool = False) -> KeyInfo:
-    """Generate a new EC prime256v1 key pair.
+_thread_lock = threading.RLock()
 
-    Existing keys are only overwritten when ``force=True``.
+
+@contextlib.contextmanager
+def _locked(exclusive: bool) -> Iterator[None]:
+    """Cross-process lock on the key store (flock on a lock file).
+
+    Each call opens its own descriptor, so the lock also serialises threads of
+    the same process. Never nest a shared lock inside an exclusive one.
     """
     ensure_data_dir()
+    guard = _thread_lock if exclusive else contextlib.nullcontext()
+    with guard:
+        fd = os.open(DATA_DIR / LOCK_FILENAME, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
 
-    if PRIVATE_KEY_PATH.exists() and not force:
-        logger.info("Key already exists at %s, skipping generation", PRIVATE_KEY_PATH)
-        return read_key_info()
 
-    logger.info("Generating new EC prime256v1 key pair")
-    private_key = ec.generate_private_key(ec.SECP256R1())
+# ---------------------------------------------------------------------------
+# Low-level durable writes
+# ---------------------------------------------------------------------------
+def _crash_point(name: str) -> None:
+    """Hook for tests simulating a process killed at ``name``. No-op in production."""
 
-    private_pem = private_key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    )
-    public_pem = private_key.public_key().public_bytes(
+
+def _fsync_dir(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _write_durable(path: Path, data: bytes, mode: int) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        os.fchmod(fd, mode)  # independent of the process umask
+        view = memoryview(data)
+        while view:
+            written = os.write(fd, view)
+            view = view[written:]
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _commit(files: dict[Path, tuple[bytes, int]]) -> None:
+    """Replace ``files`` ({target: (content, mode)}) as a single transaction."""
+    staged: dict[Path, Path] = {}
+    marker = _marker_path()
+    try:
+        for target, (data, mode) in files.items():
+            tmp = _staged(target)
+            _write_durable(tmp, data, mode)
+            staged[target] = tmp
+        for directory in {t.parent for t in staged}:
+            _fsync_dir(directory)
+        _crash_point("staged")
+
+        marker_tmp = marker.with_name(marker.name + ".tmp")
+        payload = json.dumps({"files": [str(t) for t in staged]}).encode()
+        _write_durable(marker_tmp, payload, 0o600)
+        os.replace(marker_tmp, marker)
+        _fsync_dir(marker.parent)
+    except Exception:
+        # Not committed yet: roll back.
+        for tmp in staged.values():
+            with contextlib.suppress(FileNotFoundError):
+                tmp.unlink()
+        raise
+    _crash_point("marked")
+
+    # Committed: from here on, recovery rolls forward.
+    for target, tmp in staged.items():
+        os.replace(tmp, target)
+        _crash_point(f"renamed:{target.name}")
+    for directory in {t.parent for t in staged}:
+        _fsync_dir(directory)
+    marker.unlink()
+    _fsync_dir(marker.parent)
+
+
+def _needs_recovery() -> bool:
+    return _marker_path().exists() or any(_staged(p).exists() for p in _managed_files())
+
+
+def _recover_locked() -> None:
+    """Finish or undo an interrupted transaction. Caller holds the exclusive lock."""
+    marker = _marker_path()
+    marker_tmp = marker.with_name(marker.name + ".tmp")
+    if marker.exists():
+        try:
+            targets = [Path(p) for p in json.loads(marker.read_text())["files"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            targets = _managed_files()
+        for target in targets:
+            tmp = _staged(target)
+            if tmp.exists():
+                os.replace(tmp, target)
+        for directory in {t.parent for t in targets}:
+            _fsync_dir(directory)
+        marker.unlink()
+        _fsync_dir(marker.parent)
+        logger.warning("Completed a key update that was interrupted after its commit point")
+    else:
+        discarded = False
+        for target in _managed_files():
+            tmp = _staged(target)
+            if tmp.exists():
+                tmp.unlink()
+                discarded = True
+        if discarded:
+            logger.warning("Discarded a key update that was interrupted before its commit point")
+    with contextlib.suppress(FileNotFoundError):
+        marker_tmp.unlink()
+
+
+def _recover_if_needed() -> None:
+    if _needs_recovery():
+        with _locked(exclusive=True):
+            _recover_locked()
+
+
+# ---------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------
+def _load_private(data: bytes) -> ec.EllipticCurvePrivateKey:
+    try:
+        key = serialization.load_pem_private_key(data, password=None)
+    except TypeError:
+        raise _InvalidKey("encrypted") from None
+    except (ValueError, UnsupportedAlgorithm):
+        raise _InvalidKey("unreadable") from None
+    if not isinstance(key, ec.EllipticCurvePrivateKey):
+        raise _InvalidKey("not_ec")
+    if not isinstance(key.curve, ec.SECP256R1):
+        raise _InvalidKey("wrong_curve")
+    return key
+
+
+def _load_public(data: bytes) -> ec.EllipticCurvePublicKey:
+    try:
+        key = serialization.load_pem_public_key(data)
+    except (ValueError, UnsupportedAlgorithm):
+        raise _InvalidKey("unreadable") from None
+    if not isinstance(key, ec.EllipticCurvePublicKey):
+        raise _InvalidKey("not_ec")
+    if not isinstance(key.curve, ec.SECP256R1):
+        raise _InvalidKey("wrong_curve")
+    return key
+
+
+def _public_pem_of(private_key: ec.EllipticCurvePrivateKey) -> bytes:
+    return private_key.public_key().public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     )
 
-    # Atomic write + strict perms on private key
-    tmp_priv = PRIVATE_KEY_PATH.with_suffix(".pem.tmp")
-    tmp_priv.write_bytes(private_pem)
-    os.chmod(tmp_priv, 0o600)
-    tmp_priv.replace(PRIVATE_KEY_PATH)
 
-    tmp_pub = PUBLIC_KEY_PATH.with_suffix(".pem.tmp")
-    tmp_pub.write_bytes(public_pem)
-    os.chmod(tmp_pub, 0o644)
-    tmp_pub.replace(PUBLIC_KEY_PATH)
-
-    logger.info("Key pair generated successfully")
-    return read_key_info()
+def _fingerprint(public_pem: str) -> str:
+    """Short human-readable fingerprint (SHA-256 of the PEM text, first 16 hex chars)."""
+    return hashlib.sha256(public_pem.strip().encode("utf-8")).hexdigest()[:16].upper()
 
 
-def read_key_info() -> KeyInfo:
-    """Return metadata about current key pair."""
+def _read_optional(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _read_meta() -> dict:
+    try:
+        meta = json.loads(_meta_path().read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError, OSError):
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _inspect() -> KeyInfo:
+    """Validate the stored pair. Caller holds a lock (shared or exclusive)."""
     info = KeyInfo(
-        exists=PRIVATE_KEY_PATH.exists() and PUBLIC_KEY_PATH.exists(),
-        private_path=str(PRIVATE_KEY_PATH),
-        public_path=str(PUBLIC_KEY_PATH),
+        exists=False, private_path=str(PRIVATE_KEY_PATH), public_path=str(PUBLIC_KEY_PATH)
     )
+    private_bytes = _read_optional(PRIVATE_KEY_PATH)
+    public_bytes = _read_optional(PUBLIC_KEY_PATH)
 
-    if not info.exists:
+    if private_bytes is None:
+        info.state = STATE_MISSING if public_bytes is None else STATE_PRIVATE_MISSING
         return info
 
     try:
-        info.public_pem = PUBLIC_KEY_PATH.read_text(encoding="utf-8").strip()
-        stat = PUBLIC_KEY_PATH.stat()
-        info.created_at = datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds")
-        info.fingerprint = _fingerprint(info.public_pem)
-    except Exception as exc:  # pragma: no cover
-        logger.exception("Failed to read public key: %s", exc)
-        info.exists = False
+        private_key = _load_private(private_bytes)
+    except _InvalidKey as err:
+        info.state, info.problem = STATE_INVALID_PRIVATE, err.reason
+        return info
 
+    derived = _public_pem_of(private_key).decode("ascii")
+    if public_bytes is None:
+        info.state, info.repairable = STATE_PUBLIC_MISSING, True
+        info.fingerprint = _fingerprint(derived)
+        return info
+
+    try:
+        public_key = _load_public(public_bytes)
+    except _InvalidKey as err:
+        info.state, info.repairable, info.problem = STATE_INVALID_PUBLIC, True, err.reason
+        info.fingerprint = _fingerprint(derived)
+        return info
+
+    if public_key.public_numbers() != private_key.public_key().public_numbers():
+        info.state = STATE_MISMATCH
+        return info
+
+    info.state, info.exists = STATE_OK, True
+    info.public_pem = public_bytes.decode("ascii").strip()
+    info.fingerprint = _fingerprint(info.public_pem)
+    meta = _read_meta()
+    if meta.get("fingerprint") == info.fingerprint:
+        info.created_at = meta.get("created_at")
     return info
 
 
-def _fingerprint(public_pem: str) -> str:
-    """Return a short human-readable fingerprint (SHA-256, first 16 hex chars)."""
-    import hashlib
-
-    return hashlib.sha256(public_pem.encode("utf-8")).hexdigest()[:16].upper()
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+def read_key_info() -> KeyInfo:
+    """Return the validated state of the key pair (waits for a writer to finish)."""
+    ensure_data_dir()
+    _recover_if_needed()
+    with _locked(exclusive=False):
+        return _inspect()
 
 
 def read_public_pem_bytes() -> bytes | None:
-    if not PUBLIC_KEY_PATH.exists():
-        return None
-    return PUBLIC_KEY_PATH.read_bytes()
+    """Public key to publish, or None unless the pair is healthy."""
+    ensure_data_dir()
+    _recover_if_needed()
+    with _locked(exclusive=False):
+        if _inspect().state != STATE_OK:
+            return None
+        return _read_optional(PUBLIC_KEY_PATH)
+
+
+def _meta_bytes(fingerprint: str, created_at: str, source: str) -> bytes:
+    meta = {
+        "version": METADATA_VERSION,
+        "algorithm": "EC P-256 (prime256v1)",
+        "fingerprint": fingerprint,
+        "created_at": created_at,
+        "created_at_source": source,
+    }
+    return (json.dumps(meta, indent=2) + "\n").encode("utf-8")
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _file_time(path: Path) -> str:
+    return datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(timespec="seconds")
+
+
+def generate_keypair(force: bool = False) -> KeyInfo:
+    """Generate a new EC P-256 key pair.
+
+    Without ``force`` a healthy pair is returned unchanged, and existing but
+    unhealthy key material is never overwritten (``KeyStoreError``): it must
+    be repaired or explicitly replaced.
+    """
+    with _locked(exclusive=True):
+        _recover_locked()
+        current = _inspect()
+        if not force:
+            if current.state == STATE_OK:
+                logger.info(
+                    "Key already exists (fingerprint %s), skipping generation", current.fingerprint
+                )
+                return current
+            if current.state != STATE_MISSING:
+                raise KeyStoreError(current.state)
+
+        logger.info("Generating new EC prime256v1 key pair")
+        private_key = ec.generate_private_key(ec.SECP256R1())
+        private_pem = private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        public_pem = _public_pem_of(private_key)
+        fingerprint = _fingerprint(public_pem.decode("ascii"))
+        _commit(
+            {
+                PRIVATE_KEY_PATH: (private_pem, PRIVATE_MODE),
+                PUBLIC_KEY_PATH: (public_pem, PUBLIC_MODE),
+                _meta_path(): (_meta_bytes(fingerprint, _now(), "generated"), META_MODE),
+            }
+        )
+        info = _inspect()
+        if info.state != STATE_OK:  # pragma: no cover - defensive
+            raise KeyStoreError(info.state)
+        logger.info("Key pair generated successfully (fingerprint %s)", info.fingerprint)
+        return info
+
+
+def repair_public_key() -> KeyInfo:
+    """Rebuild public.pem from a valid private key, without rotating the key."""
+    with _locked(exclusive=True):
+        _recover_locked()
+        current = _inspect()
+        if current.state == STATE_OK:
+            return current
+        if current.state not in REPAIRABLE_STATES:
+            raise KeyStoreError(current.state)
+
+        private_key = _load_private(PRIVATE_KEY_PATH.read_bytes())
+        public_pem = _public_pem_of(private_key)
+        fingerprint = _fingerprint(public_pem.decode("ascii"))
+        meta = _read_meta()
+        if meta.get("fingerprint") == fingerprint and meta.get("created_at"):
+            source = meta.get("created_at_source", "generated")
+            meta_bytes = _meta_bytes(fingerprint, meta["created_at"], source)
+        else:
+            meta_bytes = _meta_bytes(fingerprint, _file_time(PRIVATE_KEY_PATH), "file_mtime")
+        _commit({PUBLIC_KEY_PATH: (public_pem, PUBLIC_MODE), _meta_path(): (meta_bytes, META_MODE)})
+        info = _inspect()
+        logger.warning("Public key rebuilt from the private key (fingerprint %s)", info.fingerprint)
+        return info
+
+
+def startup_check() -> KeyInfo:
+    """Recover interrupted writes, harden permissions and record missing metadata."""
+    with _locked(exclusive=True):
+        _recover_locked()
+        if PRIVATE_KEY_PATH.exists():
+            mode = PRIVATE_KEY_PATH.stat().st_mode & 0o777
+            if mode != PRIVATE_MODE:
+                os.chmod(PRIVATE_KEY_PATH, PRIVATE_MODE)
+                logger.warning("Private key permissions were %o, reset to %o", mode, PRIVATE_MODE)
+        info = _inspect()
+        if info.state == STATE_OK and info.created_at is None:
+            # Installation created before key_meta.json existed: record the
+            # best available creation date once, durably.
+            meta = _meta_bytes(info.fingerprint, _file_time(PRIVATE_KEY_PATH), "file_mtime")
+            _commit({_meta_path(): (meta, META_MODE)})
+            info = _inspect()
+        if info.state not in (STATE_OK, STATE_MISSING):
+            logger.warning(
+                "Key store is not healthy: state=%s problem=%s", info.state, info.problem
+            )
+        return info

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test of a built add-on image (run by CI for every architecture).
-#   IMAGE=<tag> PLATFORM=<linux/amd64|linux/arm64> bash tests/image/smoke.sh
+#   IMAGE=<tag> PLATFORM=<linux/amd64|linux/arm64> \
+#   [EXPECTED_ARCH=<amd64|aarch64>] [EXPECTED_VERSION=<config.yaml version>] \
+#   bash tests/image/smoke.sh
 # Non-native platforms run through QEMU (docker/setup-qemu-action).
 set -euo pipefail
 
@@ -15,8 +17,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "== Image architecture"
-docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}}'
+echo "== Image platform and Home Assistant labels"
+actual_platform=$(docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}}')
+echo "platform: $actual_platform"
+[ "$actual_platform" = "$PLATFORM" ] || { echo "::error::image platform $actual_platform != $PLATFORM"; exit 1; }
+label() { docker image inspect "$IMAGE" --format "{{ index .Config.Labels \"$1\" }}"; }
+if [ -n "${EXPECTED_ARCH:-}" ]; then
+    [ "$(label io.hass.arch)" = "$EXPECTED_ARCH" ] || { echo "::error::io.hass.arch=$(label io.hass.arch), expected $EXPECTED_ARCH"; exit 1; }
+fi
+if [ -n "${EXPECTED_VERSION:-}" ]; then
+    [ "$(label io.hass.version)" = "$EXPECTED_VERSION" ] || { echo "::error::io.hass.version=$(label io.hass.version), expected $EXPECTED_VERSION"; exit 1; }
+fi
+echo "io.hass.arch=$(label io.hass.arch) io.hass.version=$(label io.hass.version)"
 
 echo "== Python and dependency versions inside the image"
 docker run --rm --platform "$PLATFORM" --entrypoint python3 "$IMAGE" -c '
