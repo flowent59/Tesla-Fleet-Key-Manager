@@ -6,7 +6,7 @@ This add-on provides everything needed to satisfy Tesla's Fleet API **public key
 
 1. Generates an **EC prime256v1** private/public key pair.
 2. Persists the keys in `/config/tesla_fleet/` so they survive add-on upgrades and restarts.
-3. Exposes the public key on `GET /.well-known/appspecific/com.tesla.public-key.pem` (port **8099**).
+3. Exposes the public key on `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` (port **8099**).
 4. Provides a Home Assistant **ingress** dashboard (port **8100**) with full UI, QR code and tests.
 
 ## Ports
@@ -91,7 +91,7 @@ Add a public hostname route with:
 Use the **Test public URL** button in the dashboard, or manually:
 
 ```bash
-curl -v https://your-domain.com/.well-known/appspecific/com.tesla.public-key.pem
+curl -v https://your-domain.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
 You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY-----`.

@@ -2,7 +2,7 @@
 Minimal public HTTP server serving only the Tesla well-known endpoint.
 
 Listens on port 8099 (mapped publicly by the add-on) and responds to:
-    GET /.well-known/appspecific/com.tesla.public-key.pem
+    GET constants.WELL_KNOWN_PATH  (the Tesla-mandated well-known path)
 
 Any other path returns 404. No auth, no redirects, no caching.
 """
@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 
 import keys as keys_module
+from constants import WELL_KNOWN_PATH
 
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "info").upper()
 logging.basicConfig(
@@ -22,8 +23,6 @@ logging.basicConfig(
     format="[%(levelname)s] public-server: %(message)s",
 )
 logger = logging.getLogger("tesla_fleet.public")
-
-WELL_KNOWN_PATH = "/.well-known/appspecific/com.tesla.public-key.pem"
 
 app = FastAPI(
     title="Tesla Fleet Public Key Endpoint",

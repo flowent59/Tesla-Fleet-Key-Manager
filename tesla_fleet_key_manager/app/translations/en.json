@@ -56,6 +56,6 @@
   "proxy_test": "Command-line test",
 
   "about_title": "About this add-on",
-  "about_body": "Tesla Fleet Key Manager generates an EC prime256v1 key pair, stores it safely in /config/tesla_fleet/, and serves the public key on port 8099 at /.well-known/appspecific/com.tesla.public-key.pem. All you need to do is expose this path over HTTPS.",
+  "about_body": "Tesla Fleet Key Manager generates an EC prime256v1 key pair, stores it safely in /config/tesla_fleet/, and serves the public key on port 8099 at /.well-known/appspecific/com.tesla.3p.public-key.pem. All you need to do is expose this path over HTTPS.",
   "about_open_source": "Open source on GitHub"
 }
