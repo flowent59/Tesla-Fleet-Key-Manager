@@ -32,6 +32,7 @@ import domain_check
 import i18n
 import keys as keys_module
 import security
+import tesla_registration
 from constants import WELL_KNOWN_PATH
 from ingress import IngressOnlyMiddleware
 from security import BodySizeLimitMiddleware
@@ -311,6 +312,34 @@ async def api_diagnostic(payload: PublicUrlTest) -> JSONResponse:
     except diagnostic.DiagnosticBusy:
         return JSONResponse({"ok": False, "reason": "busy"}, status_code=429)
     return JSONResponse(result)
+
+
+class RegistrationCheck(BaseModel):
+    domain: str | None = Field(default=None, max_length=domain_check.MAX_INPUT_LENGTH)
+    region: str = Field(max_length=8)
+    # Partner authentication token pasted by the user: used for one request to
+    # Tesla, never stored, logged or returned (422 bodies list field names only).
+    token: str = Field(min_length=1, max_length=tesla_registration.MAX_TOKEN_LENGTH)
+
+
+@app.post("/api/tesla/registration")
+async def api_tesla_registration(payload: RegistrationCheck) -> JSONResponse:
+    """Optional: compare the key Tesla has registered for the domain with ours."""
+    try:
+        domain = domain_check.normalize_domain(payload.domain or PUBLIC_DOMAIN or "")
+    except domain_check.DomainCheckError:
+        return JSONResponse({"ok": False, "reason": "invalid_domain"}, status_code=400)
+    local_pem = keys_module.read_public_pem_bytes()
+    if not local_pem:
+        return JSONResponse({"ok": False, "reason": "no_key"}, status_code=400)
+    try:
+        result = await tesla_registration.check_registration(
+            domain, payload.region, payload.token, local_pem
+        )
+    except tesla_registration.RegistrationCheckBusy:
+        return JSONResponse({"ok": False, "reason": "busy"}, status_code=429)
+    logger.info("Tesla registration check for %s (%s): %s", domain, result.region, result.code)
+    return JSONResponse(result.as_dict())
 
 
 @app.get("/api/qr")

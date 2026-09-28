@@ -233,6 +233,131 @@ address") and contacts nothing. That does
 not mean Tesla cannot reach you: run the `curl` above from outside your network
 (e.g. a phone on mobile data) instead.
 
+## Registering with Tesla
+
+Publishing the public key is only half of the job. Tesla accepts commands from
+your application only after the application has been **registered for your
+domain** with a partner token, and the key **paired with each vehicle**. Those
+steps happen at Tesla; this add-on hosts the key and can check the result.
+
+> **If you use Home Assistant's own *Tesla Fleet* integration:** it registers
+> the domain itself, with its own key stored in `/config/tesla_fleet.key`, and
+> tells you to host that key. To host it with this add-on, import that file
+> (dashboard → *Import an existing key*) instead of generating a new key:
+> otherwise Tesla and the integration report a key mismatch.
+
+### 1. Create the application (developer.tesla.com)
+
+- Create an application in the Tesla developer dashboard.
+- **Allowed origin(s)**: `https://<your-domain>` — the domain that serves the
+  key (for example `https://ha.example.com`). Registration fails with
+  `412 Precondition Failed` if the domain is not in the allowed origins.
+- **Redirect URI**: the one required by the client that will use the account
+  (for Home Assistant's integration, the one it tells you).
+- **Scopes**: those your client needs (vehicle data, commands…).
+- Keep the **client ID** and **client secret**. The client secret is a
+  password: never paste it in this add-on, a ticket or a log.
+
+### 2. Host and check the key
+
+Set up the reverse proxy, then run **Test public URL** in the dashboard and
+check from outside your network:
+
+```bash
+curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+```
+
+### 3. Choose the region
+
+| Region | Fleet API server | Accounts |
+|--------|------------------|----------|
+| `na` | `https://fleet-api.prd.na.vn.cloud.tesla.com` | North America, Asia-Pacific (except China) |
+| `eu` | `https://fleet-api.prd.eu.vn.cloud.tesla.com` | Europe, Middle East, Africa |
+| `cn` | `https://fleet-api.prd.cn.vn.cloud.tesla.cn` | China |
+
+Registration is per region: register in each region where your users are.
+
+### 4. Get a partner authentication token
+
+A partner token is obtained with the application's own credentials
+(`client_credentials`), for **one region** (the `audience`). Run this on your
+computer, not in the add-on; `read -s` keeps the secret out of the screen and
+of the shell history:
+
+```bash
+read -r  CLIENT_ID
+read -rs CLIENT_SECRET
+AUDIENCE=https://fleet-api.prd.eu.vn.cloud.tesla.com   # your region
+TOKEN=$(curl -fsS https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token \
+  --data-urlencode grant_type=client_credentials \
+  --data-urlencode "client_id=$CLIENT_ID" \
+  --data-urlencode "client_secret=$CLIENT_SECRET" \
+  --data-urlencode scope=openid \
+  --data-urlencode "audience=$AUDIENCE" | jq -r .access_token)
+```
+
+The token expires: generate a new one when Tesla answers `401`.
+
+### 5. Register the domain
+
+```bash
+curl -fsS -X POST "$AUDIENCE/api/1/partner_accounts" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"domain": "ha.example.com"}'
+```
+
+Tesla fetches `https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem`
+at that moment and records the key. After **changing the key** (rotation,
+import, restore of another key), register the domain again.
+
+### 6. Check the registered key
+
+Either with `curl` (Tesla returns the key as a hexadecimal uncompressed point):
+
+```bash
+curl -fsS "$AUDIENCE/api/1/partner_accounts/public_key?domain=ha.example.com" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+or in the dashboard, card **Tesla registration (optional)**: choose the region,
+paste the token and click **Check with Tesla**. The add-on makes that single
+`GET` call to the official server of the region and compares the returned key
+with yours (cryptographically):
+
+- **Tesla registration confirmed**: Tesla has your key for this domain;
+- **Tesla has another key**: both fingerprints are shown; register again once
+  the right key is published, or import the registered key;
+- **Not registered**: no key for this domain in this region.
+
+"Serves your key (seen from Home Assistant)" in the dashboard is about
+**publication**; only "Tesla registration confirmed" says that Tesla has your
+key.
+
+About the token in the dashboard: it is sent once to the official Tesla server
+of the chosen region (fixed list, HTTPS, no redirects, no proxies from the
+environment), then dropped. It is never stored, logged, returned or shown, and
+the field is cleared after the check. Only partner tokens are accepted (a JWT);
+a token issued for another region is refused before any request. The client
+secret is never asked for.
+
+### 7. Pair each vehicle
+
+On the phone that has the Tesla app, open `https://tesla.com/_ak/ha.example.com`
+(your domain) and approve the key for the vehicle. Repeat for each vehicle.
+
+### Common errors
+
+| Answer | Meaning | What to do |
+|--------|---------|------------|
+| `401` | token expired or invalid | generate a new partner token |
+| `403` | not a partner token of this application, or missing scope | generate the token with this application's client ID |
+| `404` / empty key | domain not registered in this region | register it (step 5), check the region |
+| `412` | domain not in the application's allowed origins | add `https://<domain>` in the developer dashboard |
+| `421` | wrong region for this account | use the other region's server |
+| `429` | rate limited | wait and retry |
+| key mismatch | Tesla has another key for the domain | register again after publishing the right key, or import the registered key |
+| registration fails although the key is published | Tesla cannot fetch the URL (redirect, authentication, WAF, geo-blocking, IPv6 only…) | run **Test public URL**, then `curl` from outside |
+
 ## Key storage and integrity
 
 Files in the add-on's folder, `/addon_configs/<repository>_tesla_fleet_key_manager/keys/` on the host

@@ -43,6 +43,10 @@
                 <span class="tfk-dot" id="dot-url"></span>
                 <span id="status-url" data-i18n="status_url_unknown">{{ t.status_url_unknown }}</span>
             </div>
+            <div class="tfk-status__item">
+                <span class="tfk-dot" id="dot-tesla"></span>
+                <span id="status-tesla" data-i18n="status_tesla_unknown">{{ t.status_tesla_unknown }}</span>
+            </div>
         </div>
     </section>
 
@@ -146,6 +150,29 @@
                 <button id="btn-copy-link" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy_link">{{ t.btn_copy_link }}</button>
             </div>
         </div>
+    </section>
+
+    <!-- ======================= Tesla registration (optional) ======================= -->
+    {# Opt-in: the partner token is sent once to Tesla, never stored (tesla_registration.py). #}
+    <section class="tfk-card tfk-card--half" id="tesla-section">
+        <h2>🚗 <span data-i18n="section_tesla">{{ t.section_tesla }}</span></h2>
+        <p class="tfk-text tfk-text--sm" data-i18n="tesla_intro">{{ t.tesla_intro }}</p>
+        <label class="tfk-label" for="tesla-region" data-i18n="tesla_region_label">{{ t.tesla_region_label }}</label>
+        <select id="tesla-region" class="tfk-input tfk-input--spaced">
+            <option value="" selected disabled data-i18n="tesla_region_choose">{{ t.tesla_region_choose }}</option>
+            <option value="na" data-i18n="tesla_region_na">{{ t.tesla_region_na }}</option>
+            <option value="eu" data-i18n="tesla_region_eu">{{ t.tesla_region_eu }}</option>
+            <option value="cn" data-i18n="tesla_region_cn">{{ t.tesla_region_cn }}</option>
+        </select>
+        <label class="tfk-label tfk-label--url" for="tesla-token" data-i18n="tesla_token_label">{{ t.tesla_token_label }}</label>
+        <input id="tesla-token" class="tfk-input tfk-input--spaced" type="password"
+               autocomplete="off" spellcheck="false">
+        <p class="tfk-note" data-i18n="tesla_token_note">{{ t.tesla_token_note }}</p>
+        <div class="tfk-btn-row">
+            <button id="btn-tesla-check" class="tfk-btn tfk-btn--primary" disabled
+                    data-i18n="btn_tesla_check">{{ t.btn_tesla_check }}</button>
+        </div>
+        <div id="tesla-result" class="tfk-test-result"></div>
     </section>
 
     <!-- ======================= Proxy guide ======================= -->
