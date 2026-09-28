@@ -192,6 +192,36 @@ def api_regenerate_key(payload: KeyConfirmation) -> JSONResponse:
     return JSONResponse({**_key_info_to_dict(info), "backup": _backup_to_dict(backup)})
 
 
+class KeyImport(BaseModel):
+    # PEM text read by the browser from the files the user picked. It only
+    # lives in this request: never logged, never echoed (422 bodies list field
+    # names only, see security.py), never returned.
+    private_pem: str = Field(min_length=1, max_length=keys_module.MAX_IMPORT_BYTES)
+    public_pem: str | None = Field(default=None, max_length=keys_module.MAX_IMPORT_BYTES)
+    # confirmation_token() of the key being replaced; not needed without a key.
+    confirm: str | None = Field(default=None, max_length=64)
+
+
+@app.post("/api/key/import")
+def api_import_key(payload: KeyImport) -> JSONResponse:
+    """Replace the key pair by an existing one (after confirmation and backup)."""
+    try:
+        info, backup, changed = keys_module.import_keypair(
+            payload.private_pem.encode("utf-8"),
+            payload.public_pem.encode("utf-8") if payload.public_pem is not None else None,
+            payload.confirm,
+        )
+    except keys_module.KeyImportError as err:
+        return JSONResponse(
+            {"ok": False, "reason": err.reason, "problem": err.problem}, status_code=400
+        )
+    except keys_module.KeyStoreError as err:
+        return _key_state_conflict(err)
+    return JSONResponse(
+        {**_key_info_to_dict(info), "changed": changed, "backup": _backup_to_dict(backup)}
+    )
+
+
 @app.get("/api/key/backups")
 def api_list_backups() -> JSONResponse:
     backups = keys_module.list_backups()

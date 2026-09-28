@@ -279,6 +279,32 @@ Home Assistant backups that include this add-on also include its folder, hence
 the keys and their backups: protect your Home Assistant backups (they contain
 the private key). Restoring such a backup restores the keys with the add-on.
 
+## Importing an existing key pair
+
+If your Tesla application is already registered, or a vehicle already paired,
+with a key created elsewhere (for example with `openssl` following Tesla's
+guide), import it instead of generating a new one: nothing has to be registered
+or paired again. Dashboard → *Tesla Fleet key* → **Import an existing key**.
+
+- **Private key (required)**: an unencrypted P-256 (`prime256v1`) key in PEM,
+  PKCS#8 (`openssl genpkey`) or traditional EC format (`openssl ecparam
+  -genkey`, with or without the `EC PARAMETERS` block). A key protected by a
+  passphrase is refused: remove the passphrase first with
+  `openssl pkey -in key.pem -out private.pem`. Other curves, RSA and Ed25519
+  keys are refused (Tesla requires P-256).
+- **Public key (optional)**: if given, it must be the public key of that
+  private key, otherwise nothing is changed. The published public key is always
+  derived from the private key.
+- Files larger than 8 KB are refused.
+
+The key is stored like a generated one (PKCS#8, `0600`) and its fingerprint is
+shown: it must be the key your Tesla application was registered with.
+Replacing a key asks for the same typed confirmation as a rotation and backs
+the current key up first (reason *before import*), so it can be restored.
+Importing the key already in use changes nothing. The private key is read by
+your browser and sent only to the add-on through Ingress; it is never
+displayed, logged, returned by the API or kept in the page.
+
 ## Changing the key, backups and restore
 
 **Changing the key breaks your vehicle commands** until the new key is paired

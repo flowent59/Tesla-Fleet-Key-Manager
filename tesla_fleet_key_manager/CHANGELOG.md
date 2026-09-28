@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Import an existing P-256 key pair (#14): PKCS#8 or traditional EC PEM
+  private key, optional matching public key; stored in canonical form, same
+  typed confirmation and backup as a rotation when a key exists, no change when
+  importing the key already in use. `POST /api/key/import` (Ingress only).
 - Automated test suite (`pytest`) covering key storage, both HTTP servers,
   translations and add-on manifests; development commands documented in the README.
 - Docker `HEALTHCHECK` (`/healthcheck.sh`, every 15 s): both servers must answer;
