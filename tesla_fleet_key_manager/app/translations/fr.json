@@ -264,5 +264,11 @@
   "pair_blocked_not_registered": "Ce domaine n'est pas enregistré chez Tesla dans la région vérifiée : enregistrez-le d'abord.",
   "pair_blocked_vin": "VIN invalide : 17 caractères, lettres et chiffres, sans I, O ni Q.",
   "pair_blocked_error": "Le lien d'association n'a pas pu être construit.",
-  "qr_url_note": "Ouvre l'URL de la clé publique, par exemple pour la tester depuis un téléphone en 4G. Ce n'est pas le lien d'association."
+  "qr_url_note": "Ouvre l'URL de la clé publique, par exemple pour la tester depuis un téléphone en 4G. Ce n'est pas le lien d'association.",
+  "lang_switch_label": "Langue du tableau de bord",
+  "qr_url_alt": "QR code de l'URL de la clé publique",
+  "diag_status_ok": "Réussi :",
+  "diag_status_warn": "Avertissement :",
+  "diag_status_fail": "Échec :",
+  "diag_status_skipped": "Non vérifié :"
 }

@@ -31,6 +31,104 @@
             params && params[name] !== undefined ? String(params[name]) : m);
     }
 
+    // Dates from the server are ISO 8601 (UTC); shown in the page language and
+    // the browser's time zone. Unparseable values are shown as they are.
+    function formatDate(iso) {
+        if (!iso) return "—";
+        const date = new Date(iso);
+        if (Number.isNaN(date.getTime())) return iso;
+        try {
+            return new Intl.DateTimeFormat(currentLang, {
+                dateStyle: "medium", timeStyle: "short",
+            }).format(date);
+        } catch (e) {
+            return date.toISOString();
+        }
+    }
+
+    // Accessible dialogs: focus moves into the dialog, Tab stays inside,
+    // Escape closes it and the focus returns to the button that opened it.
+    let openDialog = null;
+    let dialogOpener = null;
+    const FOCUSABLE = "button:not([disabled]), [href], input:not([disabled]), " +
+        "select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+    function focusableIn(el) {
+        return Array.from(el.querySelectorAll(FOCUSABLE))
+            .filter(node => !node.hidden && node.offsetParent !== null);
+    }
+
+    function openModal(id, focusEl) {
+        const modal = document.getElementById(id);
+        if (openDialog && openDialog !== modal) closeModal(openDialog.id, false);
+        dialogOpener = document.activeElement;
+        openDialog = modal;
+        modal.hidden = false;
+        modal.classList.add("show");
+        const target = focusEl || focusableIn(modal)[0];
+        if (target) target.focus();
+    }
+
+    function closeModal(id, restoreFocus = true) {
+        const modal = document.getElementById(id);
+        modal.classList.remove("show");
+        modal.hidden = true;
+        if (openDialog === modal) {
+            openDialog = null;
+            if (restoreFocus && dialogOpener && document.contains(dialogOpener) &&
+                    !dialogOpener.hidden) {
+                dialogOpener.focus();
+            }
+            dialogOpener = null;
+        }
+    }
+
+    function onModalKeydown(e) {
+        if (!openDialog) return;
+        if (e.key === "Escape") {
+            e.preventDefault();
+            if (openDialog.id === "modal-import") closeImportModal();
+            else closeModal(openDialog.id);
+            return;
+        }
+        if (e.key !== "Tab") return;
+        const items = focusableIn(openDialog);
+        if (!items.length) {
+            e.preventDefault();
+            return;
+        }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !openDialog.contains(document.activeElement))) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !openDialog.contains(document.activeElement))) {
+            e.preventDefault();
+            first.focus();
+        }
+    }
+
+    // Messages under the actions (test, Tesla check): remembered as a
+    // translation key + parameters so that a language switch redraws them.
+    const results = {};
+
+    function renderResult(id) {
+        const el = document.getElementById(id);
+        const r = results[id];
+        if (!r) {
+            el.className = "tfk-test-result";
+            el.textContent = "";
+            return;
+        }
+        el.className = "tfk-test-result show tfk-test-result--" + r.kind;
+        el.textContent = fmt(t(r.key, t(r.fallback)), r.params);
+    }
+
+    function showResult(id, kind, key, params, fallback) {
+        results[id] = kind ? { kind, key, params: params || {}, fallback } : null;
+        renderResult(id);
+    }
+
     function toast(message) {
         const el = document.getElementById("toast");
         el.textContent = message;
@@ -105,8 +203,7 @@
                 b.classList.toggle("active", b.dataset.lang === lang);
                 b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
             });
-            renderSteps();
-            renderDomainState();
+            rerenderTexts();
             // Remember the choice for the next visits (preferences.json).
             api("api/preferences", { method: "PUT", body: JSON.stringify({ language: lang }) })
                 .catch(e => console.error("Could not save the language", e));
@@ -120,6 +217,31 @@
             const key = el.dataset.i18n;
             if (translations[key]) el.textContent = translations[key];
         });
+        [["i18nAlt", "alt"], ["i18nAriaLabel", "aria-label"],
+         ["i18nPlaceholder", "placeholder"]].forEach(([prop, attr]) => {
+            const selector = "[data-" + prop.replace(/[A-Z]/g, c => "-" + c.toLowerCase()) + "]";
+            document.querySelectorAll(selector).forEach(el => {
+                const key = el.dataset[prop];
+                if (translations[key]) el.setAttribute(attr, translations[key]);
+            });
+        });
+    }
+
+    // Texts built by the script (states, results, lists, dates) are redrawn
+    // from what is remembered: nothing stays in the previous language.
+    function rerenderTexts() {
+        renderKeyState(currentKey);
+        renderDomainState();
+        renderSteps();
+        Object.keys(results).forEach(renderResult);
+        if (urlStatus) setUrlStatus(urlStatus);
+        if (teslaStatus) setTeslaStatus(teslaStatus[0], teslaStatus[1]);
+        if (lastDiagData && !document.getElementById("diag").hidden) {
+            const stale = !document.getElementById("diag-stale").hidden;
+            renderDiagnostic(lastDiagData);
+            document.getElementById("diag-stale").hidden = !stale;
+        }
+        if (lastBackups) renderBackups(lastBackups);
     }
 
     // -----------------------------------------------------------------
@@ -156,7 +278,9 @@
             dotKey.className = "tfk-dot tfk-dot--ok";
             statusKey.textContent = t("status_key_ok", "Key generated");
             document.getElementById("key-fingerprint").textContent = info.fingerprint || "—";
-            document.getElementById("key-created").textContent = info.created_at || "—";
+            const created = document.getElementById("key-created");
+            created.textContent = formatDate(info.created_at);
+            created.title = info.created_at || "";
             document.getElementById("pem-content").textContent = info.public_pem || "";
         } else if (state === "missing") {
             dotKey.className = "tfk-dot tfk-dot--warn";
@@ -192,8 +316,7 @@
         const input = document.getElementById("regen-confirm-input");
         input.value = "";
         document.getElementById("btn-regen-confirm").disabled = true;
-        document.getElementById("modal-regen").classList.add("show");
-        input.focus();
+        openModal("modal-regen", input);
     }
 
     async function regenerateKey() {
@@ -216,7 +339,10 @@
             !document.getElementById("tesla-token").value.trim();
     }
 
+    let teslaStatus = null;  // [state, translation key] shown in the status card
+
     function setTeslaStatus(state, key) {
+        teslaStatus = [state, key];
         document.getElementById("dot-tesla").className =
             "tfk-dot" + (state ? " tfk-dot--" + state : "");
         document.getElementById("status-tesla").textContent = t(key);
@@ -228,8 +354,7 @@
         // The token leaves the page with this request only.
         tokenInput.value = "";
         updateTeslaButton();
-        const resultEl = document.getElementById("tesla-result");
-        resultEl.className = "tfk-test-result";
+        showResult("tesla-result", null);
         let data;
         try {
             const resp = await fetch(apiBase() + "api/tesla/registration", {
@@ -246,11 +371,11 @@
             data = { ok: false, code: "unreachable" };
         }
         const code = data.code || data.reason || "unknown";
-        let message = fmt(t("tesla_reg_" + code, t("tesla_reg_unknown")), {
+        const params = {
             registered: data.registered_fingerprint || "?",
             local: data.local_fingerprint || "?",
             status: data.http_status || "?",
-        });
+        };
         let kind = "err";
         if (["confirmed", "mismatch", "not_registered"].includes(data.status)) {
             teslaRegistration = data.status;
@@ -267,8 +392,7 @@
         } else {
             kind = "warn";
         }
-        resultEl.className = "tfk-test-result show tfk-test-result--" + kind;
-        resultEl.textContent = message;
+        showResult("tesla-result", kind, "tesla_reg_" + code, params, "tesla_reg_unknown");
     }
 
     // -----------------------------------------------------------------
@@ -300,12 +424,12 @@
         resetImportForm();
         document.getElementById("import-replace").hidden = !importNeedsConfirmation();
         document.getElementById("import-confirm-expected").textContent = expectedRegenPhrase();
-        document.getElementById("modal-import").classList.add("show");
+        openModal("modal-import");
     }
 
     function closeImportModal() {
         resetImportForm();
-        document.getElementById("modal-import").classList.remove("show");
+        closeModal("modal-import");
     }
 
     async function readPemFile(input) {
@@ -357,11 +481,13 @@
     function backupLabel(b) {
         const reason = t("backup_reason_" + b.reason, b.reason);
         const fp = b.fingerprint || t("backup_unhealthy", "damaged key");
-        return (b.backed_up_at || "").replace("T", " ").replace("+00:00", " UTC") +
-            " — " + fp + " — " + reason;
+        return formatDate(b.backed_up_at) + " — " + fp + " — " + reason;
     }
 
+    let lastBackups = null;
+
     function renderBackups(backups) {
+        lastBackups = backups;
         const list = document.getElementById("backup-list");
         list.replaceChildren();
         document.getElementById("backup-empty").hidden = backups.length > 0;
@@ -447,10 +573,13 @@
     const DIAG_ICONS = { ok: "✓", warn: "!", fail: "✗", skipped: "–" };
     // Result on screen: {domain, fingerprint, public_ok, steps: {id: status}}
     let lastDiag = null;
+    let lastDiagData = null;  // full answer, to redraw it in another language
+    let urlStatus = null;
 
     function setUrlStatus(state) {
         const dot = document.getElementById("dot-url");
         const label = document.getElementById("status-url");
+        urlStatus = state;
         dot.className = "tfk-dot" + (state === "unknown" ? "" : " tfk-dot--" + state);
         label.textContent = t({ ok: "status_url_ok", err: "status_url_error" }[state] ||
             "status_url_unknown");
@@ -465,10 +594,15 @@
             const icon = document.createElement("span");
             icon.className = "tfk-diag__icon tfk-diag__icon--" + step.status;
             icon.textContent = DIAG_ICONS[step.status] || "?";
+            icon.setAttribute("aria-hidden", "true");
+            // The icon alone is not read: the status is said in words.
+            const status = document.createElement("span");
+            status.className = "tfk-sr-only";
+            status.textContent = t("diag_status_" + step.status, step.status) + " ";
             const title = document.createElement("span");
             title.className = "tfk-diag__title";
             title.textContent = t("diag_step_" + step.id, step.id);
-            li.append(icon, title);
+            li.append(icon, status, title);
             if (step.status !== "skipped") {
                 // Server values (host, issuer, location…) only ever go through textContent.
                 const detail = document.createElement("span");
@@ -482,6 +616,7 @@
             }
             list.append(li);
         });
+        lastDiagData = data;
         document.getElementById("diag-stale").hidden = true;
         document.getElementById("diag").hidden = false;
     }
@@ -490,7 +625,7 @@
     function markDiagnosticStale() {
         if (lastDiag && !diagnosticIsCurrent()) {
             document.getElementById("diag-stale").hidden = false;
-            document.getElementById("test-result").className = "tfk-test-result";
+            showResult("test-result", null);
             setUrlStatus("unknown");
         }
         renderSteps();
@@ -498,19 +633,16 @@
 
     async function testUrl() {
         const domain = document.getElementById("domain-input").value.trim();
-        const resultEl = document.getElementById("test-result");
         const btn = document.getElementById("btn-test");
 
         if (!domain) {
-            resultEl.className = "tfk-test-result show tfk-test-result--warn";
-            resultEl.textContent = t("test_fail_no_domain");
+            showResult("test-result", "warn", "test_fail_no_domain");
             return;
         }
 
         btn.disabled = true;
-        const originalText = btn.textContent;
         btn.textContent = t("btn_testing", "Testing…");
-        resultEl.className = "tfk-test-result";
+        showResult("test-result", null);
 
         try {
             const resp = await fetch(apiBase() + "api/diagnostic", {
@@ -520,10 +652,9 @@
             });
             const data = await resp.json();
             if (!Array.isArray(data.steps)) {
-                resultEl.className = "tfk-test-result show tfk-test-result--warn";
-                resultEl.textContent = data.reason === "busy" ? t("diag_busy")
-                    : data.reason === "no_domain" ? t("test_fail_no_domain")
-                    : t("test_fail_unreachable");
+                showResult("test-result", "warn", data.reason === "busy" ? "diag_busy"
+                    : data.reason === "no_domain" ? "test_fail_no_domain"
+                    : "test_fail_unreachable");
                 return;
             }
             lastDiag = {
@@ -531,16 +662,15 @@
                 steps: Object.fromEntries(data.steps.map(step => [step.id, step.status])),
             };
             renderDiagnostic(data);
-            resultEl.className = "tfk-test-result show tfk-test-result--" + (data.ok ? "ok" : "err");
-            resultEl.textContent = t("diag_verdict_" + data.verdict);
+            showResult("test-result", data.ok ? "ok" : "err", "diag_verdict_" + data.verdict);
             setUrlStatus(data.public_ok ? "ok" : "err");
             renderSteps();
         } catch (e) {
-            resultEl.className = "tfk-test-result show tfk-test-result--err";
-            resultEl.textContent = t("test_fail_unreachable");
+            showResult("test-result", "err", "test_fail_unreachable");
         } finally {
             btn.disabled = false;
-            btn.textContent = originalText;
+            // Label of the current language (it may have changed meanwhile).
+            btn.textContent = t(btn.dataset.i18n, btn.textContent);
         }
     }
 
@@ -722,7 +852,7 @@
         const modal = document.getElementById("modal-qr");
         const img = document.getElementById("qr-large");
         img.src = apiBase() + "api/qr?payload=" + encodeURIComponent(getCurrentPublicUrl()) + "&size=large&_=" + Date.now();
-        modal.classList.add("show");
+        openModal(modal.id);
     }
 
     // -----------------------------------------------------------------
@@ -763,12 +893,12 @@
             document.getElementById(id).addEventListener("change", updateImportButton));
         document.getElementById("import-confirm-input").addEventListener("input", updateImportButton);
         document.getElementById("btn-regen-cancel").addEventListener("click", () => {
-            document.getElementById("modal-regen").classList.remove("show");
+            closeModal("modal-regen");
         });
         document.getElementById("btn-regen-confirm").addEventListener("click", async () => {
             const btn = document.getElementById("btn-regen-confirm");
             if (btn.disabled) return;
-            document.getElementById("modal-regen").classList.remove("show");
+            closeModal("modal-regen");
             await busy(btn, regenerateKey);
         });
 
@@ -802,15 +932,19 @@
 
         document.getElementById("btn-qr-large").addEventListener("click", showQrLarge);
         document.getElementById("btn-qr-close").addEventListener("click", () => {
-            document.getElementById("modal-qr").classList.remove("show");
+            closeModal("modal-qr");
         });
 
         // Close modals on backdrop click
         document.querySelectorAll(".tfk-modal").forEach(m => {
             m.addEventListener("click", (e) => {
-                if (e.target === m) m.classList.remove("show");
+                if (e.target !== m) return;
+                if (m.id === "modal-import") closeImportModal();
+                else closeModal(m.id);
             });
         });
+
+        document.addEventListener("keydown", onModalKeydown);
 
         // Language switcher
         document.querySelectorAll("#lang-switch button").forEach(b => {
@@ -822,8 +956,8 @@
 
     document.addEventListener("DOMContentLoaded", () => {
         bindEvents();
+        renderKeyState(currentKey);  // dates in the page language
         renderDomainState();
-        renderSteps();
         loadBackups();
         updatePublicUrlDisplay();
         applyTranslations();

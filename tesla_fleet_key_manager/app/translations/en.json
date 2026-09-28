@@ -264,5 +264,11 @@
   "pair_blocked_not_registered": "This domain is not registered with Tesla in the checked region: register it first.",
   "pair_blocked_vin": "Invalid VIN: 17 characters, letters and digits, without I, O or Q.",
   "pair_blocked_error": "The pairing link could not be built.",
-  "qr_url_note": "Opens the public key URL, e.g. to test it from a phone on mobile data. It is not the pairing link."
+  "qr_url_note": "Opens the public key URL, e.g. to test it from a phone on mobile data. It is not the pairing link.",
+  "lang_switch_label": "Dashboard language",
+  "qr_url_alt": "QR code of the public key URL",
+  "diag_status_ok": "Passed:",
+  "diag_status_warn": "Warning:",
+  "diag_status_fail": "Failed:",
+  "diag_status_skipped": "Not checked:"
 }
