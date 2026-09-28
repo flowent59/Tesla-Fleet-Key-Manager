@@ -490,3 +490,18 @@ body {
     .tfk-container { padding: 12px; gap: 12px; }
     .tfk-domain-row { flex-direction: column; align-items: stretch; }
 }
+/* Vehicle pairing */
+.tfk-prereq { list-style: none; padding: 0; margin: 8px 0 4px; }
+.tfk-prereq li {
+    display: grid; grid-template-columns: 9.5em 1fr; gap: 8px;
+    padding: 6px 0; border-bottom: 1px solid var(--tfk-gray-100); font-size: 0.86rem;
+    color: var(--tfk-gray-700);
+}
+.tfk-prereq__state { font-weight: 600; color: var(--tfk-gray-500); }
+.tfk-prereq__state[data-state="done"] { color: var(--tfk-success); }
+.tfk-prereq__state[data-state="problem"] { color: var(--tfk-error); }
+#pair-link { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.tfk-url .tfk-btn { flex: 0 0 auto; }
+@media (max-width: 480px) {
+    .tfk-prereq li { grid-template-columns: 1fr; gap: 2px; }
+}

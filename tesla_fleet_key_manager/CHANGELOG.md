@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Real vehicle pairing link (#17): "Pair a vehicle" card with the Tesla deep
+  link `https://tesla.com/_ak/<domain>[?vin=<VIN>]` and its QR code, built by
+  the server from the saved domain and a validated VIN (`GET /api/pairing`,
+  `GET /api/qr/pairing`); prerequisites shown (registration confirmed or not
+  verified, owner authorisation, approval in the Tesla app) and the link
+  withheld when a known one is not met. The former "quick-pair" QR code is now
+  labelled as the public key URL QR code.
 - Guided setup (#15): the dashboard lists the six setup steps (key, domain,
   reverse proxy, check, Tesla registration, vehicle pairing) with a state based
   only on what the add-on can verify, reset when the key or domain changes.

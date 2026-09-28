@@ -9,7 +9,7 @@
   "section_key": "Tesla Fleet key",
   "section_public_url": "Public URL",
   "section_actions": "Actions",
-  "section_qr": "Quick-pair QR code",
+  "section_qr": "Public key URL QR code",
 
   "status_addon_running": "Add-on running",
   "status_key_ok": "Key generated",
@@ -242,5 +242,27 @@
   "domain_saved": "Domain saved",
   "domain_err_invalid_domain": "Invalid domain: enter a public host name only, e.g. ha.example.com.",
   "domain_err_forbidden_address": "Local name (localhost, .local, .lan…): Tesla needs a public domain.",
-  "error_generic": "Something went wrong, please retry."
+  "error_generic": "Something went wrong, please retry.",
+
+  "section_pair": "Pair a vehicle",
+  "pair_intro": "Opened on the phone that has the Tesla app, this link asks to add the key of your domain to the vehicle (virtual key). It works only when all of the following are true:",
+  "pair_prereq_registration": "your application is registered with Tesla for this domain, with this key (Tesla registration card);",
+  "pair_prereq_oauth": "the vehicle owner authorised your application (Tesla sign-in with the vehicle command scopes) — this is done in the application that sends commands, not here;",
+  "pair_prereq_owner": "the owner or an authorised driver opens the link in the Tesla app (select the vehicle first if the account has several, or enter its VIN below).",
+  "pair_state_done": "✓ Confirmed",
+  "pair_state_problem": "✗ Not met",
+  "pair_state_unverified": "Not verified",
+  "pair_state_manual": "On the phone",
+  "pair_vin_label": "VIN (optional)",
+  "pair_vin_hint": "17 characters. Selects the vehicle directly when the Tesla account has several.",
+  "pair_qr_alt": "QR code of the vehicle pairing link",
+  "pair_no_password": "This add-on never asks for your Tesla password: approval happens in the Tesla app.",
+  "pair_blocked_key": "Generate or import the key first.",
+  "pair_blocked_domain": "Save your public domain first.",
+  "pair_blocked_unsaved": "Save the domain typed above first: the link uses the saved domain.",
+  "pair_blocked_mismatch": "Tesla has another key registered for this domain: pairing would add a key your application cannot use. Register the domain again, or import the registered key.",
+  "pair_blocked_not_registered": "This domain is not registered with Tesla in the checked region: register it first.",
+  "pair_blocked_vin": "Invalid VIN: 17 characters, letters and digits, without I, O or Q.",
+  "pair_blocked_error": "The pairing link could not be built.",
+  "qr_url_note": "Opens the public key URL, e.g. to test it from a phone on mobile data. It is not the pairing link."
 }
