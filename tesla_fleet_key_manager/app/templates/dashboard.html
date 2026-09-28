@@ -18,7 +18,8 @@
     <div class="tfk-header__meta">
         <div class="tfk-lang-switch" id="lang-switch">
             {% for l in available_langs %}
-                <button data-lang="{{ l }}" class="{{ 'active' if l == lang else '' }}">{{ l | upper }}</button>
+                <button type="button" data-lang="{{ l }}" class="{{ 'active' if l == lang else '' }}"
+                        aria-pressed="{{ 'true' if l == lang else 'false' }}" lang="{{ l }}">{{ l | upper }}</button>
             {% endfor %}
         </div>
         <div class="tfk-version">v{{ version }}</div>
@@ -48,6 +49,62 @@
                 <span id="status-tesla" data-i18n="status_tesla_unknown">{{ t.status_tesla_unknown }}</span>
             </div>
         </div>
+    </section>
+
+    <!-- ======================= Guided setup ======================= -->
+    {# Progress through the whole setup; states computed by app.js (renderSteps). #}
+    <section class="tfk-card" id="steps-section" aria-labelledby="steps-title">
+        <h2 id="steps-title">🧭 <span data-i18n="section_steps">{{ t.section_steps }}</span></h2>
+        <ol class="tfk-steps" id="steps">
+            <li class="tfk-steps__item" data-step="key">
+                <span class="tfk-steps__num" aria-hidden="true">1</span>
+                <span class="tfk-steps__body">
+                    <a class="tfk-steps__title" href="#key-section" data-i18n="step_key_title">{{ t.step_key_title }}</a>
+                    <span class="tfk-steps__state" data-state="todo"></span>
+                    <span class="tfk-steps__hint" data-i18n="step_key_hint">{{ t.step_key_hint }}</span>
+                </span>
+            </li>
+            <li class="tfk-steps__item" data-step="domain">
+                <span class="tfk-steps__num" aria-hidden="true">2</span>
+                <span class="tfk-steps__body">
+                    <a class="tfk-steps__title" href="#url-section" data-i18n="step_domain_title">{{ t.step_domain_title }}</a>
+                    <span class="tfk-steps__state" data-state="todo"></span>
+                    <span class="tfk-steps__hint" data-i18n="step_domain_hint">{{ t.step_domain_hint }}</span>
+                </span>
+            </li>
+            <li class="tfk-steps__item" data-step="proxy">
+                <span class="tfk-steps__num" aria-hidden="true">3</span>
+                <span class="tfk-steps__body">
+                    <a class="tfk-steps__title" href="#proxy-section" data-i18n="step_proxy_title">{{ t.step_proxy_title }}</a>
+                    <span class="tfk-steps__state" data-state="todo"></span>
+                    <span class="tfk-steps__hint" data-i18n="step_proxy_hint">{{ t.step_proxy_hint }}</span>
+                </span>
+            </li>
+            <li class="tfk-steps__item" data-step="verify">
+                <span class="tfk-steps__num" aria-hidden="true">4</span>
+                <span class="tfk-steps__body">
+                    <a class="tfk-steps__title" href="#url-section" data-i18n="step_verify_title">{{ t.step_verify_title }}</a>
+                    <span class="tfk-steps__state" data-state="todo"></span>
+                    <span class="tfk-steps__hint" data-i18n="step_verify_hint">{{ t.step_verify_hint }}</span>
+                </span>
+            </li>
+            <li class="tfk-steps__item" data-step="register">
+                <span class="tfk-steps__num" aria-hidden="true">5</span>
+                <span class="tfk-steps__body">
+                    <a class="tfk-steps__title" href="#tesla-section" data-i18n="step_register_title">{{ t.step_register_title }}</a>
+                    <span class="tfk-steps__state" data-state="todo"></span>
+                    <span class="tfk-steps__hint" data-i18n="step_register_hint">{{ t.step_register_hint }}</span>
+                </span>
+            </li>
+            <li class="tfk-steps__item" data-step="pair">
+                <span class="tfk-steps__num" aria-hidden="true">6</span>
+                <span class="tfk-steps__body">
+                    <a class="tfk-steps__title" href="#qr-section" data-i18n="step_pair_title">{{ t.step_pair_title }}</a>
+                    <span class="tfk-steps__state" data-state="todo"></span>
+                    <span class="tfk-steps__hint" data-i18n="step_pair_hint">{{ t.step_pair_hint }}</span>
+                </span>
+            </li>
+        </ol>
     </section>
 
     <!-- ======================= Key ======================= -->
@@ -111,14 +168,20 @@
     </section>
 
     <!-- ======================= Public URL & test ======================= -->
-    <section class="tfk-card tfk-card--half">
+    <section class="tfk-card tfk-card--half" id="url-section">
         <h2>🌐 <span data-i18n="section_public_url">{{ t.section_public_url }}</span></h2>
 
         <label class="tfk-label" for="domain-input"
                data-i18n="label_domain">{{ t.label_domain }}</label>
-        <input id="domain-input" class="tfk-input tfk-input--spaced"
-               placeholder="your-domain.com"
-               value="{{ public_domain }}">
+        <div class="tfk-domain-row">
+            <input id="domain-input" class="tfk-input tfk-input--spaced"
+                   placeholder="your-domain.com" autocomplete="off" spellcheck="false"
+                   aria-describedby="domain-state"
+                   value="{{ public_domain }}">
+            <button id="btn-save-domain" class="tfk-btn tfk-btn--secondary"
+                    data-i18n="btn_save_domain">{{ t.btn_save_domain }}</button>
+        </div>
+        <p id="domain-state" class="tfk-note" aria-live="polite"></p>
 
         <p class="tfk-label tfk-label--url"
            data-i18n="label_public_url">{{ t.label_public_url }}</p>
@@ -141,7 +204,7 @@
     </section>
 
     <!-- ======================= QR Code ======================= -->
-    <section class="tfk-card">
+    <section class="tfk-card" id="qr-section">
         <h2>📱 <span data-i18n="section_qr">{{ t.section_qr }}</span></h2>
         <div class="tfk-qr-wrap">
             <img id="qr-image" src="api/qr" alt="QR code">
@@ -176,7 +239,7 @@
     </section>
 
     <!-- ======================= Proxy guide ======================= -->
-    <section class="tfk-card">
+    <section class="tfk-card" id="proxy-section">
         <h2>🛠 <span data-i18n="nav_proxy_guide">{{ t.nav_proxy_guide }}</span></h2>
         <p class="tfk-text tfk-text--intro" data-i18n="proxy_intro">{{ t.proxy_intro }}</p>
 
@@ -305,6 +368,7 @@
     "available_langs": available_langs,
     "well_known_path": well_known_path,
     "public_domain": public_domain,
+    "saved_domain": saved_domain,
     "public_url": public_url,
     "key": key_json,
 } | tojson }}</script>

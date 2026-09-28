@@ -31,6 +31,7 @@ import diagnostic
 import domain_check
 import i18n
 import keys as keys_module
+import preferences
 import security
 import tesla_registration
 from constants import WELL_KNOWN_PATH
@@ -127,11 +128,15 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 # ===========================================================================
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def dashboard(request: Request) -> HTMLResponse:
-    lang = i18n.resolve_language(LANGUAGE, request.headers.get("accept-language"))
+    prefs = preferences.load()
+    lang = i18n.resolve_language(
+        prefs.language or LANGUAGE, request.headers.get("accept-language")
+    )
     translations = i18n.load_language(lang)
     key_info = keys_module.read_key_info()
 
-    public_url = _compute_public_url(PUBLIC_DOMAIN)
+    domain = effective_domain(prefs)
+    public_url = _compute_public_url(domain)
 
     context = {
         "t": translations,
@@ -139,7 +144,8 @@ async def dashboard(request: Request) -> HTMLResponse:
         "available_langs": i18n.available_languages(),
         "key": key_info,
         "key_json": _key_info_to_dict(key_info),
-        "public_domain": PUBLIC_DOMAIN,
+        "public_domain": domain,
+        "saved_domain": prefs.domain,
         "public_url": public_url,
         "well_known_path": WELL_KNOWN_PATH,
         "proxy_examples": PROXY_EXAMPLES,
@@ -159,8 +165,8 @@ async def api_status() -> JSONResponse:
         {
             "addon": {"running": True, "version": "1.0.0", "debug": DEBUG},
             "key": _key_info_to_dict(key_info),
-            "domain": PUBLIC_DOMAIN,
-            "public_url": _compute_public_url(PUBLIC_DOMAIN),
+            "domain": effective_domain(),
+            "public_url": _compute_public_url(effective_domain()),
             "well_known_path": WELL_KNOWN_PATH,
         }
     )
@@ -287,7 +293,7 @@ async def api_test(payload: PublicUrlTest) -> JSONResponse:
     The domain typed in the dashboard is accepted (it may not be saved in the
     add-on options yet), but only after the SSRF checks in ``domain_check``.
     """
-    domain = (payload.domain or PUBLIC_DOMAIN or "").strip()
+    domain = (payload.domain or effective_domain() or "").strip()
     if not domain:
         return JSONResponse({"ok": False, "reason": "no_domain"}, status_code=400)
 
@@ -303,7 +309,7 @@ async def api_test(payload: PublicUrlTest) -> JSONResponse:
 @app.post("/api/diagnostic")
 async def api_diagnostic(payload: PublicUrlTest) -> JSONResponse:
     """Step-by-step check of the key publication (see diagnostic.py and its limits)."""
-    domain = (payload.domain or PUBLIC_DOMAIN or "").strip()
+    domain = (payload.domain or effective_domain() or "").strip()
     if not domain:
         return JSONResponse({"ok": False, "reason": "no_domain"}, status_code=400)
     info = keys_module.read_key_info()
@@ -326,7 +332,7 @@ class RegistrationCheck(BaseModel):
 async def api_tesla_registration(payload: RegistrationCheck) -> JSONResponse:
     """Optional: compare the key Tesla has registered for the domain with ours."""
     try:
-        domain = domain_check.normalize_domain(payload.domain or PUBLIC_DOMAIN or "")
+        domain = domain_check.normalize_domain(payload.domain or effective_domain() or "")
     except domain_check.DomainCheckError:
         return JSONResponse({"ok": False, "reason": "invalid_domain"}, status_code=400)
     local_pem = keys_module.read_public_pem_bytes()
@@ -348,7 +354,7 @@ async def api_qr(
 ) -> StreamingResponse:
     """Return a PNG QR code for the given payload (defaults to the public URL)."""
     if not payload:
-        payload = _compute_public_url(PUBLIC_DOMAIN) or "https://tesla.com"
+        payload = _compute_public_url(effective_domain()) or "https://tesla.com"
 
     img = qrcode.make(payload)
     buf = io.BytesIO()
@@ -359,6 +365,36 @@ async def api_qr(
         media_type="image/png",
         headers={"Cache-Control": "no-store"},
     )
+
+
+class PreferencesUpdate(BaseModel):
+    # None = unchanged; "" = back to the add-on option / automatic language.
+    domain: str | None = Field(default=None, max_length=domain_check.MAX_INPUT_LENGTH)
+    language: str | None = Field(default=None, max_length=8)
+
+
+def _preferences_to_dict(prefs: preferences.Preferences) -> dict:
+    return {
+        "domain": prefs.domain,
+        "language": prefs.language,
+        "option_domain": PUBLIC_DOMAIN,
+        "effective_domain": effective_domain(prefs),
+        "public_url": _compute_public_url(effective_domain(prefs)),
+    }
+
+
+@app.get("/api/preferences")
+def api_get_preferences() -> JSONResponse:
+    return JSONResponse(_preferences_to_dict(preferences.load()))
+
+
+@app.put("/api/preferences")
+def api_put_preferences(payload: PreferencesUpdate) -> JSONResponse:
+    try:
+        prefs = preferences.update(domain=payload.domain, language=payload.language)
+    except preferences.PreferenceError as err:
+        return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
+    return JSONResponse(_preferences_to_dict(prefs))
 
 
 @app.get("/api/translations/{lang}")
@@ -374,6 +410,12 @@ async def api_health() -> PlainTextResponse:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def effective_domain(prefs: preferences.Preferences | None = None) -> str:
+    """Domain saved in the dashboard, else the public_domain option."""
+    prefs = prefs if prefs is not None else preferences.load()
+    return prefs.domain or PUBLIC_DOMAIN
+
+
 def _compute_public_url(domain: str) -> str:
     if not domain:
         return ""

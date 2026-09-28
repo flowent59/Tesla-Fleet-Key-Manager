@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Guided setup (#15): the dashboard lists the six setup steps (key, domain,
+  reverse proxy, check, Tesla registration, vehicle pairing) with a state based
+  only on what the add-on can verify, reset when the key or domain changes.
+- The public domain (**Save**) and the language chosen in the dashboard are kept
+  in `preferences.json` in the add-on folder (never in the add-on options);
+  `GET`/`PUT /api/preferences` (Ingress only). Buttons show a busy state and
+  network errors are reported instead of failing silently. Browser tests
+  (Playwright) of the setup flow, preferences, keyboard use and mobile layout.
 - Import an existing P-256 key pair (#14): PKCS#8 or traditional EC PEM
   private key, optional matching public key; stored in canonical form, same
   typed confirmation and backup as a rotation when a key exists, no change when

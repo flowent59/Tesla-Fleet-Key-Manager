@@ -9,6 +9,27 @@ This add-on provides everything needed to satisfy Tesla's Fleet API **public key
 3. Exposes the public key on `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` (port **8099**).
 4. Provides a Home Assistant **ingress** dashboard (port **8100**) with full UI, QR code and tests.
 
+## Dashboard: guided setup and saved preferences
+
+The dashboard starts with the setup steps and their state: **key**, **domain**,
+**reverse proxy**, **check**, **Tesla registration**, **vehicle pairing**.
+A step is marked *done* only from what the add-on can actually see: the proxy
+and the check come from the last **Test public URL** run for the current key
+and domain (changing either resets them), the Tesla registration from the
+optional check with Tesla, and the vehicle pairing is never verifiable from
+here.
+
+The public domain saved with **Save** and the language picked with EN/FR are
+kept in `preferences.json`, next to the key folder
+(`/addon_configs/<repository>_tesla_fleet_key_manager/preferences.json`), so they
+survive a restart and are included in the add-on backups. The add-on options
+are never modified. Which value is used:
+
+- domain: the one saved in the dashboard, else the `public_domain` option
+  (clear the field and save to go back to the option);
+- language: the one picked in the dashboard, else the `language` option, else
+  the browser language.
+
 ## Ports
 
 | Port | Role | Should be exposed publicly? |

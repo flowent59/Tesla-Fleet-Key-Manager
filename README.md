@@ -84,7 +84,7 @@ Then reload the add-on store.
 1. **Start** the add-on.
 2. Open the web UI (ingress).
 3. Click **Generate key** — your EC key pair is created and persisted in the add-on's folder (`/addon_configs/<repository>_tesla_fleet_key_manager/keys/`).
-4. Enter your **public domain** (e.g. `ha.example.com`) in the dashboard.
+4. Enter your **public domain** (e.g. `ha.example.com`) in the dashboard and click **Save** (kept after a restart).
 5. Configure your reverse proxy to forward exactly `/.well-known/appspecific/com.tesla.3p.public-key.pem` to `<HA host IP>:8099` — see snippets below.
 6. Click **Test public URL** → you should see ✓ **OK**.
 7. **Register your domain with Tesla** (partner registration, once per application and region), then **pair each vehicle** by opening `https://tesla.com/_ak/<your-domain>` on the phone with the Tesla app. Publishing the key alone is not enough: see *Registering with Tesla* in the documentation. The dashboard can optionally confirm with Tesla that the registered key is yours. 🎉
