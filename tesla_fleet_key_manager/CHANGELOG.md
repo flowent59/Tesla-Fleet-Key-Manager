@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Tesla partner registration guide (#18): developer dashboard (allowed origins),
+  regions, partner token, `register`, checking the registered key, vehicle
+  pairing and common errors; note for users of Home Assistant's own Tesla Fleet
+  integration.
+- Optional "Check with Tesla" (#18): with a partner token pasted in the
+  dashboard (used once, never stored or logged), compares the key Tesla has
+  registered for the domain (`GET /api/1/partner_accounts/public_key`) with the
+  local one; only the official regional servers can be contacted.
+  `POST /api/tesla/registration` (Ingress only).
 - Automated test suite (`pytest`) covering key storage, both HTTP servers,
   translations and add-on manifests; development commands documented in the README.
 - Docker `HEALTHCHECK` (`/healthcheck.sh`, every 15 s): both servers must answer;

@@ -25,6 +25,12 @@
         return translations[key] || fallback || key;
     }
 
+    // Replace {name} placeholders with values (always rendered with textContent).
+    function fmt(template, params) {
+        return template.replace(/\{(\w+)\}/g, (m, name) =>
+            params && params[name] !== undefined ? String(params[name]) : m);
+    }
+
     function toast(message) {
         const el = document.getElementById("toast");
         el.textContent = message;
@@ -178,6 +184,66 @@
         });
         handleKeyResponse(data, t("key_rotated", "New key generated, previous key backed up."));
         loadBackups();
+    }
+
+    // -----------------------------------------------------------------
+    // Tesla registration check (optional, tesla_registration.py)
+    // -----------------------------------------------------------------
+    function updateTeslaButton() {
+        document.getElementById("btn-tesla-check").disabled =
+            !document.getElementById("tesla-region").value ||
+            !document.getElementById("tesla-token").value.trim();
+    }
+
+    function setTeslaStatus(state, key) {
+        document.getElementById("dot-tesla").className =
+            "tfk-dot" + (state ? " tfk-dot--" + state : "");
+        document.getElementById("status-tesla").textContent = t(key);
+    }
+
+    async function checkTeslaRegistration() {
+        const tokenInput = document.getElementById("tesla-token");
+        const token = tokenInput.value.trim();
+        // The token leaves the page with this request only.
+        tokenInput.value = "";
+        updateTeslaButton();
+        const resultEl = document.getElementById("tesla-result");
+        resultEl.className = "tfk-test-result";
+        let data;
+        try {
+            const resp = await fetch(apiBase() + "api/tesla/registration", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    domain: document.getElementById("domain-input").value.trim(),
+                    region: document.getElementById("tesla-region").value,
+                    token,
+                }),
+            });
+            data = await resp.json();
+        } catch (e) {
+            data = { ok: false, code: "unreachable" };
+        }
+        const code = data.code || data.reason || "unknown";
+        let message = fmt(t("tesla_reg_" + code, t("tesla_reg_unknown")), {
+            registered: data.registered_fingerprint || "?",
+            local: data.local_fingerprint || "?",
+            status: data.http_status || "?",
+        });
+        let kind = "err";
+        if (data.status === "confirmed") {
+            kind = "ok";
+            setTeslaStatus("ok", "status_tesla_confirmed");
+        } else if (data.status === "mismatch") {
+            setTeslaStatus("err", "status_tesla_mismatch");
+        } else if (data.status === "not_registered") {
+            kind = "warn";
+            setTeslaStatus("warn", "status_tesla_not_registered");
+        } else {
+            kind = "warn";
+        }
+        resultEl.className = "tfk-test-result show tfk-test-result--" + kind;
+        resultEl.textContent = message;
     }
 
     // -----------------------------------------------------------------
@@ -388,6 +454,9 @@
                 typed !== expectedRegenPhrase().toUpperCase();
         });
         document.getElementById("btn-backup-now").addEventListener("click", backupNow);
+        document.getElementById("tesla-region").addEventListener("change", updateTeslaButton);
+        document.getElementById("tesla-token").addEventListener("input", updateTeslaButton);
+        document.getElementById("btn-tesla-check").addEventListener("click", checkTeslaRegistration);
         document.getElementById("btn-regen-cancel").addEventListener("click", () => {
             document.getElementById("modal-regen").classList.remove("show");
         });
