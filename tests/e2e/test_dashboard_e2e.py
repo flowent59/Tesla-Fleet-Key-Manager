@@ -243,3 +243,53 @@ def test_errors_are_shown_when_the_add_on_is_unreachable(dashboard, page):
     wait_until(page, "document.getElementById('toast').textContent.length > 0")
     assert "retry" in page.inner_text("#toast")
     assert not page.is_disabled("#btn-generate")
+
+
+def test_vehicle_pairing_link(dashboard, page):
+    _open(page, dashboard.start())
+    assert page.is_hidden("#pair-ready")
+    assert "key first" in page.inner_text("#pair-blocked")
+
+    page.click("#btn-generate")
+    wait_until(page, "document.querySelector('[data-step=key]').dataset.state === 'done'")
+    assert "domain" in page.inner_text("#pair-blocked")
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    wait_until(page, "!document.getElementById('pair-ready').hidden")
+    assert page.get_attribute("#pair-link", "href") == "https://tesla.com/_ak/ok.example.com"
+    assert page.get_attribute("#pair-link", "rel") == "noopener noreferrer"
+    assert "Not verified" in page.inner_text("#pair-prereq-registration")
+
+    page.fill("#pair-vin", "5yj3e1ea7kf000316")
+    wait_until(page, "document.getElementById('pair-link').href.includes('vin=')")
+    assert page.get_attribute("#pair-link", "href") == \
+        "https://tesla.com/_ak/ok.example.com?vin=5YJ3E1EA7KF000316"
+    wait_until(page, "document.getElementById('pair-qr').complete && "
+                     "document.getElementById('pair-qr').naturalWidth > 0")
+    page.fill("#pair-vin", "5YJ3E1EA7KF00031O")
+    assert page.is_hidden("#pair-ready")
+    assert "VIN" in page.inner_text("#pair-blocked")
+    page.fill("#pair-vin", "")
+
+    # Tesla confirms the registration: the prerequisite is shown as met.
+    page.select_option("#tesla-region", "eu")
+    page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
+    page.click("#btn-tesla-check")
+    wait_until(page, "document.getElementById('pair-prereq-registration')"
+                     ".dataset.state === 'done'")
+    assert not page.is_hidden("#pair-ready")
+    assert page.errors == []
+
+
+def test_pairing_is_blocked_when_tesla_has_another_key(dashboard, page):
+    _open(page, dashboard.start())
+    page.click("#btn-generate")
+    page.fill("#domain-input", "missing.example.com")
+    page.click("#btn-save-domain")
+    wait_until(page, "!document.getElementById('pair-ready').hidden")
+    page.select_option("#tesla-region", "eu")
+    page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
+    page.click("#btn-tesla-check")
+    wait_until(page, "document.getElementById('pair-ready').hidden")
+    assert "another key" in page.inner_text("#pair-blocked")
+    assert _states(page)["register"] == "problem"

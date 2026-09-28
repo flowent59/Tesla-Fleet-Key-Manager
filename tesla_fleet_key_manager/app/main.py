@@ -31,6 +31,7 @@ import diagnostic
 import domain_check
 import i18n
 import keys as keys_module
+import pairing
 import preferences
 import security
 import tesla_registration
@@ -352,11 +353,14 @@ async def api_tesla_registration(payload: RegistrationCheck) -> JSONResponse:
 async def api_qr(
     payload: str | None = Query(default=None, max_length=QR_MAX_LENGTH),
 ) -> StreamingResponse:
-    """Return a PNG QR code for the given payload (defaults to the public URL)."""
+    """QR code of the public key URL (diagnostic: open it from another network)."""
     if not payload:
         payload = _compute_public_url(effective_domain()) or "https://tesla.com"
+    return _qr_png(payload)
 
-    img = qrcode.make(payload)
+
+def _qr_png(text: str) -> StreamingResponse:
+    img = qrcode.make(text)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     buf.seek(0)
@@ -365,6 +369,32 @@ async def api_qr(
         media_type="image/png",
         headers={"Cache-Control": "no-store"},
     )
+
+
+def _pairing_or_error(vin: str | None) -> tuple[str | None, JSONResponse | None]:
+    try:
+        return pairing.pairing_link(effective_domain(), vin), None
+    except pairing.PairingError as err:
+        return None, JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
+
+
+@app.get("/api/pairing")
+async def api_pairing(vin: str | None = Query(default=None, max_length=32)) -> JSONResponse:
+    """Tesla app pairing link for the saved/configured domain (see pairing.py)."""
+    link, error = _pairing_or_error(vin)
+    if error:
+        return error
+    return JSONResponse({"ok": True, "link": link, "domain": effective_domain(),
+                         "vin": pairing.normalize_vin(vin)})
+
+
+@app.get("/api/qr/pairing", response_model=None)
+async def api_qr_pairing(
+    vin: str | None = Query(default=None, max_length=32),
+) -> StreamingResponse | JSONResponse:
+    """QR code of the pairing link: built by the server only, never free text."""
+    link, error = _pairing_or_error(vin)
+    return error or _qr_png(link)
 
 
 class PreferencesUpdate(BaseModel):

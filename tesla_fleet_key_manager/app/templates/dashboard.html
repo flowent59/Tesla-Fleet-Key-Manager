@@ -99,7 +99,7 @@
             <li class="tfk-steps__item" data-step="pair">
                 <span class="tfk-steps__num" aria-hidden="true">6</span>
                 <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#qr-section" data-i18n="step_pair_title">{{ t.step_pair_title }}</a>
+                    <a class="tfk-steps__title" href="#pair-section" data-i18n="step_pair_title">{{ t.step_pair_title }}</a>
                     <span class="tfk-steps__state" data-state="todo"></span>
                     <span class="tfk-steps__hint" data-i18n="step_pair_hint">{{ t.step_pair_hint }}</span>
                 </span>
@@ -206,6 +206,7 @@
     <!-- ======================= QR Code ======================= -->
     <section class="tfk-card" id="qr-section">
         <h2>📱 <span data-i18n="section_qr">{{ t.section_qr }}</span></h2>
+        <p class="tfk-text tfk-text--sm" data-i18n="qr_url_note">{{ t.qr_url_note }}</p>
         <div class="tfk-qr-wrap">
             <img id="qr-image" src="api/qr" alt="QR code">
             <div class="tfk-qr-actions">
@@ -213,6 +214,42 @@
                 <button id="btn-copy-link" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy_link">{{ t.btn_copy_link }}</button>
             </div>
         </div>
+    </section>
+
+    <!-- ======================= Vehicle pairing ======================= -->
+    {# Link and QR code built by the server only (pairing.py): https://tesla.com/_ak/<domain>[?vin=]. #}
+    <section class="tfk-card tfk-card--half" id="pair-section">
+        <h2>🔗 <span data-i18n="section_pair">{{ t.section_pair }}</span></h2>
+        <p class="tfk-text tfk-text--sm" data-i18n="pair_intro">{{ t.pair_intro }}</p>
+        <ul class="tfk-prereq" id="pair-prereq">
+            <li data-prereq="registration">
+                <span class="tfk-prereq__state" id="pair-prereq-registration"></span>
+                <span data-i18n="pair_prereq_registration">{{ t.pair_prereq_registration }}</span>
+            </li>
+            <li data-prereq="oauth">
+                <span class="tfk-prereq__state" data-i18n="pair_state_unverified">{{ t.pair_state_unverified }}</span>
+                <span data-i18n="pair_prereq_oauth">{{ t.pair_prereq_oauth }}</span>
+            </li>
+            <li data-prereq="owner">
+                <span class="tfk-prereq__state" data-i18n="pair_state_manual">{{ t.pair_state_manual }}</span>
+                <span data-i18n="pair_prereq_owner">{{ t.pair_prereq_owner }}</span>
+            </li>
+        </ul>
+        <label class="tfk-label tfk-label--url" for="pair-vin" data-i18n="pair_vin_label">{{ t.pair_vin_label }}</label>
+        <input id="pair-vin" class="tfk-input tfk-input--spaced" maxlength="17" autocomplete="off"
+               spellcheck="false" autocapitalize="characters" aria-describedby="pair-vin-hint">
+        <p id="pair-vin-hint" class="tfk-note" data-i18n="pair_vin_hint">{{ t.pair_vin_hint }}</p>
+        <div id="pair-blocked" class="tfk-test-result tfk-test-result--warn" role="status"></div>
+        <div id="pair-ready" hidden>
+            <div class="tfk-url">
+                <a id="pair-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+                <button id="btn-copy-pair" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
+            </div>
+            <div class="tfk-qr-wrap">
+                <img id="pair-qr" alt="{{ t.pair_qr_alt }}" data-i18n-alt="pair_qr_alt">
+            </div>
+        </div>
+        <p class="tfk-note" data-i18n="pair_no_password">{{ t.pair_no_password }}</p>
     </section>
 
     <!-- ======================= Tesla registration (optional) ======================= -->

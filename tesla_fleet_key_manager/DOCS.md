@@ -366,6 +366,20 @@ secret is never asked for.
 On the phone that has the Tesla app, open `https://tesla.com/_ak/ha.example.com`
 (your domain) and approve the key for the vehicle. Repeat for each vehicle.
 
+The dashboard card **Pair a vehicle** builds this link, and its QR code, from
+the saved domain (never from free text), optionally with `?vin=<VIN>` to select
+the vehicle when the account has several (17 characters, no I, O or Q). It
+lists the prerequisites: the domain registered with Tesla with this key (shown
+as confirmed or not verified, from the optional check with Tesla), the owner's
+authorisation of your application (not verifiable here) and approval by the
+owner or an authorised driver in the Tesla app. The link is not offered while a
+known prerequisite is not met: no key, no saved domain, invalid VIN, or Tesla
+reporting another key or no registration. The add-on never asks for your Tesla
+password.
+
+The other QR code of the dashboard opens the **public key URL** (to test it from
+a phone on mobile data): it is not a pairing link.
+
 ### Common errors
 
 | Answer | Meaning | What to do |

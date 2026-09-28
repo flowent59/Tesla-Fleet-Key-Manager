@@ -9,7 +9,7 @@
   "section_key": "Clé Tesla Fleet",
   "section_public_url": "URL publique",
   "section_actions": "Actions",
-  "section_qr": "QR code d'association rapide",
+  "section_qr": "QR code de l'URL de la clé",
 
   "status_addon_running": "Add-on en cours d'exécution",
   "status_key_ok": "Clé générée",
@@ -242,5 +242,27 @@
   "domain_saved": "Domaine enregistré",
   "domain_err_invalid_domain": "Domaine invalide : saisissez seulement un nom d'hôte public, par ex. ha.example.com.",
   "domain_err_forbidden_address": "Nom local (localhost, .local, .lan…) : Tesla a besoin d'un domaine public.",
-  "error_generic": "Une erreur est survenue, réessayez."
+  "error_generic": "Une erreur est survenue, réessayez.",
+
+  "section_pair": "Associer un véhicule",
+  "pair_intro": "Ouvert sur le téléphone qui a l'application Tesla, ce lien demande d'ajouter au véhicule la clé de votre domaine (clé virtuelle). Il ne fonctionne que si toutes ces conditions sont remplies :",
+  "pair_prereq_registration": "votre application est enregistrée chez Tesla pour ce domaine, avec cette clé (carte Enregistrement Tesla) ;",
+  "pair_prereq_oauth": "le propriétaire du véhicule a autorisé votre application (connexion Tesla avec les scopes de commandes du véhicule) — cela se fait dans l'application qui envoie les commandes, pas ici ;",
+  "pair_prereq_owner": "le propriétaire ou un conducteur autorisé ouvre le lien dans l'application Tesla (sélectionnez d'abord le véhicule si le compte en a plusieurs, ou saisissez son VIN ci-dessous).",
+  "pair_state_done": "✓ Confirmé",
+  "pair_state_problem": "✗ Non rempli",
+  "pair_state_unverified": "Non vérifié",
+  "pair_state_manual": "Sur le téléphone",
+  "pair_vin_label": "VIN (facultatif)",
+  "pair_vin_hint": "17 caractères. Sélectionne directement le véhicule quand le compte Tesla en a plusieurs.",
+  "pair_qr_alt": "QR code du lien d'association du véhicule",
+  "pair_no_password": "Cet add-on ne demande jamais votre mot de passe Tesla : l'approbation se fait dans l'application Tesla.",
+  "pair_blocked_key": "Générez ou importez d'abord la clé.",
+  "pair_blocked_domain": "Enregistrez d'abord votre domaine public.",
+  "pair_blocked_unsaved": "Enregistrez d'abord le domaine saisi ci-dessus : le lien utilise le domaine enregistré.",
+  "pair_blocked_mismatch": "Tesla a une autre clé enregistrée pour ce domaine : l'association ajouterait une clé inutilisable par votre application. Réenregistrez le domaine, ou importez la clé enregistrée.",
+  "pair_blocked_not_registered": "Ce domaine n'est pas enregistré chez Tesla dans la région vérifiée : enregistrez-le d'abord.",
+  "pair_blocked_vin": "VIN invalide : 17 caractères, lettres et chiffres, sans I, O ni Q.",
+  "pair_blocked_error": "Le lien d'association n'a pas pu être construit.",
+  "qr_url_note": "Ouvre l'URL de la clé publique, par exemple pour la tester depuis un téléphone en 4G. Ce n'est pas le lien d'association."
 }

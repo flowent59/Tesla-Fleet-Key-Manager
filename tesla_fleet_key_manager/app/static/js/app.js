@@ -634,6 +634,76 @@
             label.dataset.state = state;
             label.textContent = t("step_state_" + state, state);
         });
+        renderPairing();
+    }
+
+    // -----------------------------------------------------------------
+    // Vehicle pairing link (pairing.py builds it; api/pairing, api/qr/pairing)
+    // -----------------------------------------------------------------
+    const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
+    let pairingShown = null;  // "domain|vin" currently displayed
+
+    function currentVin() {
+        return document.getElementById("pair-vin").value.trim().toUpperCase();
+    }
+
+    // Known prerequisites that are not met: no link rather than a link that
+    // cannot work. Unknown ones are shown as "not verified" next to the link.
+    function pairingBlockReason() {
+        if ((currentKey.state || "missing") !== "ok") return "key";
+        if (!normaliseDomain(effectiveDomain)) return "domain";
+        if (!domainIsSaved()) return "unsaved";
+        if (teslaRegistration === "mismatch") return "mismatch";
+        if (teslaRegistration === "not_registered") return "not_registered";
+        const vin = currentVin();
+        if (vin && !VIN_RE.test(vin)) return "vin";
+        return "";
+    }
+
+    function renderPairingPrereq() {
+        document.getElementById("pair-qr").alt = t("pair_qr_alt");
+        const el = document.getElementById("pair-prereq-registration");
+        const state = { confirmed: "done", mismatch: "problem",
+                        not_registered: "problem" }[teslaRegistration] || "unverified";
+        el.dataset.state = state;
+        el.textContent = t("pair_state_" + state, state);
+    }
+
+    async function renderPairing() {
+        renderPairingPrereq();
+        const blocked = document.getElementById("pair-blocked");
+        const ready = document.getElementById("pair-ready");
+        const reason = pairingBlockReason();
+        if (reason) {
+            blocked.textContent = t("pair_blocked_" + reason);
+            blocked.classList.add("show");
+            ready.hidden = true;
+            pairingShown = null;
+            return;
+        }
+        const vin = currentVin();
+        const shownKey = effectiveDomain + "|" + vin;
+        if (pairingShown === shownKey) return;
+        pairingShown = shownKey;
+        try {
+            const query = vin ? "?vin=" + encodeURIComponent(vin) : "";
+            const data = await api("api/pairing" + query);
+            if (data.ok === false) throw new Error(data.reason);
+            if (pairingShown !== shownKey) return;  // changed meanwhile
+            const link = document.getElementById("pair-link");
+            link.href = data.link;
+            link.textContent = data.link;
+            const qr = document.getElementById("pair-qr");
+            qr.src = apiBase() + "api/qr/pairing" + query + (query ? "&" : "?") + "_=" + Date.now();
+            blocked.classList.remove("show");
+            ready.hidden = false;
+        } catch (e) {
+            console.error(e);
+            pairingShown = null;
+            blocked.textContent = t("pair_blocked_error");
+            blocked.classList.add("show");
+            ready.hidden = true;
+        }
     }
 
     // -----------------------------------------------------------------
@@ -716,6 +786,10 @@
         document.getElementById("btn-test").addEventListener("click", testUrl);
 
         document.getElementById("btn-save-domain").addEventListener("click", saveDomain);
+        document.getElementById("pair-vin").addEventListener("input", renderPairing);
+        document.getElementById("btn-copy-pair").addEventListener("click", () => {
+            copyToClipboard(document.getElementById("pair-link").href);
+        });
         document.getElementById("domain-input").addEventListener("keydown", (e) => {
             if (e.key === "Enter") saveDomain();
         });
