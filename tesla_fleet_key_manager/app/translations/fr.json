@@ -94,5 +94,30 @@
 
   "about_title": "À propos de cet add-on",
   "about_body": "Tesla Fleet Key Manager génère une paire de clés EC prime256v1, la stocke en sécurité dans le dossier propre de l'add-on (addon_configs), et sert la clé publique sur le port 8099 au chemin /.well-known/appspecific/com.tesla.3p.public-key.pem. Il ne vous reste qu'à exposer ce chemin en HTTPS.",
-  "about_open_source": "Open source sur GitHub"
+  "about_open_source": "Open source sur GitHub",
+
+  "btn_import": "Importer une clé existante",
+  "import_title": "Importer une paire de clés existante",
+  "import_body": "À utiliser si votre application Tesla est déjà enregistrée, ou votre véhicule déjà associé, avec une clé créée ailleurs : la conserver évite un nouvel enregistrement et une nouvelle association. La clé privée reste dans le dossier de cet add-on sur Home Assistant ; elle n'est jamais affichée ni envoyée ailleurs.",
+  "import_formats": "Formats acceptés : une clé privée P-256 (prime256v1) non chiffrée, au format PKCS#8 ou EC traditionnel, comme la produisent openssl genpkey ou openssl ecparam. La clé publique est facultative : si vous la fournissez, elle doit correspondre à la clé privée.",
+  "import_private_label": "Clé privée (private.pem)",
+  "import_public_label": "Clé publique (facultative)",
+  "import_replace_warning": "La clé actuelle est remplacée (elle est d'abord enregistrée dans les sauvegardes locales). Les véhicules associés à celle-ci n'acceptent plus de commandes tant que la clé importée n'est pas celle qui leur est associée.",
+  "btn_import_confirm": "Importer",
+  "import_done": "Clé importée. L'ancienne clé a été sauvegardée.",
+  "import_done_new": "Clé importée.",
+  "import_same": "Cette clé est déjà celle utilisée : rien n'a été modifié.",
+  "backup_reason_before_import": "avant import",
+  "import_err_too_large": "Fichier trop volumineux pour être une clé.",
+  "import_err_private_missing": "Choisissez le fichier de clé privée.",
+  "import_err_not_private": "Le premier fichier n'est pas une clé privée (une clé publique ou un certificat ?).",
+  "import_err_public_is_private": "Le fichier facultatif contient une clé privée : mettez-la dans le premier champ.",
+  "import_err_encrypted": "Cette clé privée est protégée par une phrase secrète. Retirez-la d'abord : openssl pkey -in cle.pem -out private.pem",
+  "import_err_unreadable": "Fichier de clé illisible : une clé privée PEM est attendue.",
+  "import_err_not_ec": "Ce n'est pas une clé à courbe elliptique : Tesla exige P-256 (prime256v1).",
+  "import_err_wrong_curve": "Mauvaise courbe : Tesla exige P-256 (prime256v1).",
+  "import_err_public_unreadable": "Fichier de clé publique illisible.",
+  "import_err_public_not_ec": "La clé publique n'est pas une clé à courbe elliptique.",
+  "import_err_public_wrong_curve": "La clé publique n'est pas sur la courbe P-256.",
+  "import_err_mismatch": "La clé publique ne correspond pas à cette clé privée : rien n'a été modifié."
 }

@@ -181,6 +181,86 @@
     }
 
     // -----------------------------------------------------------------
+    // Import an existing key pair
+    // -----------------------------------------------------------------
+    const IMPORT_MAX_BYTES = 8192;  // same limit as the server (keys.MAX_IMPORT_BYTES)
+
+    function importNeedsConfirmation() {
+        return (currentKey.state || "missing") !== "missing";
+    }
+
+    function updateImportButton() {
+        const hasFile = document.getElementById("import-private").files.length > 0;
+        const typed = document.getElementById("import-confirm-input").value.trim().toUpperCase();
+        const confirmed = !importNeedsConfirmation() ||
+            typed === expectedRegenPhrase().toUpperCase();
+        document.getElementById("btn-import-confirm").disabled = !(hasFile && confirmed);
+    }
+
+    function resetImportForm() {
+        // Drop the selected files: the private key must not linger in the page.
+        document.getElementById("import-private").value = "";
+        document.getElementById("import-public").value = "";
+        document.getElementById("import-confirm-input").value = "";
+        document.getElementById("btn-import-confirm").disabled = true;
+    }
+
+    function openImportModal() {
+        resetImportForm();
+        document.getElementById("import-replace").hidden = !importNeedsConfirmation();
+        document.getElementById("import-confirm-expected").textContent = expectedRegenPhrase();
+        document.getElementById("modal-import").classList.add("show");
+    }
+
+    function closeImportModal() {
+        resetImportForm();
+        document.getElementById("modal-import").classList.remove("show");
+    }
+
+    async function readPemFile(input) {
+        const file = input.files[0];
+        if (!file) return null;
+        if (file.size > IMPORT_MAX_BYTES) throw new Error("too_large");
+        return file.text();
+    }
+
+    async function importKey() {
+        const btn = document.getElementById("btn-import-confirm");
+        if (btn.disabled) return;
+        btn.disabled = true;
+        let data;
+        try {
+            const body = {
+                private_pem: await readPemFile(document.getElementById("import-private")),
+                public_pem: await readPemFile(document.getElementById("import-public")),
+                confirm: importNeedsConfirmation() ? (currentKey.confirm_token || "") : null,
+            };
+            data = await api("api/key/import", { method: "POST", body: JSON.stringify(body) });
+        } catch (e) {
+            data = { ok: false, reason: "import_invalid",
+                     problem: e.message === "too_large" ? "too_large" : "unreadable" };
+        }
+        if (data && data.ok === false && data.reason === "import_invalid") {
+            // Invalid file: keep the dialog open so another file can be chosen.
+            toast(t("import_err_" + data.problem, t("import_err_unreadable")));
+            resetImportForm();
+            return;
+        }
+        closeImportModal();
+        if (data && data.ok === false) {
+            handleKeyResponse(data);
+            return;
+        }
+        let message = t("import_same", "This key is already in use");
+        if (data.changed) {
+            message = data.backup ? t("import_done", "Key imported")
+                                  : t("import_done_new", "Key imported");
+        }
+        handleKeyResponse(data, message);
+        loadBackups();
+    }
+
+    // -----------------------------------------------------------------
     // Backups
     // -----------------------------------------------------------------
     function backupLabel(b) {
@@ -388,6 +468,12 @@
                 typed !== expectedRegenPhrase().toUpperCase();
         });
         document.getElementById("btn-backup-now").addEventListener("click", backupNow);
+        document.getElementById("btn-import").addEventListener("click", openImportModal);
+        document.getElementById("btn-import-cancel").addEventListener("click", closeImportModal);
+        document.getElementById("btn-import-confirm").addEventListener("click", importKey);
+        ["import-private", "import-public"].forEach(id =>
+            document.getElementById(id).addEventListener("change", updateImportButton));
+        document.getElementById("import-confirm-input").addEventListener("input", updateImportButton);
         document.getElementById("btn-regen-cancel").addEventListener("click", () => {
             document.getElementById("modal-regen").classList.remove("show");
         });
