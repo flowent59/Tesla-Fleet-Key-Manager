@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Step-by-step publication diagnostic (#16): local key, add-on endpoint,
+  domain, DNS, HTTPS certificate (expiry, name, trust), HTTP status (404,
+  401/403, 502/504, redirects, Cloudflare), content type and cryptographic
+  comparison, each with a translated explanation; results are marked outdated
+  when the key or domain changes, and the dashboard states the limits of a test
+  run from Home Assistant. `POST /api/diagnostic` (Ingress only, one at a time,
+  20 s max); `/api/test` is kept for scripts.
 - Automated test suite (`pytest`) covering key storage, both HTTP servers,
   translations and add-on manifests; development commands documented in the README.
 - Docker `HEALTHCHECK` (`/healthcheck.sh`, every 15 s): both servers must answer;

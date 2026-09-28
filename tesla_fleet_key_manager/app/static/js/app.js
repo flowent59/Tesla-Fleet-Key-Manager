@@ -99,6 +99,7 @@
 
     function renderKeyState(info) {
         currentKey = info || {};
+        markDiagnosticStale();
         const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
         const hasKey = state === "ok";
         const show = (id, visible) => {
@@ -269,26 +270,62 @@
         }
     }
 
-    // Reason codes returned by /api/test (see domain_check.py).
-    const TEST_FAILURE_KEYS = {
-        no_domain: "test_fail_no_domain",
-        no_key: "status_key_missing",
-        invalid_domain: "test_fail_invalid_domain",
-        forbidden_address: "test_fail_forbidden_address",
-        dns_error: "test_fail_dns",
-        redirect: "test_fail_redirect",
-        timeout: "test_fail_timeout",
-        too_large: "test_fail_wrong_content",
-        wrong_content: "test_fail_wrong_content",
-    };
+    // Publication diagnostic (POST api/diagnostic, see diagnostic.py).
+    const DIAG_ICONS = { ok: "✓", warn: "!", fail: "✗", skipped: "–" };
+    let lastDiag = null;  // {domain, fingerprint} of the result on screen
 
-    function failureMessage(data) {
-        const key = TEST_FAILURE_KEYS[data.reason] || "test_fail_unreachable";
-        let message = t(key);
-        if (data.status_code && data.reason !== "match") {
-            message += " (HTTP " + Number(data.status_code) + ")";
+    function fmt(template, params) {
+        return template.replace(/\{(\w+)\}/g, (m, name) =>
+            params && params[name] !== undefined ? String(params[name]) : m);
+    }
+
+    function setUrlStatus(state) {
+        const dot = document.getElementById("dot-url");
+        const label = document.getElementById("status-url");
+        dot.className = "tfk-dot" + (state === "unknown" ? "" : " tfk-dot--" + state);
+        label.textContent = t({ ok: "status_url_ok", err: "status_url_error" }[state] ||
+            "status_url_unknown");
+    }
+
+    function renderDiagnostic(data) {
+        const list = document.getElementById("diag-steps");
+        list.replaceChildren();
+        data.steps.forEach(step => {
+            const li = document.createElement("li");
+            li.className = "is-" + step.status;
+            const icon = document.createElement("span");
+            icon.className = "tfk-diag__icon tfk-diag__icon--" + step.status;
+            icon.textContent = DIAG_ICONS[step.status] || "?";
+            const title = document.createElement("span");
+            title.className = "tfk-diag__title";
+            title.textContent = t("diag_step_" + step.id, step.id);
+            li.append(icon, title);
+            if (step.status !== "skipped") {
+                // Server values (host, issuer, location…) only ever go through textContent.
+                const detail = document.createElement("span");
+                detail.className = "tfk-diag__detail";
+                let text = fmt(t("diag_" + step.code, step.code), step.params);
+                if (step.params && step.params.via === "cloudflare") {
+                    text += " " + t("diag_via_cloudflare");
+                }
+                detail.textContent = text;
+                li.append(detail);
+            }
+            list.append(li);
+        });
+        document.getElementById("diag-stale").hidden = true;
+        document.getElementById("diag").hidden = false;
+    }
+
+    // A result only describes the key and domain it was run with.
+    function markDiagnosticStale() {
+        if (!lastDiag) return;
+        const domain = document.getElementById("domain-input").value.trim();
+        if (domain !== lastDiag.domain || (currentKey.fingerprint || null) !== lastDiag.fingerprint) {
+            document.getElementById("diag-stale").hidden = false;
+            document.getElementById("test-result").className = "tfk-test-result";
+            setUrlStatus("unknown");
         }
-        return message;
     }
 
     async function testUrl() {
@@ -308,30 +345,24 @@
         resultEl.className = "tfk-test-result";
 
         try {
-            const data = await api("api/test", {
+            const resp = await fetch(apiBase() + "api/diagnostic", {
                 method: "POST",
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ domain }),
             });
-
-            const dotUrl = document.getElementById("dot-url");
-            const statusUrl = document.getElementById("status-url");
-
-            if (data.ok) {
-                resultEl.className = "tfk-test-result show tfk-test-result--ok";
-                resultEl.textContent = t("test_success");
-                dotUrl.className = "tfk-dot tfk-dot--ok";
-                statusUrl.textContent = t("status_url_ok");
-            } else if (data.reason === "wrong_content") {
-                resultEl.className = "tfk-test-result show tfk-test-result--err";
-                resultEl.textContent = t("test_fail_wrong_content");
-                dotUrl.className = "tfk-dot tfk-dot--err";
-                statusUrl.textContent = t("status_url_error");
-            } else {
-                resultEl.className = "tfk-test-result show tfk-test-result--err";
-                resultEl.textContent = failureMessage(data);
-                dotUrl.className = "tfk-dot tfk-dot--err";
-                statusUrl.textContent = t("status_url_error");
+            const data = await resp.json();
+            if (!Array.isArray(data.steps)) {
+                resultEl.className = "tfk-test-result show tfk-test-result--warn";
+                resultEl.textContent = data.reason === "busy" ? t("diag_busy")
+                    : data.reason === "no_domain" ? t("test_fail_no_domain")
+                    : t("test_fail_unreachable");
+                return;
             }
+            lastDiag = { domain, fingerprint: data.fingerprint || null };
+            renderDiagnostic(data);
+            resultEl.className = "tfk-test-result show tfk-test-result--" + (data.ok ? "ok" : "err");
+            resultEl.textContent = t("diag_verdict_" + data.verdict);
+            setUrlStatus(data.public_ok ? "ok" : "err");
         } catch (e) {
             resultEl.className = "tfk-test-result show tfk-test-result--err";
             resultEl.textContent = t("test_fail_unreachable");
@@ -411,6 +442,7 @@
         document.getElementById("btn-test").addEventListener("click", testUrl);
 
         document.getElementById("domain-input").addEventListener("input", () => {
+            markDiagnosticStale();
             updatePublicUrlDisplay();
             refreshQr();
         });

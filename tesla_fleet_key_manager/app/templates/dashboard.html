@@ -126,6 +126,12 @@
         </div>
 
         <div id="test-result" class="tfk-test-result"></div>
+        {# Step-by-step diagnostic (diagnostic.py), filled by app.js. #}
+        <div id="diag" class="tfk-diag" hidden>
+            <p id="diag-stale" class="tfk-note" data-i18n="diag_stale" hidden>{{ t.diag_stale }}</p>
+            <ol id="diag-steps" class="tfk-diag__steps"></ol>
+            <p class="tfk-note" data-i18n="diag_scope_note">{{ t.diag_scope_note }}</p>
+        </div>
     </section>
 
     <!-- ======================= QR Code ======================= -->

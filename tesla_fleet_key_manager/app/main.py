@@ -27,6 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+import diagnostic
 import domain_check
 import i18n
 import keys as keys_module
@@ -266,6 +267,20 @@ async def api_test(payload: PublicUrlTest) -> JSONResponse:
     result = await domain_check.check_public_key(domain, local_pem)
     status_code = 400 if result.reason in ("invalid_domain", "forbidden_address") else 200
     return JSONResponse(result.as_dict(), status_code=status_code)
+
+
+@app.post("/api/diagnostic")
+async def api_diagnostic(payload: PublicUrlTest) -> JSONResponse:
+    """Step-by-step check of the key publication (see diagnostic.py and its limits)."""
+    domain = (payload.domain or PUBLIC_DOMAIN or "").strip()
+    if not domain:
+        return JSONResponse({"ok": False, "reason": "no_domain"}, status_code=400)
+    info = keys_module.read_key_info()
+    try:
+        result = await diagnostic.run(domain, info, keys_module.read_public_pem_bytes())
+    except diagnostic.DiagnosticBusy:
+        return JSONResponse({"ok": False, "reason": "busy"}, status_code=429)
+    return JSONResponse(result)
 
 
 @app.get("/api/qr")
