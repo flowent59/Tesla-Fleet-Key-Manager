@@ -72,6 +72,24 @@
         return resp.json();
     }
 
+    // Run an action from a button: disabled and aria-busy while it runs, and a
+    // visible error instead of a silent failure (network down, 5xx...).
+    async function busy(btn, action) {
+        if (btn.disabled) return undefined;
+        btn.disabled = true;
+        btn.setAttribute("aria-busy", "true");
+        try {
+            return await action();
+        } catch (e) {
+            console.error(e);
+            toast(t("error_generic", "Something went wrong, please retry."));
+            return undefined;
+        } finally {
+            btn.disabled = false;
+            btn.removeAttribute("aria-busy");
+        }
+    }
+
     // -----------------------------------------------------------------
     // i18n
     // -----------------------------------------------------------------
@@ -85,7 +103,13 @@
             document.documentElement.setAttribute("lang", lang);
             document.querySelectorAll("#lang-switch button").forEach(b => {
                 b.classList.toggle("active", b.dataset.lang === lang);
+                b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
             });
+            renderSteps();
+            renderDomainState();
+            // Remember the choice for the next visits (preferences.json).
+            api("api/preferences", { method: "PUT", body: JSON.stringify({ language: lang }) })
+                .catch(e => console.error("Could not save the language", e));
         } catch (e) {
             console.error("Failed to load language", lang, e);
         }
@@ -105,7 +129,7 @@
 
     function renderKeyState(info) {
         currentKey = info || {};
-        markDiagnosticStale();
+        markDiagnosticStale();  // also refreshes the guided steps
         const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
         const hasKey = state === "ok";
         const show = (id, visible) => {
@@ -152,14 +176,10 @@
     }
 
     async function generateKey() {
-        const btn = document.getElementById("btn-generate");
-        btn.disabled = true;
-        try {
+        await busy(document.getElementById("btn-generate"), async () => {
             handleKeyResponse(await api("api/key/generate", { method: "POST" }),
                 t("status_key_ok", "Key generated"));
-        } finally {
-            btn.disabled = false;
-        }
+        });
     }
 
     // Phrase the user must type before a rotation (second confirmation).
@@ -232,6 +252,10 @@
             status: data.http_status || "?",
         });
         let kind = "err";
+        if (["confirmed", "mismatch", "not_registered"].includes(data.status)) {
+            teslaRegistration = data.status;
+            renderSteps();
+        }
         if (data.status === "confirmed") {
             kind = "ok";
             setTeslaStatus("ok", "status_tesla_confirmed");
@@ -373,31 +397,34 @@
     }
 
     async function backupNow() {
-        const data = await api("api/key/backups", { method: "POST" });
-        toast(data.ok ? t("backup_created", "Backup created") : t("status_key_missing"));
-        loadBackups();
+        await busy(document.getElementById("btn-backup-now"), async () => {
+            const data = await api("api/key/backups", { method: "POST" });
+            toast(data.ok ? t("backup_created", "Backup created") : t("status_key_missing"));
+            loadBackups();
+        });
     }
 
     async function restoreBackup(b) {
         const message = t("confirm_restore", "Restore key {fp}?").replace("{fp}", b.fingerprint);
         if (!window.confirm(message)) return;
-        const data = await api("api/key/backups/" + encodeURIComponent(b.id) + "/restore", {
-            method: "POST",
-            body: JSON.stringify({ confirm: b.fingerprint }),
-        });
-        handleKeyResponse(data, t("key_restored", "Key restored"));
-        loadBackups();
+        try {
+            const data = await api("api/key/backups/" + encodeURIComponent(b.id) + "/restore", {
+                method: "POST",
+                body: JSON.stringify({ confirm: b.fingerprint }),
+            });
+            handleKeyResponse(data, t("key_restored", "Key restored"));
+            loadBackups();
+        } catch (e) {
+            console.error(e);
+            toast(t("error_generic", "Something went wrong, please retry."));
+        }
     }
 
     async function repairKey() {
-        const btn = document.getElementById("btn-repair");
-        btn.disabled = true;
-        try {
+        await busy(document.getElementById("btn-repair"), async () => {
             handleKeyResponse(await api("api/key/repair", { method: "POST" }),
                 t("key_repaired", "Public key rebuilt"));
-        } finally {
-            btn.disabled = false;
-        }
+        });
     }
 
     // -----------------------------------------------------------------
@@ -418,7 +445,8 @@
 
     // Publication diagnostic (POST api/diagnostic, see diagnostic.py).
     const DIAG_ICONS = { ok: "✓", warn: "!", fail: "✗", skipped: "–" };
-    let lastDiag = null;  // {domain, fingerprint} of the result on screen
+    // Result on screen: {domain, fingerprint, public_ok, steps: {id: status}}
+    let lastDiag = null;
 
     function setUrlStatus(state) {
         const dot = document.getElementById("dot-url");
@@ -460,13 +488,12 @@
 
     // A result only describes the key and domain it was run with.
     function markDiagnosticStale() {
-        if (!lastDiag) return;
-        const domain = document.getElementById("domain-input").value.trim();
-        if (domain !== lastDiag.domain || (currentKey.fingerprint || null) !== lastDiag.fingerprint) {
+        if (lastDiag && !diagnosticIsCurrent()) {
             document.getElementById("diag-stale").hidden = false;
             document.getElementById("test-result").className = "tfk-test-result";
             setUrlStatus("unknown");
         }
+        renderSteps();
     }
 
     async function testUrl() {
@@ -499,11 +526,15 @@
                     : t("test_fail_unreachable");
                 return;
             }
-            lastDiag = { domain, fingerprint: data.fingerprint || null };
+            lastDiag = {
+                domain, fingerprint: data.fingerprint || null, public_ok: data.public_ok,
+                steps: Object.fromEntries(data.steps.map(step => [step.id, step.status])),
+            };
             renderDiagnostic(data);
             resultEl.className = "tfk-test-result show tfk-test-result--" + (data.ok ? "ok" : "err");
             resultEl.textContent = t("diag_verdict_" + data.verdict);
             setUrlStatus(data.public_ok ? "ok" : "err");
+            renderSteps();
         } catch (e) {
             resultEl.className = "tfk-test-result show tfk-test-result--err";
             resultEl.textContent = t("test_fail_unreachable");
@@ -511,6 +542,98 @@
             btn.disabled = false;
             btn.textContent = originalText;
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Saved domain (preferences.json, see preferences.py)
+    // -----------------------------------------------------------------
+    let savedDomain = INITIAL.saved_domain || "";
+    // Domain the server uses (saved domain, else the add-on option).
+    let effectiveDomain = INITIAL.public_domain || "";
+
+    function normaliseDomain(value) {
+        return value.trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, "")
+            .replace(/\.$/, "");
+    }
+
+    function domainIsSaved() {
+        const typed = normaliseDomain(document.getElementById("domain-input").value);
+        return Boolean(typed) && typed === normaliseDomain(effectiveDomain);
+    }
+
+    function renderDomainState() {
+        const el = document.getElementById("domain-state");
+        const typed = document.getElementById("domain-input").value.trim();
+        if (!typed) {
+            el.textContent = t("domain_state_empty", "Enter the public domain that serves the key.");
+        } else if (domainIsSaved()) {
+            el.textContent = savedDomain ? t("domain_state_saved", "Saved.")
+                : t("domain_state_option", "From the add-on configuration.");
+        } else {
+            el.textContent = t("domain_state_unsaved", "Not saved yet.");
+        }
+    }
+
+    async function saveDomain() {
+        await busy(document.getElementById("btn-save-domain"), async () => {
+            const domain = document.getElementById("domain-input").value.trim();
+            const data = await api("api/preferences", {
+                method: "PUT", body: JSON.stringify({ domain }),
+            });
+            if (data.ok === false) {
+                toast(t("domain_err_" + data.reason, t("domain_err_invalid_domain")));
+                return;
+            }
+            savedDomain = data.domain;
+            effectiveDomain = data.effective_domain;
+            document.getElementById("domain-input").value = data.effective_domain;
+            updatePublicUrlDisplay();
+            refreshQr();
+            markDiagnosticStale();
+            renderDomainState();
+            renderSteps();
+            toast(t("domain_saved", "Domain saved"));
+        });
+    }
+
+    // -----------------------------------------------------------------
+    // Guided setup (step states)
+    // -----------------------------------------------------------------
+    let teslaRegistration = "unknown";  // confirmed | mismatch | not_registered | unknown
+
+    function diagnosticIsCurrent() {
+        if (!lastDiag) return false;
+        const domain = document.getElementById("domain-input").value.trim();
+        return domain === lastDiag.domain &&
+            (currentKey.fingerprint || null) === lastDiag.fingerprint;
+    }
+
+    function stepStates() {
+        const key = currentKey.state || (currentKey.exists ? "ok" : "missing");
+        const diag = diagnosticIsCurrent() ? lastDiag : null;
+        const reached = (id) => diag && diag.steps[id] && diag.steps[id] !== "fail" &&
+            diag.steps[id] !== "skipped";
+        return {
+            key: key === "ok" ? "done" : (key === "missing" ? "todo" : "problem"),
+            domain: domainIsSaved() ? "done" : "todo",
+            // Only the diagnostic tells whether the proxy forwards the path.
+            proxy: !diag ? "manual" : (reached("http") ? "done" : "problem"),
+            verify: !diag ? "todo" : (diag.public_ok ? "done" : "problem"),
+            register: { confirmed: "done", mismatch: "problem" }[teslaRegistration] ||
+                "unverified",
+            pair: "manual",
+        };
+    }
+
+    function renderSteps() {
+        const states = stepStates();
+        document.querySelectorAll("#steps .tfk-steps__item").forEach(item => {
+            const state = states[item.dataset.step] || "todo";
+            item.dataset.state = state;
+            const label = item.querySelector(".tfk-steps__state");
+            label.dataset.state = state;
+            label.textContent = t("step_state_" + state, state);
+        });
     }
 
     // -----------------------------------------------------------------
@@ -573,9 +696,10 @@
             document.getElementById("modal-regen").classList.remove("show");
         });
         document.getElementById("btn-regen-confirm").addEventListener("click", async () => {
-            if (document.getElementById("btn-regen-confirm").disabled) return;
+            const btn = document.getElementById("btn-regen-confirm");
+            if (btn.disabled) return;
             document.getElementById("modal-regen").classList.remove("show");
-            await regenerateKey();
+            await busy(btn, regenerateKey);
         });
 
         document.getElementById("btn-copy-pem").addEventListener("click", () => {
@@ -591,7 +715,12 @@
 
         document.getElementById("btn-test").addEventListener("click", testUrl);
 
+        document.getElementById("btn-save-domain").addEventListener("click", saveDomain);
+        document.getElementById("domain-input").addEventListener("keydown", (e) => {
+            if (e.key === "Enter") saveDomain();
+        });
         document.getElementById("domain-input").addEventListener("input", () => {
+            renderDomainState();
             markDiagnosticStale();
             updatePublicUrlDisplay();
             refreshQr();
@@ -619,6 +748,8 @@
 
     document.addEventListener("DOMContentLoaded", () => {
         bindEvents();
+        renderDomainState();
+        renderSteps();
         loadBackups();
         updatePublicUrlDisplay();
         applyTranslations();
