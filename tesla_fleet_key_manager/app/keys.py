@@ -24,6 +24,10 @@ Integrity rules
   (``0700``, files ``0600``, ``MAX_BACKUPS`` kept); if the backup fails,
   nothing is overwritten. Rotation requires the caller to confirm the
   fingerprint of the key being replaced (checked under the lock).
+* An existing pair can be imported (``import_keypair``): it must be a P-256
+  private key (and, if given, its matching public key); it is stored in the
+  same canonical form as a generated pair, after the same confirmation and
+  backup as a rotation. Importing the pair already in use changes nothing.
 
 Nothing in this module ever logs or returns private key material.
 """
@@ -80,6 +84,10 @@ BACKUP_INFO_FILENAME = "backup.json"
 MAX_BACKUPS = 5
 BACKUP_FILE_MODE = 0o600
 # <UTC timestamp to the microsecond>Z-<fingerprint or STATE>[-n]: ids sort chronologically.
+# A P-256 private key PEM is ~250 bytes (~300 with EC PARAMETERS); anything
+# much larger is not a single key.
+MAX_IMPORT_BYTES = 8192
+
 _BACKUP_ID_RE = re.compile(r"^\d{8}T\d{12}Z-[0-9A-Z_]{1,32}(?:-\d{1,3})?$")
 
 
@@ -89,6 +97,14 @@ class KeyStoreError(Exception):
     def __init__(self, reason: str):
         super().__init__(reason)
         self.reason = reason
+
+
+class KeyImportError(KeyStoreError):
+    """The key material offered for import is not an acceptable P-256 pair."""
+
+    def __init__(self, problem: str):
+        super().__init__("import_invalid")
+        self.problem = problem  # short machine-readable detail, never key material
 
 
 class _InvalidKey(Exception):
@@ -486,6 +502,86 @@ def _generate_locked(force: bool, backed_up: bool = False) -> KeyInfo:
         raise KeyStoreError(info.state)
     logger.info("Key pair generated successfully (fingerprint %s)", info.fingerprint)
     return info
+
+
+def import_keypair(
+    private_pem: bytes, public_pem: bytes | None, confirm: str | None
+) -> tuple[KeyInfo, BackupInfo | None, bool]:
+    """Make an existing P-256 key pair the active one.
+
+    ``private_pem``: unencrypted PKCS#8 (``BEGIN PRIVATE KEY``) or traditional
+    EC (``BEGIN EC PRIVATE KEY``, optionally preceded by ``EC PARAMETERS``).
+    ``public_pem``: optional; when given it must be the public key of that
+    private key. Both are stored in the canonical form of a generated pair
+    (PKCS#8 and SubjectPublicKeyInfo PEM), so the fingerprint shown is the one
+    of the key Tesla will read.
+
+    When a key (or damaged key material) is present, ``confirm`` must be its
+    ``confirmation_token()`` and it is backed up first. Importing the pair
+    already in use returns it unchanged (no backup, no write).
+
+    Returns ``(info, backup, changed)``. Raises ``KeyImportError`` for
+    unacceptable input and ``KeyStoreError`` for a missing confirmation.
+    """
+    private_key, public_bytes = _validate_import(private_pem, public_pem)
+    private_bytes = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    fingerprint = _fingerprint(public_bytes.decode("ascii"))
+    with _locked(exclusive=True):
+        _recover_locked()
+        current = _inspect()
+        if current.state == STATE_OK and current.fingerprint == fingerprint:
+            logger.info("Imported key is the key already in use (fingerprint %s)", fingerprint)
+            return current, None, False
+        backup = None
+        if current.state != STATE_MISSING:
+            if not isinstance(confirm, str) or confirm != confirmation_token(current):
+                raise KeyStoreError("confirmation_mismatch")
+            backup = _create_backup_locked("before_import")
+        _commit(
+            {
+                PRIVATE_KEY_PATH: (private_bytes, PRIVATE_MODE),
+                PUBLIC_KEY_PATH: (public_bytes, PUBLIC_MODE),
+                _meta_path(): (_meta_bytes(fingerprint, _now(), "imported"), META_MODE),
+            }
+        )
+        info = _inspect()
+        if info.state != STATE_OK:  # pragma: no cover - defensive
+            raise KeyStoreError(info.state)
+        logger.warning("Existing key pair imported (fingerprint %s)", info.fingerprint)
+        return info, backup, True
+
+
+def _validate_import(
+    private_pem: bytes, public_pem: bytes | None
+) -> tuple[ec.EllipticCurvePrivateKey, bytes]:
+    """Return the private key and its canonical public PEM, or raise KeyImportError."""
+    for data in (private_pem, public_pem):
+        if data is not None and len(data) > MAX_IMPORT_BYTES:
+            raise KeyImportError("too_large")
+    if not private_pem or not private_pem.strip():
+        raise KeyImportError("private_missing")
+    if b"PRIVATE KEY" not in private_pem:
+        # e.g. a public key or a certificate pasted in the private key field
+        raise KeyImportError("not_private")
+    try:
+        private_key = _load_private(private_pem)
+    except _InvalidKey as err:
+        raise KeyImportError(err.reason) from None
+    public_bytes = _public_pem_of(private_key)
+    if public_pem is not None and public_pem.strip():
+        if b"PRIVATE KEY" in public_pem:
+            raise KeyImportError("public_is_private")
+        try:
+            given = _load_public(public_pem)
+        except _InvalidKey as err:
+            raise KeyImportError(f"public_{err.reason}") from None
+        if given.public_numbers() != private_key.public_key().public_numbers():
+            raise KeyImportError("mismatch")
+    return private_key, public_bytes
 
 
 def repair_public_key() -> KeyInfo:

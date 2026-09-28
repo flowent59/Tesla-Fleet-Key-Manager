@@ -89,6 +89,8 @@
             <a id="btn-download" class="tfk-btn tfk-btn--secondary" href="api/key/public.pem"
                 {% if not key.exists %}hidden{% endif %}
                 data-i18n="btn_download_public">{{ t.btn_download_public }}</a>
+            <button id="btn-import" class="tfk-btn tfk-btn--ghost"
+                data-i18n="btn_import">{{ t.btn_import }}</button>
         </div>
     </section>
 
@@ -221,6 +223,36 @@
                     data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>
             <button class="tfk-btn tfk-btn--primary" id="btn-regen-confirm" disabled
                     data-i18n="confirm_yes">{{ t.confirm_yes }}</button>
+        </div>
+    </div>
+</div>
+
+<!-- Import an existing key pair -->
+<div class="tfk-modal" id="modal-import">
+    <div class="tfk-modal__content">
+        <h3 data-i18n="import_title">{{ t.import_title }}</h3>
+        <p class="tfk-text" data-i18n="import_body">{{ t.import_body }}</p>
+        <p class="tfk-text tfk-text--sm" data-i18n="import_formats">{{ t.import_formats }}</p>
+        <label class="tfk-label" for="import-private" data-i18n="import_private_label">{{ t.import_private_label }}</label>
+        <input id="import-private" class="tfk-input tfk-input--spaced" type="file"
+               accept=".pem,.key,.txt,application/x-pem-file,text/plain">
+        <label class="tfk-label tfk-label--url" for="import-public" data-i18n="import_public_label">{{ t.import_public_label }}</label>
+        <input id="import-public" class="tfk-input tfk-input--spaced" type="file"
+               accept=".pem,.pub,.txt,application/x-pem-file,text/plain">
+        {# Replacing a key: same warning and typed confirmation as a rotation. #}
+        <div id="import-replace" hidden>
+            <p class="tfk-text tfk-text--sm tfk-label--url" data-i18n="import_replace_warning">{{ t.import_replace_warning }}</p>
+            <label class="tfk-label" for="import-confirm-input">
+                <span data-i18n="confirm_regenerate_type">{{ t.confirm_regenerate_type }}</span>
+                <code id="import-confirm-expected"></code>
+            </label>
+            <input id="import-confirm-input" class="tfk-input tfk-input--spaced" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="tfk-modal__actions">
+            <button class="tfk-btn tfk-btn--secondary" id="btn-import-cancel"
+                    data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>
+            <button class="tfk-btn tfk-btn--primary" id="btn-import-confirm" disabled
+                    data-i18n="btn_import_confirm">{{ t.btn_import_confirm }}</button>
         </div>
     </div>
 </div>

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Import an existing P-256 key pair (#14): PKCS#8 or traditional EC PEM
+  private key, optional matching public key; stored in canonical form, same
+  typed confirmation and backup as a rotation when a key exists, no change when
+  importing the key already in use. `POST /api/key/import` (Ingress only).
 - Step-by-step publication diagnostic (#16): local key, add-on endpoint,
   domain, DNS, HTTPS certificate (expiry, name, trust), HTTP status (404,
   401/403, 502/504, redirects, Cloudflare), content type and cryptographic
