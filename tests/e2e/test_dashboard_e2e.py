@@ -1,5 +1,6 @@
-"""Browser tests of the dashboard (#15): guided setup, saved preferences,
-keyboard use and mobile layout.
+"""Browser tests of the dashboard: guided setup, saved preferences, keyboard
+use and mobile layout (#15), pairing link (#17), dialogs, languages and
+axe-core accessibility audit (#19).
 
 Real Chromium against the real FastAPI app (uvicorn), through a simulated
 Ingress peer; DNS/HTTPS answers are simulated (``sim_app.py``), nothing
@@ -293,3 +294,120 @@ def test_pairing_is_blocked_when_tesla_has_another_key(dashboard, page):
     wait_until(page, "document.getElementById('pair-ready').hidden")
     assert "another key" in page.inner_text("#pair-blocked")
     assert _states(page)["register"] == "problem"
+
+
+# ---------------------------------------------------------------------------
+# Accessibility and languages (#19)
+# ---------------------------------------------------------------------------
+def _active_id(page) -> str:
+    return page.evaluate("document.activeElement && document.activeElement.id")
+
+
+def test_dialogs_trap_focus_close_on_escape_and_restore_focus(dashboard, page):
+    _open(page, dashboard.start())
+    page.click("#btn-generate")
+    wait_until(page, "!document.getElementById('btn-regenerate').hidden")
+
+    page.focus("#btn-regenerate")
+    page.keyboard.press("Enter")
+    assert page.is_visible("#modal-regen")
+    assert _active_id(page) == "regen-confirm-input"
+    for _ in range(6):  # Tab cycles inside the dialog
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.getElementById('modal-regen')"
+                             ".contains(document.activeElement)")
+    page.keyboard.press("Shift+Tab")
+    assert page.evaluate("document.getElementById('modal-regen').contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#modal-regen")
+    assert _active_id(page) == "btn-regenerate"
+
+    page.focus("#btn-import")
+    page.keyboard.press("Enter")
+    assert page.is_visible("#modal-import")
+    assert page.evaluate("document.getElementById('modal-import').contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#modal-import")
+    assert _active_id(page) == "btn-import"
+
+    page.focus("#btn-qr-large")
+    page.keyboard.press("Enter")
+    assert page.is_visible("#modal-qr")
+    assert page.get_attribute("#modal-qr", "role") == "dialog"
+    page.keyboard.press("Escape")
+    assert _active_id(page) == "btn-qr-large"
+    assert page.errors == []
+
+
+def test_language_switch_redraws_dynamic_texts(dashboard, page):
+    _open(page, dashboard.start())
+    page.click("#btn-generate")
+    wait_until(page, "document.querySelector('[data-step=key]').dataset.state === 'done'")
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    page.click("#btn-test")
+    wait_until(page, "document.getElementById('test-result').textContent.length > 0")
+    wait_until(page, "document.querySelectorAll('#diag-steps li').length > 0")
+    page.click("#btn-backup-now")
+    wait_until(page, "document.querySelectorAll('#backup-list li').length > 0")
+    before = {
+        "result": page.inner_text("#test-result"),
+        "diag": page.inner_text("#diag-steps"),
+        "created": page.inner_text("#key-created"),
+        "backup": page.inner_text("#backup-list"),
+        "status": page.inner_text("#status-url"),
+        "step": page.inner_text("[data-step=key] .tfk-steps__state"),
+    }
+    assert "T" not in before["created"].replace("PM", "").replace("AM", "")  # not ISO
+
+    page.click("#lang-switch button[data-lang=fr]")
+    wait_until(page, "document.documentElement.lang === 'fr'")
+    after = {
+        "result": page.inner_text("#test-result"),
+        "diag": page.inner_text("#diag-steps"),
+        "created": page.inner_text("#key-created"),
+        "backup": page.inner_text("#backup-list"),
+        "status": page.inner_text("#status-url"),
+        "step": page.inner_text("[data-step=key] .tfk-steps__state"),
+    }
+    for name in before:
+        assert after[name] != before[name], name
+    assert after["step"] == "Fait"
+    assert page.get_attribute("#qr-image", "alt").startswith("QR code de l")
+    assert page.get_attribute("#lang-switch", "aria-label") == "Langue du tableau de bord"
+    # Screen readers get the diagnostic status in words, not only as an icon.
+    assert page.locator("#diag-steps .tfk-sr-only").first.inner_text().strip() in (
+        "Réussi :", "Avertissement :", "Échec :", "Non vérifié :")
+    assert page.errors == []
+
+
+def _axe_violations(page) -> list:
+    axe = pytest.importorskip("axe_playwright_python")
+    page.evaluate((Path(axe.__file__).parent / "axe.min.js").read_text(encoding="utf-8"))
+    return page.evaluate(
+        "async () => (await axe.run(document, {resultTypes: ['violations']}))"
+        ".violations.map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', '))")
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_axe_audit_has_no_violations(dashboard, browser, scheme):
+    pytest.importorskip("axe_playwright_python")
+    context = browser.new_context(color_scheme=scheme, locale="fr-FR")
+    page = context.new_page()
+    page.goto(dashboard.start().url)
+    page.wait_for_load_state("networkidle")
+    assert _axe_violations(page) == []  # first install
+
+    page.click("#btn-generate")
+    page.fill("#domain-input", "missing.example.com")
+    page.click("#btn-save-domain")
+    page.click("#btn-test")
+    wait_until(page, "document.querySelectorAll('#diag-steps li').length > 0")
+    page.fill("#pair-vin", "BAD")
+    assert _axe_violations(page) == []  # results, warnings and errors shown
+
+    for button in ("#btn-regenerate", "#btn-import", "#btn-qr-large"):
+        page.click(button)
+        assert _axe_violations(page) == [], button
+        page.keyboard.press("Escape")
+    context.close()

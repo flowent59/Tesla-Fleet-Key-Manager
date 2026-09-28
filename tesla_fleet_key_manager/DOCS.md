@@ -30,6 +30,22 @@ are never modified. Which value is used:
 - language: the one picked in the dashboard, else the `language` option, else
   the browser language.
 
+### Languages and accessibility
+
+The dashboard is available in English and French. Home Assistant does not tell
+add-ons which language its user chose, so in `auto` mode the browser's
+preferred languages are used, in order of preference (`Accept-Language`,
+weights included), and English when none is supported. Switching language
+redraws everything on the page, including results already displayed; dates are
+shown in the chosen language and in the browser's time zone. A text missing
+from a translation is shown in English rather than as a technical key.
+
+The dashboard can be used with the keyboard only (visible focus, dialogs that
+keep the focus inside, close with Escape and give it back to the button that
+opened them) and with a screen reader: status messages are announced, icons
+are described in words, and the texts reach the WCAG AA contrast level in light
+and dark themes (axe-core audit in the browser tests).
+
 ## Ports
 
 | Port | Role | Should be exposed publicly? |
@@ -57,7 +73,7 @@ Examples: `ha.example.com`, `my.domain.fr`.
 
 ### `language`
 
-`auto` | `en` | `fr` — default: `auto`. When set to `auto`, the UI follows your browser's Accept-Language header.
+`auto` | `en` | `fr` — default: `auto`. When set to `auto`, the UI follows your browser's preferred languages (Accept-Language, by weight). A language picked in the dashboard takes precedence.
 
 ### `debug`
 

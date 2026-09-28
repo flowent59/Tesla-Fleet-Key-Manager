@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Languages and accessibility (#19): the whole page, results and dates are
+  redrawn when switching language (dates in the page language and the browser's
+  time zone); `auto` follows the browser's languages by weight and a missing
+  translation falls back to English. Dialogs are real modal dialogs (focus kept
+  inside, Escape, focus restored), status messages are announced, decorative
+  icons are hidden and diagnostic states are given in words; text colours reach
+  WCAG AA in light and dark themes. Browser tests with an axe-core audit.
 - Real vehicle pairing link (#17): "Pair a vehicle" card with the Tesla deep
   link `https://tesla.com/_ak/<domain>[?vin=<VIN>]` and its QR code, built by
   the server from the saved domain and a validated VIN (`GET /api/pairing`,

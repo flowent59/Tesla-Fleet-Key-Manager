@@ -10,13 +10,14 @@
 <body data-lang="{{ lang }}">
 
 <header class="tfk-header">
-    <img src="static/img/favicon.png" alt="Tesla Fleet Key Manager" class="tfk-header__logo">
+    <img src="static/img/favicon.png" alt="" class="tfk-header__logo">
     <div class="tfk-header__titles">
         <h1>{{ t.app_title }}</h1>
         <p>{{ t.app_tagline }}</p>
     </div>
     <div class="tfk-header__meta">
-        <div class="tfk-lang-switch" id="lang-switch">
+        <div class="tfk-lang-switch" id="lang-switch" role="group"
+             aria-label="{{ t.lang_switch_label }}" data-i18n-aria-label="lang_switch_label">
             {% for l in available_langs %}
                 <button type="button" data-lang="{{ l }}" class="{{ 'active' if l == lang else '' }}"
                         aria-pressed="{{ 'true' if l == lang else 'false' }}" lang="{{ l }}">{{ l | upper }}</button>
@@ -30,7 +31,7 @@
 
     <!-- ======================= Status ======================= -->
     <section class="tfk-card">
-        <h2>📊 <span data-i18n="section_status">{{ t.section_status }}</span></h2>
+        <h2><span aria-hidden="true">📊</span> <span data-i18n="section_status">{{ t.section_status }}</span></h2>
         <div class="tfk-status">
             <div class="tfk-status__item">
                 <span class="tfk-dot tfk-dot--ok" id="dot-addon"></span>
@@ -54,7 +55,7 @@
     <!-- ======================= Guided setup ======================= -->
     {# Progress through the whole setup; states computed by app.js (renderSteps). #}
     <section class="tfk-card" id="steps-section" aria-labelledby="steps-title">
-        <h2 id="steps-title">🧭 <span data-i18n="section_steps">{{ t.section_steps }}</span></h2>
+        <h2 id="steps-title"><span aria-hidden="true">🧭</span> <span data-i18n="section_steps">{{ t.section_steps }}</span></h2>
         <ol class="tfk-steps" id="steps">
             <li class="tfk-steps__item" data-step="key">
                 <span class="tfk-steps__num" aria-hidden="true">1</span>
@@ -109,7 +110,7 @@
 
     <!-- ======================= Key ======================= -->
     <section class="tfk-card tfk-card--half" id="key-section" data-key-state="{{ key.state }}">
-        <h2>🔑 <span data-i18n="section_key">{{ t.section_key }}</span></h2>
+        <h2><span aria-hidden="true">🔑</span> <span data-i18n="section_key">{{ t.section_key }}</span></h2>
 
         <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}hidden{% endif %}>
             <dt data-i18n="label_fingerprint">{{ t.label_fingerprint }}</dt>
@@ -124,7 +125,7 @@
         </div>
 
         {# Existing key material that is not a healthy pair: explain, never overwrite silently. #}
-        <div id="key-problem" class="tfk-test-result tfk-test-result--err{% if key.state not in ('ok', 'missing') %} show{% endif %}">
+        <div id="key-problem" role="status" aria-live="polite" class="tfk-test-result tfk-test-result--err{% if key.state not in ('ok', 'missing') %} show{% endif %}">
             {% if key.state not in ('ok', 'missing') %}{{ t['key_state_' ~ key.state] }}{% endif %}
         </div>
 
@@ -157,7 +158,7 @@
 
     <!-- ======================= Backups ======================= -->
     <section class="tfk-card tfk-card--half" id="backups-section">
-        <h2>🗄 <span data-i18n="section_backups">{{ t.section_backups }}</span></h2>
+        <h2><span aria-hidden="true">🗄</span> <span data-i18n="section_backups">{{ t.section_backups }}</span></h2>
         <p class="tfk-text tfk-text--sm" data-i18n="backups_intro">{{ t.backups_intro }}</p>
         <ul id="backup-list" class="tfk-backup-list"></ul>
         <p class="tfk-note" id="backup-empty" data-i18n="backups_empty">{{ t.backups_empty }}</p>
@@ -169,7 +170,7 @@
 
     <!-- ======================= Public URL & test ======================= -->
     <section class="tfk-card tfk-card--half" id="url-section">
-        <h2>🌐 <span data-i18n="section_public_url">{{ t.section_public_url }}</span></h2>
+        <h2><span aria-hidden="true">🌐</span> <span data-i18n="section_public_url">{{ t.section_public_url }}</span></h2>
 
         <label class="tfk-label" for="domain-input"
                data-i18n="label_domain">{{ t.label_domain }}</label>
@@ -194,7 +195,7 @@
             <button id="btn-test" class="tfk-btn tfk-btn--primary" data-i18n="btn_test">{{ t.btn_test }}</button>
         </div>
 
-        <div id="test-result" class="tfk-test-result"></div>
+        <div id="test-result" class="tfk-test-result" role="status" aria-live="polite"></div>
         {# Step-by-step diagnostic (diagnostic.py), filled by app.js. #}
         <div id="diag" class="tfk-diag" hidden>
             <p id="diag-stale" class="tfk-note" data-i18n="diag_stale" hidden>{{ t.diag_stale }}</p>
@@ -205,10 +206,10 @@
 
     <!-- ======================= QR Code ======================= -->
     <section class="tfk-card" id="qr-section">
-        <h2>📱 <span data-i18n="section_qr">{{ t.section_qr }}</span></h2>
+        <h2><span aria-hidden="true">📱</span> <span data-i18n="section_qr">{{ t.section_qr }}</span></h2>
         <p class="tfk-text tfk-text--sm" data-i18n="qr_url_note">{{ t.qr_url_note }}</p>
         <div class="tfk-qr-wrap">
-            <img id="qr-image" src="api/qr" alt="QR code">
+            <img id="qr-image" src="api/qr" alt="{{ t.qr_url_alt }}" data-i18n-alt="qr_url_alt">
             <div class="tfk-qr-actions">
                 <button id="btn-qr-large" class="tfk-btn tfk-btn--primary" data-i18n="btn_qr_large">{{ t.btn_qr_large }}</button>
                 <button id="btn-copy-link" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy_link">{{ t.btn_copy_link }}</button>
@@ -219,7 +220,7 @@
     <!-- ======================= Vehicle pairing ======================= -->
     {# Link and QR code built by the server only (pairing.py): https://tesla.com/_ak/<domain>[?vin=]. #}
     <section class="tfk-card tfk-card--half" id="pair-section">
-        <h2>🔗 <span data-i18n="section_pair">{{ t.section_pair }}</span></h2>
+        <h2><span aria-hidden="true">🔗</span> <span data-i18n="section_pair">{{ t.section_pair }}</span></h2>
         <p class="tfk-text tfk-text--sm" data-i18n="pair_intro">{{ t.pair_intro }}</p>
         <ul class="tfk-prereq" id="pair-prereq">
             <li data-prereq="registration">
@@ -255,7 +256,7 @@
     <!-- ======================= Tesla registration (optional) ======================= -->
     {# Opt-in: the partner token is sent once to Tesla, never stored (tesla_registration.py). #}
     <section class="tfk-card tfk-card--half" id="tesla-section">
-        <h2>🚗 <span data-i18n="section_tesla">{{ t.section_tesla }}</span></h2>
+        <h2><span aria-hidden="true">🚗</span> <span data-i18n="section_tesla">{{ t.section_tesla }}</span></h2>
         <p class="tfk-text tfk-text--sm" data-i18n="tesla_intro">{{ t.tesla_intro }}</p>
         <label class="tfk-label" for="tesla-region" data-i18n="tesla_region_label">{{ t.tesla_region_label }}</label>
         <select id="tesla-region" class="tfk-input tfk-input--spaced">
@@ -272,12 +273,12 @@
             <button id="btn-tesla-check" class="tfk-btn tfk-btn--primary" disabled
                     data-i18n="btn_tesla_check">{{ t.btn_tesla_check }}</button>
         </div>
-        <div id="tesla-result" class="tfk-test-result"></div>
+        <div id="tesla-result" class="tfk-test-result" role="status" aria-live="polite"></div>
     </section>
 
     <!-- ======================= Proxy guide ======================= -->
     <section class="tfk-card" id="proxy-section">
-        <h2>🛠 <span data-i18n="nav_proxy_guide">{{ t.nav_proxy_guide }}</span></h2>
+        <h2><span aria-hidden="true">🛠</span> <span data-i18n="nav_proxy_guide">{{ t.nav_proxy_guide }}</span></h2>
         <p class="tfk-text tfk-text--intro" data-i18n="proxy_intro">{{ t.proxy_intro }}</p>
 
         <p class="tfk-label tfk-label--path"
@@ -319,13 +320,14 @@
 
     <!-- ======================= About ======================= -->
     <section class="tfk-card">
-        <h2>ℹ️ <span data-i18n="about_title">{{ t.about_title }}</span></h2>
+        <h2><span aria-hidden="true">ℹ️</span> <span data-i18n="about_title">{{ t.about_title }}</span></h2>
         <p class="tfk-text" data-i18n="about_body">{{ t.about_body }}</p>
         <p class="tfk-about-links">
             <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener"
                class="tfk-btn tfk-btn--ghost" data-i18n="about_open_source">{{ t.about_open_source }}</a>
         </p>
     </section>
+    <div class="tfk-toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </main>
 
 <footer class="tfk-footer">
@@ -334,9 +336,9 @@
 </footer>
 
 <!-- Regenerate confirm modal -->
-<div class="tfk-modal" id="modal-regen">
+<div class="tfk-modal" id="modal-regen" role="dialog" aria-modal="true" aria-labelledby="modal-regen-title" hidden>
     <div class="tfk-modal__content">
-        <h3 data-i18n="confirm_regenerate_title">{{ t.confirm_regenerate_title }}</h3>
+        <h3 id="modal-regen-title" data-i18n="confirm_regenerate_title">{{ t.confirm_regenerate_title }}</h3>
         <p class="tfk-text" data-i18n="confirm_regenerate_body">{{ t.confirm_regenerate_body }}</p>
         <p class="tfk-text tfk-text--sm" data-i18n="confirm_regenerate_backup">{{ t.confirm_regenerate_backup }}</p>
         {# Second, explicit confirmation: type the start of the current fingerprint. #}
@@ -355,9 +357,9 @@
 </div>
 
 <!-- Import an existing key pair -->
-<div class="tfk-modal" id="modal-import">
+<div class="tfk-modal" id="modal-import" role="dialog" aria-modal="true" aria-labelledby="modal-import-title" hidden>
     <div class="tfk-modal__content">
-        <h3 data-i18n="import_title">{{ t.import_title }}</h3>
+        <h3 id="modal-import-title" data-i18n="import_title">{{ t.import_title }}</h3>
         <p class="tfk-text" data-i18n="import_body">{{ t.import_body }}</p>
         <p class="tfk-text tfk-text--sm" data-i18n="import_formats">{{ t.import_formats }}</p>
         <label class="tfk-label" for="import-private" data-i18n="import_private_label">{{ t.import_private_label }}</label>
@@ -385,10 +387,10 @@
 </div>
 
 <!-- QR large modal -->
-<div class="tfk-modal" id="modal-qr">
+<div class="tfk-modal" id="modal-qr" role="dialog" aria-modal="true" aria-labelledby="modal-qr-title" hidden>
     <div class="tfk-modal__content">
-        <h3 data-i18n="section_qr">{{ t.section_qr }}</h3>
-        <img id="qr-large" src="" alt="QR code">
+        <h3 id="modal-qr-title" data-i18n="section_qr">{{ t.section_qr }}</h3>
+        <img id="qr-large" src="" alt="{{ t.qr_url_alt }}" data-i18n-alt="qr_url_alt">
         <div class="tfk-modal__actions">
             <button class="tfk-btn tfk-btn--secondary" id="btn-qr-close"
                     data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>
@@ -396,7 +398,6 @@
     </div>
 </div>
 
-<div class="tfk-toast" id="toast"></div>
 
 {# Non-executable JSON data block: compatible with a strict script-src CSP. #}
 <script type="application/json" id="tfk-initial">{{ {
