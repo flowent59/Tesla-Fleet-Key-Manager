@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   private key, optional matching public key; stored in canonical form, same
   typed confirmation and backup as a rotation when a key exists, no change when
   importing the key already in use. `POST /api/key/import` (Ingress only).
+- Step-by-step publication diagnostic (#16): local key, add-on endpoint,
+  domain, DNS, HTTPS certificate (expiry, name, trust), HTTP status (404,
+  401/403, 502/504, redirects, Cloudflare), content type and cryptographic
+  comparison, each with a translated explanation; results are marked outdated
+  when the key or domain changes, and the dashboard states the limits of a test
+  run from Home Assistant. `POST /api/diagnostic` (Ingress only, one at a time,
+  20 s max); `/api/test` is kept for scripts.
 - Tesla partner registration guide (#18): developer dashboard (allowed origins),
   regions, partner token, `register`, checking the registered key, vehicle
   pairing and common errors; note for users of Home Assistant's own Tesla Fleet

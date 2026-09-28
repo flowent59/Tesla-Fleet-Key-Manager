@@ -23,8 +23,10 @@ import ipaddress
 import logging
 import re
 import socket
+import ssl
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 import httpx
@@ -173,9 +175,11 @@ async def system_resolver(host: str, port: int) -> list[str]:
     return [info[4][0] for info in infos]
 
 
-# Overridable in tests; production always uses the system resolver.
+# Overridable in tests; production always uses the system resolver, the
+# default transport and the system certificate store.
 _resolve: Resolver = system_resolver
 _transport: httpx.AsyncBaseTransport | None = None
+_verify: ssl.SSLContext | bool = True
 
 
 async def resolve_public_addresses(host: str) -> list[str]:
@@ -201,13 +205,77 @@ def make_client() -> httpx.AsyncClient:
         trust_env=False,  # never go through HTTP(S)_PROXY from the environment
         follow_redirects=False,
         timeout=HTTP_TIMEOUT,
-        verify=True,
+        verify=_verify,
         headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
     )
 
 
-async def _fetch(host: str, address: str) -> tuple[int, bytes | None]:
-    """GET the well-known path on the *validated* address, with SNI/Host = ``host``."""
+@dataclass
+class TlsInfo:
+    """Certificate of the TLS connection that served the response (verified)."""
+
+    not_after: str | None = None  # ISO date
+    days_left: int | None = None
+    issuer: str | None = None
+    version: str | None = None  # e.g. TLSv1.3
+
+
+@dataclass
+class FetchResult:
+    status: int
+    body: bytes | None = None  # read only for a 200 response
+    content_type: str | None = None
+    location: str | None = None  # scheme://host of a redirect target, nothing more
+    via_cloudflare: bool = False
+    tls: TlsInfo | None = None
+
+
+_SAFE_HEADER_RE = re.compile(r"[^A-Za-z0-9!#$%&'*+.^_`|~/=;: -]")
+
+
+def _safe_header(value: str | None, limit: int = 100) -> str | None:
+    """A header value from a remote server, reduced to harmless printable text."""
+    if value is None:
+        return None
+    return _SAFE_HEADER_RE.sub("", value)[:limit].strip() or None
+
+
+def _safe_location(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        parts = urlsplit(value.strip())
+        host = parts.hostname
+    except ValueError:
+        return None
+    if not host:
+        return "(relative)"
+    scheme = parts.scheme.lower() if parts.scheme in ("http", "https") else "?"
+    return _safe_header(f"{scheme}://{host}")
+
+
+def _tls_info(response: httpx.Response) -> TlsInfo | None:
+    stream = response.extensions.get("network_stream")
+    ssl_object = stream.get_extra_info("ssl_object") if stream is not None else None
+    if ssl_object is None:
+        return None
+    info = TlsInfo(version=ssl_object.version())
+    cert = ssl_object.getpeercert() or {}
+    if cert.get("notAfter"):
+        expires = datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), UTC)
+        info.not_after = expires.date().isoformat()
+        info.days_left = (expires - datetime.now(UTC)).days
+    issuer = dict(item for rdn in cert.get("issuer", ()) for item in rdn)
+    info.issuer = _safe_header(issuer.get("organizationName") or issuer.get("commonName"))
+    return info
+
+
+async def fetch_public_key(host: str, address: str) -> FetchResult:
+    """GET the well-known path on the *validated* address, with SNI/Host = ``host``.
+
+    The body is read (at most ``MAX_BODY_BYTES``) only for a 200 response.
+    Transport errors propagate; ``classify_transport_error`` names them.
+    """
     url = httpx.URL(scheme="https", host=address, port=HTTPS_PORT, path=WELL_KNOWN_PATH)
     async with make_client() as client:
         async with client.stream(
@@ -216,14 +284,65 @@ async def _fetch(host: str, address: str) -> tuple[int, bytes | None]:
             headers={"Host": host},
             extensions={"sni_hostname": host},
         ) as resp:
+            result = FetchResult(
+                status=resp.status_code,
+                content_type=_safe_header(resp.headers.get("content-type")),
+                location=_safe_location(resp.headers.get("location")),
+                via_cloudflare=(
+                    "cf-ray" in resp.headers
+                    or resp.headers.get("server", "").lower() == "cloudflare"
+                ),
+                tls=_tls_info(resp),
+            )
             if resp.status_code != 200:
-                return resp.status_code, None
+                return result
             body = bytearray()
             async for chunk in resp.aiter_bytes():
                 body.extend(chunk)
                 if len(body) > MAX_BODY_BYTES:
                     raise DomainCheckError("too_large")
-            return resp.status_code, bytes(body)
+            result.body = bytes(body)
+            return result
+
+
+async def _fetch(host: str, address: str) -> tuple[int, bytes | None]:
+    result = await fetch_public_key(host, address)
+    return result.status, result.body
+
+
+# OpenSSL X509_V_ERR_* codes of the certificate problems users actually meet.
+_CERT_EXPIRED = {9, 10}  # not yet valid, expired
+_CERT_HOSTNAME = {62}
+_CERT_UNTRUSTED = {2, 18, 19, 20, 21}
+
+
+def classify_transport_error(exc: BaseException) -> str:
+    """Stable code for a connection failure (never its message)."""
+    if isinstance(exc, httpx.ConnectTimeout):
+        return "connect_timeout"
+    if isinstance(exc, (httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout, TimeoutError)):
+        return "http_timeout"
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ssl.SSLCertVerificationError):
+            code = getattr(current, "verify_code", None)
+            if code in _CERT_EXPIRED:
+                return "tls_expired"
+            if code in _CERT_HOSTNAME:
+                return "tls_hostname_mismatch"
+            if code in _CERT_UNTRUSTED:
+                return "tls_untrusted"
+            return "tls_invalid"
+        if isinstance(current, ssl.SSLError):
+            return "tls_error"
+        if isinstance(current, ConnectionRefusedError):
+            return "connect_refused"
+        current = current.__cause__ or current.__context__
+    if isinstance(exc, httpx.ConnectError):
+        return "connect_failed"
+    return "http_protocol_error"
 
 
 async def check_public_key(raw_domain: object, expected_pem: bytes) -> CheckResult:

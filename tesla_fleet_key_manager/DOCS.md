@@ -188,6 +188,30 @@ curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key
 
 You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY-----`.
 
+### What the dashboard test checks
+
+**Test public URL** runs these steps and shows the result of each one:
+
+| Step | Checks | Typical failures |
+|------|--------|------------------|
+| Local key pair | the key is a healthy P-256 pair | no key, damaged file |
+| Add-on public endpoint | the add-on's own server (port 8099) serves that key | add-on not started properly |
+| Domain | a public host name | port, path, IP address, `.local` name |
+| DNS resolution | the domain resolves, only to public addresses | no record, split DNS |
+| HTTPS certificate | valid for the domain, trusted, not expired (warning under 14 days) | expired, wrong name, self-signed or incomplete chain |
+| HTTP response | `GET` of the Tesla path answers `200`, without redirect | 404 (proxy path), 401/403 (authentication, WAF, Cloudflare bot protection), 502/504 (proxy cannot reach the add-on), redirect |
+| Content type | a PEM-compatible type (warning only) | HTML page |
+| Published key | the body is a P-256 public key **identical** (cryptographically) to yours | old key, another instance, HTML |
+
+Each result is tied to the key and domain it was run with: changing either
+marks it as outdated.
+
+**Limits.** The request leaves from Home Assistant, through your local DNS and
+network. With split DNS, NAT loopback, a VPN or a tunnel, it can succeed while
+Tesla cannot reach the URL, or fail while Tesla can. It never proves on its own
+that the key is visible from the Internet: confirm with `curl` from outside
+(e.g. a phone on mobile data), then with Tesla itself (partner registration).
+
 ### What the dashboard test accepts
 
 The **Test public URL** button makes the add-on itself fetch your URL, so the
@@ -204,7 +228,8 @@ internal network (SSRF):
   ignored, and time/size are bounded.
 
 **Split-horizon DNS:** if your domain resolves to a LAN address *inside* your
-network, the in-dashboard test reports "local or private address". That does
+network, the in-dashboard test stops at the DNS step ("resolves to a local
+address") and contacts nothing. That does
 not mean Tesla cannot reach you: run the `curl` above from outside your network
 (e.g. a phone on mobile data) instead.
 

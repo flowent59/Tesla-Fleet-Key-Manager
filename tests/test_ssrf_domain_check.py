@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import socket
 
 import httpx
@@ -385,13 +384,11 @@ def test_api_rejects_oversized_or_non_string_domain(admin_client, generated_key)
     assert admin_client.post("/api/test", json={"domain": ["x"]}).status_code == 422
 
 
-def test_ui_has_a_message_for_every_reason():
-    translations = json.loads((APP_DIR / "translations" / "en.json").read_text(encoding="utf-8"))
+def test_ui_uses_the_diagnostic_and_shows_no_raw_error():
+    """The dashboard runs /api/diagnostic (#16); its codes are all translated
+    (tests/test_diagnostic.py). /api/test stays for scripts."""
     app_js = (APP_DIR / "static" / "js" / "app.js").read_text(encoding="utf-8")
-    block = re.search(r"TEST_FAILURE_KEYS = \{(.*?)\};", app_js, re.S).group(1)
-    mapping = dict(re.findall(r'(\w+): "(\w+)"', block))
-    for reason in ("invalid_domain", "forbidden_address", "dns_error", "redirect", "timeout",
-                   "too_large", "wrong_content", "no_domain", "no_key"):
-        assert reason in mapping, reason
-        assert mapping[reason] in translations, mapping[reason]
+    assert '"api/diagnostic"' in app_js
+    assert "api/test" not in app_js
     assert "data.error" not in app_js
+    assert "innerHTML" not in app_js
