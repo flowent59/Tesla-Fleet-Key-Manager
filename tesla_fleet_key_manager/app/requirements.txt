@@ -14,9 +14,9 @@ cffi==2.1.1
     # via cryptography
 click==8.5.0
     # via uvicorn
-cryptography==50.0.1
+cryptography==50.0.2
     # via -r tesla_fleet_key_manager/app/requirements.in
-fastapi==0.141.1
+fastapi==0.142.2
     # via -r tesla_fleet_key_manager/app/requirements.in
 h11==0.16.0
     # via
@@ -43,7 +43,7 @@ pydantic==2.13.5
     # via
     #   -r tesla_fleet_key_manager/app/requirements.in
     #   fastapi
-pydantic-core==2.46.5
+pydantic-core==2.49.0
     # via pydantic
 qrcode==8.2
     # via -r tesla_fleet_key_manager/app/requirements.in
