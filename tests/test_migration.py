@@ -108,6 +108,24 @@ def test_unhealthy_legacy_material_is_copied_as_is(legacy, key_dir):
     assert keys_module.repair_public_key().state == "ok"
 
 
+def test_legacy_migration_with_different_ha_key_preserves_both_sources(legacy, key_dir):
+    private, public = _pair()
+    ha_private, _ = _pair()
+    _write_legacy(legacy, private, public)
+    before = _snapshot(legacy)
+    keys_module.HOME_ASSISTANT_KEY_PATH.write_bytes(ha_private)
+
+    assert migration.migrate() == migration.MIGRATED
+    assert keys_module.read_key_info().state == keys_module.SOURCE_CONFLICT
+    assert (key_dir / "private.pem").read_bytes() == private
+    assert _snapshot(legacy) == before
+    assert keys_module.set_source_mode(keys_module.SOURCE_STANDALONE).fingerprint == (
+        keys_module._fingerprint(public.decode("ascii"))
+    )
+    assert keys_module.read_public_pem_bytes() == public
+    assert keys_module.HOME_ASSISTANT_KEY_PATH.read_bytes() == ha_private
+
+
 def test_write_failure_leaves_new_store_empty(legacy, key_dir, monkeypatch):
     private, public = _pair()
     _write_legacy(legacy, private, public)

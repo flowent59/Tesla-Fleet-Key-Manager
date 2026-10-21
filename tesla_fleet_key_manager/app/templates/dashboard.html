@@ -122,6 +122,19 @@
                     data-i18n="key_source_standalone">{{ t.key_source_standalone }}</option>
         </select>
         <p class="tfk-note" id="key-source-status" role="status" aria-live="polite"></p>
+        <div id="key-source-decision" class="tfk-test-result tfk-test-result--warn" role="status" hidden>
+            <strong data-i18n="key_source_decision_title">{{ t.key_source_decision_title }}</strong>
+            <dl class="tfk-key-meta">
+                <dt data-i18n="key_source_active">{{ t.key_source_active }}</dt><dd id="source-active"></dd>
+                <dt data-i18n="key_source_ha_detail">{{ t.key_source_ha_detail }}</dt><dd id="source-ha"></dd>
+                <dt data-i18n="key_source_standalone_detail">{{ t.key_source_standalone_detail }}</dt><dd id="source-standalone"></dd>
+                <dt data-i18n="key_source_published">{{ t.key_source_published }}</dt><dd id="source-published"></dd>
+                <dt data-i18n="key_source_tesla_checked">{{ t.key_source_tesla_checked }}</dt><dd id="source-tesla"></dd>
+                <dt data-i18n="key_source_proposed">{{ t.key_source_proposed }}</dt><dd id="source-proposed"></dd>
+            </dl>
+            <p id="source-impact"></p>
+            <p data-i18n="key_source_preserved">{{ t.key_source_preserved }}</p>
+        </div>
         <div id="ha-change-warning" class="tfk-test-result tfk-test-result--warn" role="alert"
              {% if not key.ha_changed %}hidden{% endif %}>
             <span data-i18n="ha_key_changed">{{ t.ha_key_changed }}</span>

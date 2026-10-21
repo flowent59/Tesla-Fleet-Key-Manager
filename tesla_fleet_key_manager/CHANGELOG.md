@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
 
 ### Added
+- Safe key-source migration (#64): equivalent PEM encodings are recognised as
+  the same P-256 key; damaged standalone material blocks automatic HA takeover;
+  the dashboard shows source states, public fingerprints and the expected
+  publication impact before a persistent, reversible choice.
 - Security model and dedicated-hostname proxy defaults (#63): documented trust
   boundaries and residual risks, exact Tesla-path routing with a 404 fallback,
   and smoke tests that reject every other path.

@@ -13,9 +13,25 @@ This add-on provides everything needed to satisfy Tesla's Fleet API **public key
 4. Provides a Home Assistant **ingress** dashboard (port **8100**) with full UI, QR code and tests.
 
 The **Key source** selector defaults to automatic. It uses the HA key when
-available, and the standalone pair when HA has no key. If both healthy pairs
-differ, publication stops until you explicitly select the intended source.
-Neither pair is overwritten by this choice. In HA mode, generation, rotation,
+available, and the standalone pair when HA has no key. An existing standalone
+pair from before HA key support remains usable. When both sources contain the
+same P-256 public key, harmless PEM formatting differences do not trigger a
+conflict. If the keys differ, or the standalone material is damaged while HA
+has a valid key, publication stops until you explicitly select a source.
+
+The conflict panel shows each source's state and public fingerprint, the key
+currently published, the proposed source, and the last Tesla fingerprint
+checked for the current domain (if available). A Tesla check is optional and
+its result is only a snapshot. Compare the fingerprints before choosing. A
+different published key may require Tesla registration and vehicle pairing
+again. Selecting **Automatic** restores the safe conflict stop; selecting the
+previous source rolls back publication to that source. Neither pair is deleted
+or overwritten by these choices, and the choice survives a restart. A corrupt
+standalone pair still needs repair or restoration before it can be published.
+If either source changes while the decision is open, the add-on rejects that
+choice and asks you to review the new fingerprints.
+
+In HA mode, generation, rotation,
 import, repair and backup/restore actions are unavailable. A change to the HA
 key's public fingerprint is flagged until acknowledged; recheck the public URL,
 Tesla registration and vehicle pairing. The add-on's backups contain only
@@ -24,7 +40,7 @@ standalone key material. HA OS owns backup and restoration of `tesla_fleet.key`.
 The read-only Home Assistant configuration mount permits access to the exact
 `/homeassistant/tesla_fleet.key` file and the legacy migration folder through
 AppArmor. No Home Assistant or Supervisor API privilege is requested. The source
-selector and last seen **public** fingerprint are stored in
+selector, selection time, and last seen **public** fingerprint are stored in
 `/config/keys/key_source.json`; no HA private key material is written there.
 
 ## Dashboard: guided setup and saved preferences
