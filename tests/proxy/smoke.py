@@ -33,7 +33,7 @@ sys.path.insert(0, str(APP_DIR))
 
 from constants import LEGACY_WELL_KNOWN_PATHS, WELL_KNOWN_PATH  # noqa: E402
 
-DOMAIN = "ha.example.com"
+DOMAIN = "tesla-key.example.com"
 PLACEHOLDER_IP = "192.168.1.10"
 UPSTREAM_PORT = 8099
 HTTPS_PORT = 18443
@@ -102,15 +102,8 @@ def check_http_proxy(name: str, expected_pem: str) -> list[str]:
         errors.append(f"official path -> {status} {body[:60]!r} {location}")
     for method, path in FORBIDDEN:
         status, body, _ = curl(method, path)
-        # Any add-on answer (key, "ok" health, FastAPI JSON error, 405) is a leak.
-        leaked = (
-            "BEGIN PUBLIC KEY" in body
-            or body.strip() == "ok"
-            or body.lstrip().startswith('{"detail"')
-            or status in (200, 405)
-        )
-        if leaked:
-            errors.append(f"{method} {path} not blocked by the proxy ({status} {body[:40]!r})")
+        if status != 404 or body.strip() == "ok" or "BEGIN PUBLIC KEY" in body:
+            errors.append(f"{method} {path} not denied with 404 ({status} {body[:40]!r})")
     return errors
 
 
@@ -121,7 +114,6 @@ def run_nginx(tmp: Path) -> None:
         f"  listen {HTTPS_PORT} ssl;\n  server_name {DOMAIN};\n"
         "  ssl_certificate /t/cert.pem;\n  ssl_certificate_key /t/key.pem;\n"
         "  include /t/tesla.conf;\n"
-        '  location / { return 418 "home-assistant"; }\n'
         " }\n}\n"
     )
     sh("docker", "rm", "-f", "tfk-nginx", check=False)
@@ -167,8 +159,9 @@ def check_cloudflared(tmp: Path) -> list[str]:
     if f"127.0.0.1:{UPSTREAM_PORT}" not in rule_for(WELL_KNOWN_PATH):
         errors.append("official path is not routed to the add-on")
     for _, path in FORBIDDEN:
-        if f"127.0.0.1:{UPSTREAM_PORT}" in rule_for(path):
-            errors.append(f"{path} is routed to the add-on")
+        result = rule_for(path)
+        if "http_status:404" not in result:
+            errors.append(f"{path} is not denied by cloudflared: {result[:120]}")
     return errors
 
 

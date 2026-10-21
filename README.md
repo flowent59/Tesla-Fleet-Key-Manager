@@ -84,7 +84,7 @@ Then reload the add-on store.
 1. **Start** the add-on.
 2. Open the web UI (ingress).
 3. Start the official **Tesla Fleet** integration in Home Assistant. It creates `config/tesla_fleet.key`; the add-on detects it automatically and derives the public key without copying the private key. Choose **Standalone** and **Generate key** only for an advanced separate-key setup.
-4. Enter your **public domain** (e.g. `ha.example.com`) in the dashboard and click **Save** (kept after a restart).
+4. Enter your **public domain** (e.g. `tesla-key.example.com`) in the dashboard and click **Save** (kept after a restart).
 5. Configure your reverse proxy to forward exactly `/.well-known/appspecific/com.tesla.3p.public-key.pem` to `<HA host IP>:8099` — see snippets below.
 6. Click **Test public URL** → you should see ✓ **OK**.
 7. Complete the **Tesla Fleet Home Assistant** configuration flow and pair each vehicle using `https://tesla.com/_ak/<your-domain>` on the phone with the Tesla app. Publishing the key alone is not enough. The optional registration check in this add-on is an advanced diagnostic. 🎉
@@ -95,7 +95,7 @@ Then reload the add-on store.
 
 ```yaml
 log_level: info        # trace | debug | info | notice | warning | error | fatal
-public_domain: ""      # e.g. ha.example.com (without protocol, without trailing slash)
+public_domain: ""      # e.g. tesla-key.example.com (without protocol, without trailing slash)
 language: auto         # auto | en | fr
 debug: false           # enables /api/docs and verbose logs
 ```
@@ -111,19 +111,20 @@ debug: false           # enables /api/docs and verbose logs
 
 ## 🛠 Reverse proxy examples
 
-Forward **only** `/.well-known/appspecific/com.tesla.3p.public-key.pem` to port **8099** of your Home Assistant host, over
-HTTPS. Replace `ha.example.com` with your domain and `192.168.1.10` with the IP
-address of your Home Assistant host. Never forward port 8100 (dashboard).
+Use a dedicated hostname such as `tesla-key.example.com`. Forward **only**
+`/.well-known/appspecific/com.tesla.3p.public-key.pem` to port **8099** over
+HTTPS; every other path on that hostname should return `404`. Replace the example
+hostname and `192.168.1.10` with your values. Never forward port 8100 (dashboard).
 These exact snippets are exercised by the CI against real Nginx, Caddy,
 Traefik and cloudflared; see [DOCS.md](tesla_fleet_key_manager/DOCS.md#reverse-proxy)
-for details (NPMPlus, Cloudflare, split-horizon DNS).
+for details (NPMPlus, shared hostname, Cloudflare, split-horizon DNS).
 
 ### 🔵 Nginx / Nginx Proxy Manager / NPMPlus
 
 ```nginx
 # Tesla Fleet public key: forward this exact path only, nothing else.
-# Nginx: paste inside your existing `server { ... }` block for ha.example.com.
-# Nginx Proxy Manager / NPMPlus: proxy host "ha.example.com" > Advanced tab.
+# Nginx: paste inside the dedicated `server { ... }` for tesla-key.example.com.
+# NPM/NPMPlus: use only the exact location in Advanced; see DOCS.md for root 404.
 # Replace 192.168.1.10 with the IP address of your Home Assistant host.
 location = /.well-known/appspecific/com.tesla.3p.public-key.pem {
     proxy_pass http://192.168.1.10:8099;
@@ -133,6 +134,9 @@ location = /.well-known/appspecific/com.tesla.3p.public-key.pem {
     auth_basic off;
     allow all;
 }
+
+# Plain Nginx: deny every other path on this dedicated hostname.
+location / { return 404; }
 ```
 
 ### 🟢 Caddy
@@ -140,13 +144,12 @@ location = /.well-known/appspecific/com.tesla.3p.public-key.pem {
 ```caddy
 # Tesla Fleet public key: exact path, prefix kept (use `handle`, never `handle_path`).
 # Replace 192.168.1.10 with the IP address of your Home Assistant host.
-ha.example.com {
+tesla-key.example.com {
 	handle /.well-known/appspecific/com.tesla.3p.public-key.pem {
 		reverse_proxy 192.168.1.10:8099
 	}
 	handle {
-		# Everything else: your usual Home Assistant proxy, for example
-		# reverse_proxy 192.168.1.10:8123
+		# Dedicated hostname: no Home Assistant or dashboard fallback.
 		respond 404
 	}
 }
@@ -156,11 +159,12 @@ ha.example.com {
 
 ```yaml
 # Tesla Fleet public key: Traefik dynamic configuration (file provider).
-# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+# Replace tesla-key.example.com and 192.168.1.10 (HA host IP).
+# Do not add a catch-all router for this dedicated hostname.
 http:
   routers:
     tesla-fleet-key:
-      rule: "Host(`ha.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
+      rule: "Host(`tesla-key.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
       entryPoints:
         - websecure
       service: tesla-fleet-key
@@ -178,20 +182,20 @@ http:
 
 ```yaml
 # Tesla Fleet public key: Cloudflare Tunnel (cloudflared config.yml ingress rules).
-# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+# Replace tesla-key.example.com and 192.168.1.10 (HA host IP).
 ingress:
-  - hostname: ha.example.com
+  - hostname: tesla-key.example.com
     path: ^/\.well-known/appspecific/com\.tesla\.3p\.public-key\.pem$
     service: http://192.168.1.10:8099
-  - hostname: ha.example.com
-    service: http://192.168.1.10:8123
+  - hostname: tesla-key.example.com
+    service: http_status:404
   - service: http_status:404
 ```
 
 ### 🧪 Manual test
 
 ```bash
-curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+curl -fsS https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 # Expected: HTTP 200 and a body starting with -----BEGIN PUBLIC KEY-----
 ```
 
@@ -206,6 +210,9 @@ curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key
 - The public endpoint accepts **GET only**, returns raw PEM, and sets `Cache-Control: no-store`.
 - No authentication and no redirects are performed on the public path — as required by Tesla.
 - The dashboard loads **no third-party code**: strict `Content-Security-Policy`, no CDN, no inline script.
+
+See the [security model](SECURITY.md) for trust boundaries, remaining risks and
+the difference between a dedicated Tesla hostname and a shared HA hostname.
 
 ---
 

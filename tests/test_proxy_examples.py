@@ -42,7 +42,7 @@ def test_nginx_uses_exact_match_without_rewrite():
     assert f"location = {constants.WELL_KNOWN_PATH} {{" in text
     # proxy_pass without URI part: the original path is forwarded unchanged
     assert re.search(r"proxy_pass http://192\.168\.1\.10:8099;", text)
-    assert text.count("location") == 1
+    assert "location / { return 404; }" in text
     assert "auth_basic off;" in text
 
 
@@ -52,6 +52,8 @@ def test_caddy_keeps_the_prefix():
     assert not re.search(r"^\s*handle_path\b", text, re.M)
     assert "uri strip_prefix" not in text
     assert "*" not in text
+    assert "respond 404" in text
+    assert "reverse_proxy 192.168.1.10:8123" not in text
 
 
 def test_traefik_matches_the_exact_path():
@@ -59,6 +61,8 @@ def test_traefik_matches_the_exact_path():
     router = config["http"]["routers"]["tesla-fleet-key"]
     assert f"Path(`{constants.WELL_KNOWN_PATH}`)" in router["rule"]
     assert "PathPrefix" not in router["rule"]
+    assert "Host(`tesla-key.example.com`)" in router["rule"]
+    assert len(config["http"]["routers"]) == 1
     assert "middlewares" not in router
     assert router["tls"] == {}
     servers = config["http"]["services"]["tesla-fleet-key"]["loadBalancer"]["servers"]
@@ -74,6 +78,7 @@ def test_cloudflared_path_is_an_anchored_regex():
     assert re.fullmatch(pattern.strip("^$"), constants.WELL_KNOWN_PATH)
     assert not re.search(pattern, constants.WELL_KNOWN_PATH + ".bak")
     assert not re.search(pattern, "/.well-known/appspecific/comXtesla.3p.public-key.pem")
+    assert rules[1] == {"hostname": "tesla-key.example.com", "service": "http_status:404"}
     assert rules[-1] == {"service": "http_status:404"}
 
 
