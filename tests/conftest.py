@@ -18,6 +18,7 @@ import pytest
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="tfk-import-")
 os.environ.pop("PRIVATE_KEY", None)
 os.environ.pop("PUBLIC_KEY", None)
+os.environ["HOME_ASSISTANT_KEY_PATH"] = str(Path(os.environ["DATA_DIR"]).parent / "tesla_fleet.key")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -35,6 +36,7 @@ def key_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(keys_module, "DATA_DIR", data_dir)
     monkeypatch.setattr(keys_module, "PRIVATE_KEY_PATH", data_dir / "private.pem")
     monkeypatch.setattr(keys_module, "PUBLIC_KEY_PATH", data_dir / "public.pem")
+    monkeypatch.setattr(keys_module, "HOME_ASSISTANT_KEY_PATH", tmp_path / "tesla_fleet.key")
     return data_dir
 
 

@@ -66,7 +66,8 @@ def test_child_profile_cannot_write_home_assistant_config():
     for rule in ha_rules:
         path, perms = rule.rstrip(",").rsplit(" ", 1)
         assert set(perms) <= {"r"}, rule
-        assert path in ("/homeassistant/", "/homeassistant/tesla_fleet/",
+        assert path in ("/homeassistant/", "/homeassistant/tesla_fleet.key",
+                        "/homeassistant/tesla_fleet/",
                         "/homeassistant/tesla_fleet/**"), rule
     assert "file," not in rules  # no blanket file access for the add-on itself
 

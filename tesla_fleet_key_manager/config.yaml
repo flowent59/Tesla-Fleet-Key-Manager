@@ -9,8 +9,8 @@ arch:
   - aarch64
 init: false
 # Least privilege: the add-on's own folder (keys) read-write, and Home Assistant's
-# configuration read-only, only to migrate keys created by 1.0.0 from
-# /homeassistant/tesla_fleet (AppArmor restricts that mount to this folder).
+# configuration read-only, to read Tesla Fleet HA's exact key and migrate
+# keys created by 1.0.0 from /homeassistant/tesla_fleet.
 map:
   - type: addon_config
     read_only: false
