@@ -144,7 +144,7 @@ def test_first_install_walks_through_the_steps(dashboard, page):
         "register": "manual", "pair": "manual", "command": "manual",
     }
     assert page.is_hidden("#btn-generate")
-    assert "Home Assistant" in page.inner_text("#summary-tesla")
+    assert "not verified" in page.inner_text("#summary-tesla")
 
     _use_standalone(page)
     page.click("#btn-generate")
@@ -231,6 +231,60 @@ def test_ha_key_appears_while_dashboard_is_open(dashboard, page, tmp_path):
     assert page.is_hidden("#ha-key-guidance")
     assert page.is_hidden("#btn-generate")
     assert page.inner_text("#summary-private").startswith("Managed by Home Assistant")
+    assert page.errors == []
+
+
+def test_ha_registration_status_tracks_publication_and_advanced_check(dashboard, page, tmp_path):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    ha_path = tmp_path / "tesla_fleet.key"
+    ha_path.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption()))
+    dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
+    _open(page, dashboard.start())
+    assert "not verified" in page.inner_text("#status-tesla")
+    assert page.is_hidden("#tesla-token")
+    assert _states(page)["register"] == "manual"
+
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    page.click("#btn-test")
+    wait_until(page, "document.getElementById('status-tesla')"
+                     ".textContent.includes('Publication ready')")
+    assert _states(page)["register"] == "manual"
+    assert page.input_value("#tesla-token") == ""
+
+    page.click("#tesla-advanced summary")
+    page.select_option("#tesla-region", "eu")
+    token = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig"
+    page.fill("#tesla-token", token)
+    page.click("#btn-tesla-check")
+    wait_until(page, "document.getElementById('status-tesla')"
+                     ".textContent.includes('Advanced check confirmed')")
+    assert _states(page)["register"] == "done"
+    assert page.input_value("#tesla-token") == ""
+    assert token not in page.evaluate("JSON.stringify(localStorage)")
+    assert token not in page.content()
+
+    page.fill("#domain-input", "other.example.com")
+    assert "not verified" in page.inner_text("#status-tesla")
+    assert _states(page)["register"] == "manual"
+    page.click("#btn-save-domain")
+    page.click("#btn-test")
+    wait_until(page, "document.getElementById('status-tesla')"
+                     ".textContent.includes('Publication ready')")
+    page.fill("#tesla-token", token)
+    page.click("#btn-tesla-check")
+    wait_until(page, "document.getElementById('status-tesla').textContent.includes('another key')")
+    assert _states(page)["register"] == "problem"
+    ha_path.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption()))
+    wait_until(page, "document.getElementById('status-tesla')"
+                     ".textContent.includes('Publication ready')", 15)
+    assert _states(page)["register"] == "manual"
     assert page.errors == []
 
 

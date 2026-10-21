@@ -22,6 +22,9 @@ def test_first_run_explains_ha_flow_without_offering_key_generation(admin_client
     assert "id=\"developer-section\"" in html
     assert "id=\"ha-integration-section\"" in html
     assert "id=\"ha-finish-section\"" in html
+    assert "id=\"ha-registration-help\"" in html
+    assert "id=\"tesla-advanced\"" in html
+    assert "partner token is not needed" in html
     assert "hidden" in _opening_tag(html, "btn-generate")
     assert "hidden" in _opening_tag(html, "backups-section")
     assert html.index('data-step="domain"') < html.index('data-step="developer"')

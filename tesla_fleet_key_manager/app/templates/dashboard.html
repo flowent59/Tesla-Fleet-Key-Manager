@@ -313,6 +313,16 @@
     <section class="tfk-card" id="ha-finish-section" data-ha-only>
         <h2 data-i18n="ha_finish_title">{{ t.ha_finish_title }}</h2>
         <p data-i18n="ha_finish_intro">{{ t.ha_finish_intro }}</p>
+        <details id="ha-registration-help">
+            <summary data-i18n="ha_errors_summary">{{ t.ha_errors_summary }}</summary>
+            <ul>
+                <li data-i18n="ha_error_precondition">{{ t.ha_error_precondition }}</li>
+                <li data-i18n="ha_error_mismatch">{{ t.ha_error_mismatch }}</li>
+                <li data-i18n="ha_error_origin">{{ t.ha_error_origin }}</li>
+                <li data-i18n="ha_error_pem">{{ t.ha_error_pem }}</li>
+                <li data-i18n="ha_error_region">{{ t.ha_error_region }}</li>
+            </ul>
+        </details>
         <p data-i18n="ha_finish_command">{{ t.ha_finish_command }}</p>
     </section>
 
@@ -352,10 +362,11 @@
         <p class="tfk-note" data-i18n="pair_no_password">{{ t.pair_no_password }}</p>
     </section>
 
-    <!-- ======================= Tesla registration (optional) ======================= -->
+    <!-- ======================= Tesla registration status and advanced diagnostic ======================= -->
     {# Opt-in: the partner token is sent once to Tesla, never stored (tesla_registration.py). #}
     <section class="tfk-card tfk-card--half" id="tesla-section">
         <h2><span aria-hidden="true">🚗</span> <span data-i18n="section_tesla">{{ t.section_tesla }}</span></h2>
+        <p class="tfk-text tfk-text--sm" data-i18n="tesla_standard_intro">{{ t.tesla_standard_intro }}</p>
         <details id="tesla-advanced">
         <summary data-i18n="tesla_advanced_summary">{{ t.tesla_advanced_summary }}</summary>
         <p class="tfk-text tfk-text--sm" data-i18n="tesla_intro">{{ t.tesla_intro }}</p>
