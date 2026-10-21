@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
 
 ### Added
+- Security model and dedicated-hostname proxy defaults (#63): documented trust
+  boundaries and residual risks, exact Tesla-path routing with a 404 fallback,
+  and smoke tests that reject every other path.
 - Home Assistant Tesla Fleet key source (#61): read `/homeassistant/tesla_fleet.key`
   through the existing read-only mount, validate its P-256 private key and
   derive only the public PEM in memory. The HA private key is never copied to

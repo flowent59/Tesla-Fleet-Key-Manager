@@ -10,6 +10,8 @@ Host and verify the public key derived from Home Assistant's Tesla Fleet key. An
 - Serves your public key at the exact path `/.well-known/appspecific/com.tesla.3p.public-key.pem` on port **8099**
 - Gives you a clean multilingual dashboard (🇬🇧 / 🇫🇷) to generate, test, copy and QR-code your setup
 - Includes tested reverse-proxy snippets for **Nginx / NPMPlus**, **Caddy**, **Traefik** and **Cloudflare Tunnel**
+- Recommends a dedicated Tesla hostname with only the public-key path exposed;
+  see the [security model](../SECURITY.md) for boundaries and remaining risks
 
 ## How to use
 

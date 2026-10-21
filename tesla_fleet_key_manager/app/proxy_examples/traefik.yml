@@ -1,9 +1,10 @@
 # Tesla Fleet public key: Traefik dynamic configuration (file provider).
-# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+# Replace tesla-key.example.com and 192.168.1.10 (HA host IP).
+# Do not add a catch-all router for this dedicated hostname.
 http:
   routers:
     tesla-fleet-key:
-      rule: "Host(`ha.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
+      rule: "Host(`tesla-key.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
       entryPoints:
         - websecure
       service: tesla-fleet-key

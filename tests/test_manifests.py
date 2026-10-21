@@ -39,6 +39,10 @@ def test_base_image_is_pinned_multi_arch_and_literal():
     assert "$" not in FROM_IMAGE
     assert FROM_IMAGE.startswith("ghcr.io/home-assistant/base-python:"), FROM_IMAGE
     assert not FROM_IMAGE.endswith(":latest")
+    assert re.fullmatch(
+        r"ghcr\.io/home-assistant/base-python:\d+\.\d+-alpine\d+\.\d+@sha256:[0-9a-f]{64}",
+        FROM_IMAGE,
+    )
     assert len(re.findall(r"^FROM\s", DOCKERFILE, re.M)) == 1
 
 

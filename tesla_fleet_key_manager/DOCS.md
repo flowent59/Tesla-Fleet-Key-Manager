@@ -87,7 +87,7 @@ add-on guidelines. Do **not** point a reverse proxy at port 8100.
 
 Your public-facing domain (the one Tesla will call). Without protocol or trailing slash.
 
-Examples: `ha.example.com`, `my.domain.fr`.
+Examples: `tesla-key.example.com`, `my.domain.fr`.
 
 ### `language`
 
@@ -102,11 +102,12 @@ change the log verbosity: use `log_level` for that. Leave it off.
 
 ## Reverse proxy
 
-The add-on does not terminate TLS. Your existing reverse proxy must publish
-**one path only**:
+The add-on does not terminate TLS. Prefer a **dedicated hostname** for Tesla's
+public key, separate from the Home Assistant hostname. On that hostname, the
+reverse proxy must publish **one path only**:
 
 ```
-https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem  ->  http://192.168.1.10:8099/.well-known/appspecific/com.tesla.3p.public-key.pem
+https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem  ->  http://192.168.1.10:8099/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
 Rules that apply to every proxy:
@@ -114,6 +115,10 @@ Rules that apply to every proxy:
 - **Exact path, prefix kept.** Match only `/.well-known/appspecific/com.tesla.3p.public-key.pem` and forward it unchanged
   (no prefix stripping, no rewrite). Do not publish `/.well-known/appspecific/`
   as a whole, `/` or port 8100.
+- **Default deny.** Every other path on the dedicated hostname returns `404`;
+  it must not fall through to Home Assistant, the add-on's `/health`, or another
+  proxy router. This does not prevent direct LAN access to host port 8099; see
+  [Security](../SECURITY.md).
 - **HTTPS with a valid public certificate** (Let's Encrypt or similar) on the
   domain you register with Tesla.
 - **No redirect, authentication, access list, geo/IP filter, WAF or bot
@@ -127,20 +132,26 @@ Rules that apply to every proxy:
 The snippets below are the files in
 [`app/proxy_examples/`](app/proxy_examples), also shown in the dashboard. The CI
 runs each of them through the real proxy and checks that the official path
-returns the exact PEM and that no other path (add-on API, health, traversal,
-legacy path…) reaches the add-on.
+returns the exact PEM and that every other tested path (add-on API, health,
+traversal, legacy path…) returns `404`.
 
 ### Nginx / Nginx Proxy Manager / NPMPlus
 
-In NPM/NPMPlus, open the proxy host for your domain (the one that already
-serves Home Assistant, with its SSL certificate), go to the **Advanced** tab
-and paste the block below. Plain Nginx: paste it inside the `server { … }`
-block of the domain.
+For plain Nginx, create a dedicated TLS `server` for the Tesla hostname and
+paste the entire snippet inside it. For NPMPlus, create a **separate proxy host**
+for that hostname with a valid certificate. Its generated `location /` would
+otherwise forward all paths. In the **Details** gear for that root location,
+set `return 404;`; in **Advanced**, paste only the exact `location = ... {}`
+block below. Do not paste the sample's `location /` into Advanced: NPMPlus
+already generates one and duplicate blocks make Nginx reject the config.
+Check `/`, `/health` and `/api/status` from outside; all must return `404`.
+If your NPM/NPMPlus version cannot set a 404 root and an exact custom location,
+use plain Nginx or another tested proxy configuration for the dedicated host.
 
 ```nginx
 # Tesla Fleet public key: forward this exact path only, nothing else.
-# Nginx: paste inside your existing `server { ... }` block for ha.example.com.
-# Nginx Proxy Manager / NPMPlus: proxy host "ha.example.com" > Advanced tab.
+# Nginx: paste inside the dedicated `server { ... }` for tesla-key.example.com.
+# NPM/NPMPlus: use only the exact location in Advanced; see DOCS.md for root 404.
 # Replace 192.168.1.10 with the IP address of your Home Assistant host.
 location = /.well-known/appspecific/com.tesla.3p.public-key.pem {
     proxy_pass http://192.168.1.10:8099;
@@ -150,25 +161,26 @@ location = /.well-known/appspecific/com.tesla.3p.public-key.pem {
     auth_basic off;
     allow all;
 }
+
+# Plain Nginx: deny every other path on this dedicated hostname.
+location / { return 404; }
 ```
 
-`location =` is an exact match: it takes precedence over your Home Assistant
-`location /` whatever the order. `auth_basic off` / `allow all` neutralise an
-access list inherited from the proxy host (NPMPlus *Access List*): Tesla cannot
-log in.
+`location =` is an exact match: it takes precedence over the 404 root location.
+`auth_basic off` / `allow all` neutralise an access list inherited from the
+proxy host (NPMPlus *Access List*): Tesla cannot log in.
 
 ### Caddy
 
 ```caddy
 # Tesla Fleet public key: exact path, prefix kept (use `handle`, never `handle_path`).
 # Replace 192.168.1.10 with the IP address of your Home Assistant host.
-ha.example.com {
+tesla-key.example.com {
 	handle /.well-known/appspecific/com.tesla.3p.public-key.pem {
 		reverse_proxy 192.168.1.10:8099
 	}
 	handle {
-		# Everything else: your usual Home Assistant proxy, for example
-		# reverse_proxy 192.168.1.10:8123
+		# Dedicated hostname: no Home Assistant or dashboard fallback.
 		respond 404
 	}
 }
@@ -184,11 +196,12 @@ container managed by Traefik, so labels do not apply):
 
 ```yaml
 # Tesla Fleet public key: Traefik dynamic configuration (file provider).
-# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+# Replace tesla-key.example.com and 192.168.1.10 (HA host IP).
+# Do not add a catch-all router for this dedicated hostname.
 http:
   routers:
     tesla-fleet-key:
-      rule: "Host(`ha.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
+      rule: "Host(`tesla-key.example.com`) && Path(`/.well-known/appspecific/com.tesla.3p.public-key.pem`)"
       entryPoints:
         - websecure
       service: tesla-fleet-key
@@ -213,13 +226,13 @@ the Zero Trust dashboard, where **Path** is a regular expression):
 
 ```yaml
 # Tesla Fleet public key: Cloudflare Tunnel (cloudflared config.yml ingress rules).
-# Replace ha.example.com and 192.168.1.10 (IP of your Home Assistant host).
+# Replace tesla-key.example.com and 192.168.1.10 (HA host IP).
 ingress:
-  - hostname: ha.example.com
+  - hostname: tesla-key.example.com
     path: ^/\.well-known/appspecific/com\.tesla\.3p\.public-key\.pem$
     service: http://192.168.1.10:8099
-  - hostname: ha.example.com
-    service: http://192.168.1.10:8123
+  - hostname: tesla-key.example.com
+    service: http_status:404
   - service: http_status:404
 ```
 
@@ -227,9 +240,18 @@ Cloudflare specifics: exclude this path from **Cloudflare Access**, **Bot Fight
 Mode**, **Under Attack Mode** and any WAF *challenge* rule (add a WAF *skip*
 rule for the path if needed); Tesla cannot solve a challenge.
 
+### Reusing the Home Assistant hostname
+
+If a dedicated hostname is unavailable, the exact Tesla path may be added to
+the existing Home Assistant proxy host. Its other paths continue to serve Home
+Assistant, so this has a wider public surface. Do not use the dedicated-host
+`404` fallback snippets verbatim on a shared host, or they will block Home
+Assistant. Test the exact path and the existing HA routes separately. The
+[security model](../SECURITY.md) explains the different trust boundary.
+
 ### Split-horizon DNS
 
-If `ha.example.com` resolves to a LAN address inside your network, your local
+If `tesla-key.example.com` resolves to a LAN address inside your network, your local
 tests hit a different route than Tesla does. Always confirm from outside (for
 example a phone on mobile data) with the `curl` command below.
 
@@ -238,7 +260,7 @@ example a phone on mobile data) with the `curl` command below.
 Use the **Test public URL** button in the dashboard, or manually:
 
 ```bash
-curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+curl -fsS https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
 You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY-----`.
@@ -273,7 +295,7 @@ The **Test public URL** button makes the add-on itself fetch your URL, so the
 input is checked strictly to prevent it from being abused to reach your
 internal network (SSRF):
 
-- a public host name only (`ha.example.com` or `https://ha.example.com`):
+- a public host name only (`tesla-key.example.com` or `https://tesla-key.example.com`):
   HTTPS, port 443, no path, query, credentials or IP address;
 - every DNS answer must be a **public** address — domains resolving to
   `127.0.0.1`, `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, link-local, CGNAT,
@@ -305,7 +327,7 @@ steps happen at Tesla; this add-on hosts the key and can check the result.
 
 - Create an application in the Tesla developer dashboard.
 - **Allowed origin(s)**: `https://<your-domain>` — the domain that serves the
-  key (for example `https://ha.example.com`). Registration fails with
+  key (for example `https://tesla-key.example.com`). Registration fails with
   `412 Precondition Failed` if the domain is not in the allowed origins.
 - **Redirect URI**: the one required by the client that will use the account
   (for Home Assistant's integration, the one it tells you).
@@ -319,7 +341,7 @@ Set up the reverse proxy, then run **Test public URL** in the dashboard and
 check from outside your network:
 
 ```bash
-curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+curl -fsS https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
 ### 3. Choose the region
@@ -358,10 +380,10 @@ The token expires: generate a new one when Tesla answers `401`.
 ```bash
 curl -fsS -X POST "$AUDIENCE/api/1/partner_accounts" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"domain": "ha.example.com"}'
+  -d '{"domain": "tesla-key.example.com"}'
 ```
 
-Tesla fetches `https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem`
+Tesla fetches `https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem`
 at that moment and records the key. After **changing the key** (rotation,
 import, restore of another key), register the domain again.
 
@@ -370,7 +392,7 @@ import, restore of another key), register the domain again.
 Either with `curl` (Tesla returns the key as a hexadecimal uncompressed point):
 
 ```bash
-curl -fsS "$AUDIENCE/api/1/partner_accounts/public_key?domain=ha.example.com" \
+curl -fsS "$AUDIENCE/api/1/partner_accounts/public_key?domain=tesla-key.example.com" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -397,7 +419,7 @@ secret is never asked for.
 
 ### 7. Pair each vehicle
 
-On the phone that has the Tesla app, open `https://tesla.com/_ak/ha.example.com`
+On the phone that has the Tesla app, open `https://tesla.com/_ak/tesla-key.example.com`
 (your domain) and approve the key for the vehicle. Repeat for each vehicle.
 
 The dashboard card **Pair a vehicle** builds this link, and its QR code, from
@@ -607,16 +629,11 @@ Every response carries them, including errors (`403`, `404`, `413`, `500`).
 
 ### Threat model
 
-| Who / where | What they can reach | Why |
-|-------------|---------------------|-----|
-| Internet, through your reverse proxy | the public key on 8099 only | the proxy forwards the single Tesla path; 8099 has no other route |
-| LAN clients | 8099 (published on the host) | 8100 is not published on the host |
-| Other add-ons / containers on the `hassio` network | nothing on 8100 (`403`) | only the Supervisor Ingress address `172.30.32.2` is accepted; `X-Forwarded-For` & co. are ignored |
-| Home Assistant users | the dashboard, through Ingress | Home Assistant authenticates them; `panel_admin: true` limits the panel to administrators |
-
-Out of scope: a compromised Home Assistant host or Supervisor, or a container
-with enough network privileges to spoof the Supervisor's address on the
-internal bridge.
+The [security model](../SECURITY.md) covers Internet and LAN clients, other
+add-ons, a compromised HA administrator or host, proxy mistakes, backups,
+key substitution and the software supply chain. In particular, `/health`
+remains available on direct port 8099 for the Docker health check and must
+be blocked by the recommended public proxy.
 
 ## Operation: start, stop and health
 
