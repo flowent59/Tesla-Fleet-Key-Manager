@@ -29,6 +29,14 @@ ADDON_DIR = REPO_ROOT / "tesla_fleet_key_manager"
 APP_DIR = ADDON_DIR / "app"
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Let the browser fixture save failure-only screenshots and traces."""
+    outcome = yield
+    report = outcome.get_result()
+    setattr(item, "rep_" + report.when, report)
+
+
 @pytest.fixture(autouse=True)
 def key_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point the key store at an isolated temporary directory."""
