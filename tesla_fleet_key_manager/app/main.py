@@ -173,6 +173,24 @@ async def api_status() -> JSONResponse:
     )
 
 
+class KeySourceUpdate(BaseModel):
+    mode: str = Field(max_length=32)
+
+
+@app.put("/api/key/source")
+def api_set_key_source(payload: KeySourceUpdate) -> JSONResponse:
+    try:
+        info = keys_module.set_source_mode(payload.mode)
+    except keys_module.KeyStoreError as err:
+        return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
+    return JSONResponse(_key_info_to_dict(info))
+
+
+@app.post("/api/key/acknowledge-ha-change")
+def api_acknowledge_ha_change() -> JSONResponse:
+    return JSONResponse(_key_info_to_dict(keys_module.acknowledge_ha_key_change()))
+
+
 # Key operations are plain `def` endpoints: they may wait on the key-store
 # lock and fsync, so FastAPI runs them in its thread pool.
 @app.post("/api/key/generate")
@@ -313,9 +331,9 @@ async def api_diagnostic(payload: PublicUrlTest) -> JSONResponse:
     domain = (payload.domain or effective_domain() or "").strip()
     if not domain:
         return JSONResponse({"ok": False, "reason": "no_domain"}, status_code=400)
-    info = keys_module.read_key_info()
+    info, public_pem = keys_module.read_key_snapshot()
     try:
-        result = await diagnostic.run(domain, info, keys_module.read_public_pem_bytes())
+        result = await diagnostic.run(domain, info, public_pem)
     except diagnostic.DiagnosticBusy:
         return JSONResponse({"ok": False, "reason": "busy"}, status_code=429)
     return JSONResponse(result)
@@ -465,6 +483,14 @@ def _key_info_to_dict(info: keys_module.KeyInfo) -> dict:
         "fingerprint": info.fingerprint,
         "public_pem": info.public_pem,
         "confirm_token": keys_module.confirmation_token(info),
+        "source": info.source,
+        "source_path": info.source_path,
+        "source_mode": info.source_mode,
+        "ha_state": info.ha_state,
+        "ha_fingerprint": info.ha_fingerprint,
+        "ha_changed": info.ha_changed,
+        "standalone_fingerprint": info.standalone_fingerprint,
+        "has_source_conflict": info.has_source_conflict,
     }
 
 

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Tesla Fleet setup made simple.</b><br>
-  A Home Assistant add-on that generates, hosts and verifies your Tesla Fleet public key — in a few clicks, without any technical skill.
+  A Home Assistant add-on that publishes and verifies the public key from Home Assistant's Tesla Fleet integration, with an advanced standalone mode.
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ Registering your Home Assistant with the **Tesla Fleet API** normally requires:
 
 | ✅ What you do | ⚙️ What the add-on does |
 | --- | --- |
-| Install & start the add-on | Generates the EC key pair, stores it safely in the add-on's own folder |
+| Install & start the add-on | Reads Home Assistant's Tesla Fleet key in read-only mode and derives its public key |
 | Point your reverse proxy to port 8099 | Serves the public key at the Tesla-mandated path |
 | Click **Test public URL** | Verifies HTTP 200 + correct PEM content end-to-end |
 | Scan the QR code | Gets your public URL on mobile in one scan |
@@ -40,13 +40,13 @@ Registering your Home Assistant with the **Tesla Fleet API** normally requires:
 
 ## ✨ Features
 
-- 🔑 **Automatic EC `prime256v1` key generation** with secure persistent storage
+- 🔑 **Home Assistant key in read-only mode**, with EC `prime256v1` generation available in advanced standalone mode
 - 🌐 **Built-in HTTP server** on port 8099 serving the exact Tesla well-known path
 - 🧪 **One-click verification** that hits your public HTTPS URL and checks the PEM content
 - 📱 **QR code** with large view & copy link — ready to scan from mobile
 - 🌍 **Multilingual** (🇬🇧 English, 🇫🇷 Français) — extra languages in minutes
 - 🛠 **Integrated reverse-proxy guide** with ready-to-paste snippets for Nginx, Traefik and Caddy
-- 🔐 **Security by default** — private key stored with `0600` permissions, never exposed
+- 🔐 **Security by default** — Home Assistant's private key stays in its read-only configuration mount; standalone keys use `0600` permissions
 - 🎨 **Clean UI** respecting your Home Assistant light/dark theme
 
 ---
@@ -83,11 +83,11 @@ Then reload the add-on store.
 
 1. **Start** the add-on.
 2. Open the web UI (ingress).
-3. Click **Generate key** — your EC key pair is created and persisted in the add-on's folder (`/addon_configs/<repository>_tesla_fleet_key_manager/keys/`).
+3. Start the official **Tesla Fleet** integration in Home Assistant. It creates `config/tesla_fleet.key`; the add-on detects it automatically and derives the public key without copying the private key. Choose **Standalone** and **Generate key** only for an advanced separate-key setup.
 4. Enter your **public domain** (e.g. `ha.example.com`) in the dashboard and click **Save** (kept after a restart).
 5. Configure your reverse proxy to forward exactly `/.well-known/appspecific/com.tesla.3p.public-key.pem` to `<HA host IP>:8099` — see snippets below.
 6. Click **Test public URL** → you should see ✓ **OK**.
-7. **Register your domain with Tesla** (partner registration, once per application and region), then **pair each vehicle** by opening `https://tesla.com/_ak/<your-domain>` on the phone with the Tesla app. Publishing the key alone is not enough: see *Registering with Tesla* in the documentation. The dashboard can optionally confirm with Tesla that the registered key is yours. 🎉
+7. Complete the **Tesla Fleet Home Assistant** configuration flow and pair each vehicle using `https://tesla.com/_ak/<your-domain>` on the phone with the Tesla app. Publishing the key alone is not enough. The optional registration check in this add-on is an advanced diagnostic. 🎉
 
 ---
 
@@ -199,8 +199,8 @@ curl -fsS https://ha.example.com/.well-known/appspecific/com.tesla.3p.public-key
 
 ## 🔐 Security
 
-- The **private key** is stored in the add-on's own folder (`/addon_configs/<repository>_tesla_fleet_key_manager/keys/private.pem`) with permissions `0600`.
-- **Least privilege**: the add-on only writes to its own folder (`addon_config`); Home Assistant's configuration is mapped read-only and AppArmor limits it to the legacy `tesla_fleet` folder (migration from 1.0.0). No Supervisor or Home Assistant API access is requested.
+- In the recommended Home Assistant mode, the private key remains in Home Assistant's `config/tesla_fleet.key` and is read only; it is never copied into the add-on. In advanced standalone mode, the add-on stores its own private key at `/addon_configs/<repository>_tesla_fleet_key_manager/keys/private.pem` with permissions `0600`.
+- **Least privilege**: the add-on only writes to its own folder (`addon_config`); Home Assistant's configuration is mapped read-only and AppArmor permits the exact `tesla_fleet.key` file plus the legacy `tesla_fleet` migration folder. No Supervisor or Home Assistant API access is requested.
 - Only the **public key** is ever served over the network: port 8099 answers the Tesla path and `/health`, nothing else.
 - The dashboard (key generation/rotation, port 8100) is **Ingress-only**: not published on the host, no CORS, and every connection not coming from the Supervisor Ingress proxy (`172.30.32.2`) is rejected with `403`.
 - The public endpoint accepts **GET only**, returns raw PEM, and sets `Cache-Control: no-store`.

@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
+
 ### Added
+- Home Assistant Tesla Fleet key source (#61): read `/homeassistant/tesla_fleet.key`
+  through the existing read-only mount, validate its P-256 private key and
+  derive only the public PEM in memory. The HA private key is never copied to
+  add-on storage or backups. Automatic selection prefers HA when safe; differing
+  HA and standalone keys stop publication until a source is selected. Source
+  changes and HA key replacements clear the dashboard's prior validation state.
 - Languages and accessibility (#19): the whole page, results and dates are
   redrawn when switching language (dates in the page language and the browser's
   time zone); `auto` follows the browser's languages by weight and a missing

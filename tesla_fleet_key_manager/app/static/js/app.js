@@ -250,33 +250,65 @@
     let currentKey = INITIAL.key || {};
 
     function renderKeyState(info) {
+        const oldIdentity = (currentKey.source || "") + ":" + (currentKey.fingerprint || "");
         currentKey = info || {};
+        const newIdentity = (currentKey.source || "") + ":" + (currentKey.fingerprint || "");
+        if (oldIdentity !== newIdentity) {
+            lastDiag = null;
+            lastDiagData = null;
+            teslaRegistration = "unknown";
+            pairingShown = null;
+            document.getElementById("diag").hidden = true;
+            showResult("test-result", null);
+            showResult("tesla-result", null);
+            setUrlStatus("unknown");
+            setTeslaStatus(null, "status_tesla_unknown");
+        }
         markDiagnosticStale();  // also refreshes the guided steps
         const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
         const hasKey = state === "ok";
+        const standalone = info && info.source === "standalone";
         const show = (id, visible) => {
             document.getElementById(id).hidden = !visible;
         };
         document.getElementById("key-section").dataset.keyState = state;
         show("key-meta", hasKey);
         show("pem-box", hasKey);
-        show("key-empty", state === "missing");
-        show("btn-generate", state === "missing");
-        show("btn-repair", Boolean(info && info.repairable));
-        show("btn-regenerate", state !== "missing");
+        show("key-empty", standalone && state === "missing");
+        show("btn-generate", standalone && state === "missing");
+        show("btn-repair", standalone && Boolean(info.repairable));
+        show("btn-regenerate", standalone && state !== "missing");
         show("btn-copy-pem", hasKey);
         show("btn-download", hasKey);
+        show("btn-import", standalone);
+        show("btn-backup-now", standalone);
+        show("ha-change-warning", Boolean(info && info.ha_changed));
+        document.getElementById("key-source-mode").value = info.source_mode || "auto";
+
+        const sourceKey = info.source === "source_conflict" ? "key_source_status_conflict"
+            : info.source === "home_assistant" ?
+                (info.ha_state === "missing" ? "key_source_status_ha_missing"
+                                             : "key_source_status_ha")
+            : "key_source_status_standalone";
+        document.getElementById("key-source-status").textContent = t(sourceKey) +
+            (info.has_source_conflict ? " " + fmt(t("key_source_fingerprints"), {
+                ha: info.ha_fingerprint, standalone: info.standalone_fingerprint,
+            }) : "");
+        if (lastBackups) renderBackups(lastBackups);
 
         const problem = document.getElementById("key-problem");
         const hasProblem = state !== "ok" && state !== "missing";
-        problem.textContent = hasProblem ? t("key_state_" + state) : "";
+        const problemKey = info.source === "home_assistant" && state === "invalid_private"
+            ? "key_state_ha_invalid" : "key_state_" + state;
+        problem.textContent = hasProblem ? t(problemKey) : "";
         problem.classList.toggle("show", hasProblem);
 
         const dotKey = document.getElementById("dot-key");
         const statusKey = document.getElementById("status-key");
         if (hasKey) {
             dotKey.className = "tfk-dot tfk-dot--ok";
-            statusKey.textContent = t("status_key_ok", "Key generated");
+            statusKey.textContent = info.source === "home_assistant"
+                ? t("key_source_home_assistant") : t("status_key_ok", "Key generated");
             document.getElementById("key-fingerprint").textContent = info.fingerprint || "—";
             const created = document.getElementById("key-created");
             created.textContent = formatDate(info.created_at);
@@ -297,6 +329,37 @@
         renderKeyState(info);
         toast(data && data.ok === false ? t("key_state_" + data.reason) : successMessage);
         refreshQr();
+    }
+
+    async function chooseKeySource() {
+        const select = document.getElementById("key-source-mode");
+        if (currentKey.has_source_conflict && select.value !== "auto" &&
+                select.value !== currentKey.source_mode &&
+                !window.confirm(t("key_source_confirm_conflict"))) {
+            select.value = currentKey.source_mode || "auto";
+            return;
+        }
+        try {
+            const data = await api("api/key/source", {
+                method: "PUT", body: JSON.stringify({ mode: select.value }),
+            });
+            if (data.ok === false) throw new Error(data.reason);
+            renderKeyState(data);
+            refreshQr();
+        } catch (e) {
+            console.error("Could not change key source", e);
+            select.value = currentKey.source_mode || "auto";
+            toast(t("error_generic"));
+        }
+    }
+
+    async function acknowledgeHaChange() {
+        try {
+            renderKeyState(await api("api/key/acknowledge-ha-change", { method: "POST" }));
+        } catch (e) {
+            console.error("Could not acknowledge HA key change", e);
+            toast(t("error_generic"));
+        }
     }
 
     async function generateKey() {
@@ -349,6 +412,7 @@
     }
 
     async function checkTeslaRegistration() {
+        const checkedFingerprint = currentKey.fingerprint;
         const tokenInput = document.getElementById("tesla-token");
         const token = tokenInput.value.trim();
         // The token leaves the page with this request only.
@@ -370,6 +434,7 @@
         } catch (e) {
             data = { ok: false, code: "unreachable" };
         }
+        if (checkedFingerprint !== currentKey.fingerprint) return;
         const code = data.code || data.reason || "unknown";
         const params = {
             registered: data.registered_fingerprint || "?",
@@ -498,7 +563,7 @@
             li.appendChild(text);
             const active = b.fingerprint && b.fingerprint === currentKey.fingerprint &&
                 currentKey.state === "ok";
-            if (b.valid && !active) {
+            if (b.valid && !active && currentKey.source === "standalone") {
                 const btn = document.createElement("button");
                 btn.className = "tfk-btn tfk-btn--ghost";
                 btn.textContent = t("btn_restore", "Restore");
@@ -633,6 +698,7 @@
 
     async function testUrl() {
         const domain = document.getElementById("domain-input").value.trim();
+        const checkedFingerprint = currentKey.fingerprint;
         const btn = document.getElementById("btn-test");
 
         if (!domain) {
@@ -651,6 +717,7 @@
                 body: JSON.stringify({ domain }),
             });
             const data = await resp.json();
+            if (checkedFingerprint !== currentKey.fingerprint) return;
             if (!Array.isArray(data.steps)) {
                 showResult("test-result", "warn", data.reason === "busy" ? "diag_busy"
                     : data.reason === "no_domain" ? "test_fail_no_domain"
@@ -873,6 +940,8 @@
     // Boot
     // -----------------------------------------------------------------
     function bindEvents() {
+        document.getElementById("key-source-mode").addEventListener("change", chooseKeySource);
+        document.getElementById("btn-ack-ha-change").addEventListener("click", acknowledgeHaChange);
         document.getElementById("btn-generate").addEventListener("click", generateKey);
         document.getElementById("btn-repair").addEventListener("click", repairKey);
 
@@ -961,5 +1030,13 @@
         loadBackups();
         updatePublicUrlDisplay();
         applyTranslations();
+        setInterval(async () => {
+            try {
+                const data = await api("api/status");
+                renderKeyState(data.key);
+            } catch (e) {
+                console.error("Could not refresh key status", e);
+            }
+        }, 10000);
     });
 })();

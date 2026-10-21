@@ -112,6 +112,23 @@
     <section class="tfk-card tfk-card--half" id="key-section" data-key-state="{{ key.state }}">
         <h2><span aria-hidden="true">🔑</span> <span data-i18n="section_key">{{ t.section_key }}</span></h2>
 
+        <label class="tfk-label" for="key-source-mode" data-i18n="key_source_label">{{ t.key_source_label }}</label>
+        <select id="key-source-mode" class="tfk-input">
+            <option value="auto" {% if key.source_mode == 'auto' %}selected{% endif %}
+                    data-i18n="key_source_auto">{{ t.key_source_auto }}</option>
+            <option value="home_assistant" {% if key.source_mode == 'home_assistant' %}selected{% endif %}
+                    data-i18n="key_source_home_assistant">{{ t.key_source_home_assistant }}</option>
+            <option value="standalone" {% if key.source_mode == 'standalone' %}selected{% endif %}
+                    data-i18n="key_source_standalone">{{ t.key_source_standalone }}</option>
+        </select>
+        <p class="tfk-note" id="key-source-status" role="status" aria-live="polite"></p>
+        <div id="ha-change-warning" class="tfk-test-result tfk-test-result--warn" role="alert"
+             {% if not key.ha_changed %}hidden{% endif %}>
+            <span data-i18n="ha_key_changed">{{ t.ha_key_changed }}</span>
+            <button id="btn-ack-ha-change" class="tfk-btn tfk-btn--ghost"
+                    data-i18n="btn_ack_ha_change">{{ t.btn_ack_ha_change }}</button>
+        </div>
+
         <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}hidden{% endif %}>
             <dt data-i18n="label_fingerprint">{{ t.label_fingerprint }}</dt>
             <dd id="key-fingerprint">{{ key.fingerprint or '—' }}</dd>
@@ -120,7 +137,7 @@
         </dl>
 
         <div id="key-empty" class="tfk-key-empty"
-             {% if key.state != 'missing' %}hidden{% endif %}>
+             {% if key.state != 'missing' or key.source != 'standalone' %}hidden{% endif %}>
             <span data-i18n="status_key_missing">{{ t.status_key_missing }}</span>
         </div>
 
@@ -137,13 +154,13 @@
 
         <div class="tfk-btn-row">
             <button id="btn-generate" class="tfk-btn tfk-btn--primary"
-                {% if key.state != 'missing' %}hidden{% endif %}
+            {% if key.state != 'missing' or key.source != 'standalone' %}hidden{% endif %}
                 data-i18n="btn_generate">{{ t.btn_generate }}</button>
             <button id="btn-repair" class="tfk-btn tfk-btn--primary"
-                {% if not key.repairable %}hidden{% endif %}
+                {% if not key.repairable or key.source != 'standalone' %}hidden{% endif %}
                 data-i18n="btn_repair">{{ t.btn_repair }}</button>
             <button id="btn-regenerate" class="tfk-btn tfk-btn--ghost"
-                {% if key.state == 'missing' %}hidden{% endif %}
+                {% if key.state == 'missing' or key.source != 'standalone' %}hidden{% endif %}
                 data-i18n="btn_regenerate">{{ t.btn_regenerate }}</button>
             <button id="btn-copy-pem" class="tfk-btn tfk-btn--secondary"
                 {% if not key.exists %}hidden{% endif %}
@@ -152,6 +169,7 @@
                 {% if not key.exists %}hidden{% endif %}
                 data-i18n="btn_download_public">{{ t.btn_download_public }}</a>
             <button id="btn-import" class="tfk-btn tfk-btn--ghost"
+                {% if key.source != 'standalone' %}hidden{% endif %}
                 data-i18n="btn_import">{{ t.btn_import }}</button>
         </div>
     </section>
@@ -164,6 +182,7 @@
         <p class="tfk-note" id="backup-empty" data-i18n="backups_empty">{{ t.backups_empty }}</p>
         <div class="tfk-btn-row">
             <button id="btn-backup-now" class="tfk-btn tfk-btn--secondary"
+                    {% if key.source != 'standalone' %}hidden{% endif %}
                     data-i18n="btn_backup_now">{{ t.btn_backup_now }}</button>
         </div>
     </section>

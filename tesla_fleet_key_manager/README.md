@@ -2,11 +2,11 @@
 
 **Tesla Fleet setup made simple.**
 
-Generate, host and verify your Tesla Fleet public key — in a few clicks, without any technical skill.
+Host and verify the public key derived from Home Assistant's Tesla Fleet key. An advanced standalone mode remains available.
 
 ## What this add-on does
 
-- Generates an EC `prime256v1` key pair and stores it safely in the add-on's own folder (`addon_configs`)
+- Reads Home Assistant's EC `prime256v1` Tesla Fleet key in read-only mode; standalone mode can generate a separate pair in `addon_configs`
 - Serves your public key at the exact path `/.well-known/appspecific/com.tesla.3p.public-key.pem` on port **8099**
 - Gives you a clean multilingual dashboard (🇬🇧 / 🇫🇷) to generate, test, copy and QR-code your setup
 - Includes tested reverse-proxy snippets for **Nginx / NPMPlus**, **Caddy**, **Traefik** and **Cloudflare Tunnel**
@@ -15,7 +15,7 @@ Generate, host and verify your Tesla Fleet public key — in a few clicks, witho
 
 1. Install & start this add-on.
 2. Open the Web UI.
-3. Click **Generate key**.
+3. Start the official Tesla Fleet integration in Home Assistant so it creates `config/tesla_fleet.key`; the add-on detects it automatically. Use **Standalone** and **Generate key** only for an advanced separate-key setup.
 4. Enter your public domain, configure your reverse proxy (see guide in the UI).
 5. Click **Test public URL** → ✓ done.
 

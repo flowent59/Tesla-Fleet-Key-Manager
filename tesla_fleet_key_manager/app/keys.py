@@ -41,6 +41,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -57,6 +58,15 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/config/keys"))
 PRIVATE_KEY_PATH = Path(os.environ.get("PRIVATE_KEY", DATA_DIR / "private.pem"))
 PUBLIC_KEY_PATH = Path(os.environ.get("PUBLIC_KEY", DATA_DIR / "public.pem"))
+HOME_ASSISTANT_KEY_PATH = Path(
+    os.environ.get("HOME_ASSISTANT_KEY_PATH", "/homeassistant/tesla_fleet.key")
+)
+
+SOURCE_AUTO = "auto"
+SOURCE_HOME_ASSISTANT = "home_assistant"
+SOURCE_STANDALONE = "standalone"
+SOURCE_CONFLICT = "source_conflict"
+SOURCE_CONFIG_FILENAME = "key_source.json"
 
 META_FILENAME = "key_meta.json"
 LOCK_FILENAME = ".keys.lock"
@@ -135,6 +145,14 @@ class KeyInfo:
     public_pem: str | None = None
     created_at: str | None = None
     fingerprint: str | None = None
+    source: str = SOURCE_STANDALONE
+    source_path: str | None = "addon_config/keys/private.pem"
+    source_mode: str = SOURCE_AUTO
+    ha_state: str = STATE_MISSING
+    ha_fingerprint: str | None = None
+    ha_changed: bool = False
+    standalone_fingerprint: str | None = None
+    has_source_conflict: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -393,24 +411,162 @@ def _inspect() -> KeyInfo:
 
 
 # ---------------------------------------------------------------------------
+# Home Assistant key and active source
+# ---------------------------------------------------------------------------
+def _source_config_path() -> Path:
+    return DATA_DIR / SOURCE_CONFIG_FILENAME
+
+
+def _source_config_locked() -> dict:
+    try:
+        value = json.loads(_source_config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _write_source_config_locked(value: dict) -> None:
+    """Persist only source choice and public fingerprints, never key material."""
+    path = _source_config_path()
+    tmp = path.with_name(path.name + ".new")
+    _write_durable(tmp, (json.dumps(value, indent=2) + "\n").encode("utf-8"), META_MODE)
+    os.replace(tmp, path)
+    _fsync_dir(path.parent)
+
+
+def _inspect_home_assistant() -> KeyInfo:
+    """Read the exact HA key without following a symlink or retaining its bytes."""
+    info = KeyInfo(
+        exists=False, private_path="home_assistant", public_path="derived",
+        source=SOURCE_HOME_ASSISTANT, source_path="/config/tesla_fleet.key",
+    )
+    try:
+        fd = os.open(HOME_ASSISTANT_KEY_PATH, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return info
+    except OSError:
+        info.state, info.problem = STATE_INVALID_PRIVATE, "unreadable"
+        return info
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            info.state, info.problem = STATE_INVALID_PRIVATE, "not_regular"
+            return info
+        # A Tesla P-256 PEM is small. Reject oversized files before parsing.
+        private_bytes = os.read(fd, MAX_IMPORT_BYTES + 1)
+    except OSError:
+        info.state, info.problem = STATE_INVALID_PRIVATE, "unreadable"
+        return info
+    finally:
+        os.close(fd)
+    if len(private_bytes) > MAX_IMPORT_BYTES:
+        info.state, info.problem = STATE_INVALID_PRIVATE, "too_large"
+        return info
+    try:
+        key = _load_private(private_bytes)
+    except _InvalidKey as err:
+        info.state, info.problem = STATE_INVALID_PRIVATE, err.reason
+        return info
+    info.public_pem = _public_pem_of(key).decode("ascii").strip()
+    info.fingerprint = _fingerprint(info.public_pem)
+    info.state, info.exists = STATE_OK, True
+    return info
+
+
+def _active_info_locked() -> KeyInfo:
+    """Choose a source and remember HA changes under the cross-process lock."""
+    standalone = _inspect()
+    ha = _inspect_home_assistant()
+    config = _source_config_locked()
+    mode = config.get("mode", SOURCE_AUTO)
+    if mode not in (SOURCE_AUTO, SOURCE_HOME_ASSISTANT, SOURCE_STANDALONE):
+        mode = SOURCE_AUTO
+
+    previous = config.get("ha_fingerprint")
+    if ha.exists and previous != ha.fingerprint:
+        if previous:
+            config["ha_changed"] = True
+            logger.warning("Home Assistant public key fingerprint changed")
+        config["ha_fingerprint"] = ha.fingerprint
+        _write_source_config_locked(config)
+
+    if mode == SOURCE_HOME_ASSISTANT:
+        active = ha
+    elif mode == SOURCE_STANDALONE:
+        active = standalone
+    elif ha.state != STATE_MISSING or config.get("ha_fingerprint"):
+        if ha.exists and standalone.exists and ha.fingerprint != standalone.fingerprint:
+            active = KeyInfo(
+                exists=False, private_path="", public_path="", state=SOURCE_CONFLICT,
+                source=SOURCE_CONFLICT, source_path=None,
+            )
+        else:
+            active = ha
+    else:
+        active = standalone
+
+    active.source_mode = mode
+    active.ha_state = ha.state
+    active.ha_fingerprint = ha.fingerprint
+    active.ha_changed = bool(config.get("ha_changed"))
+    active.standalone_fingerprint = standalone.fingerprint
+    active.has_source_conflict = bool(
+        ha.exists and standalone.exists and ha.fingerprint != standalone.fingerprint
+    )
+    return active
+
+
+def set_source_mode(mode: str) -> KeyInfo:
+    """Select an explicit source, or return to safe automatic selection."""
+    if mode not in (SOURCE_AUTO, SOURCE_HOME_ASSISTANT, SOURCE_STANDALONE):
+        raise KeyStoreError("invalid_source")
+    with _locked(exclusive=True):
+        _recover_locked()
+        config = _source_config_locked()
+        config["mode"] = mode
+        _write_source_config_locked(config)
+        return _active_info_locked()
+
+
+def acknowledge_ha_key_change() -> KeyInfo:
+    with _locked(exclusive=True):
+        _recover_locked()
+        config = _source_config_locked()
+        config["ha_changed"] = False
+        _write_source_config_locked(config)
+        return _active_info_locked()
+
+
+def _require_standalone_locked() -> None:
+    active = _active_info_locked()
+    if active.source != SOURCE_STANDALONE:
+        raise KeyStoreError(
+            SOURCE_CONFLICT if active.source == SOURCE_CONFLICT else "home_assistant_read_only"
+        )
+
+
+# ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+def read_key_snapshot() -> tuple[KeyInfo, bytes | None]:
+    """Read public metadata and PEM from the same selected key generation."""
+    with _locked(exclusive=True):
+        _recover_locked()
+        info = _active_info_locked()
+        if not info.exists:
+            return info, None
+        if info.source == SOURCE_STANDALONE:
+            return info, _read_optional(PUBLIC_KEY_PATH)
+        return info, info.public_pem.encode("ascii") + b"\n"
+
+
 def read_key_info() -> KeyInfo:
-    """Return the validated state of the key pair (waits for a writer to finish)."""
-    ensure_data_dir()
-    _recover_if_needed()
-    with _locked(exclusive=False):
-        return _inspect()
+    """Return the active key source and public metadata."""
+    return read_key_snapshot()[0]
 
 
 def read_public_pem_bytes() -> bytes | None:
-    """Public key to publish, or None unless the pair is healthy."""
-    ensure_data_dir()
-    _recover_if_needed()
-    with _locked(exclusive=False):
-        if _inspect().state != STATE_OK:
-            return None
-        return _read_optional(PUBLIC_KEY_PATH)
+    """Derive the active public key on access; never persist the HA private key."""
+    return read_key_snapshot()[1]
 
 
 def _meta_bytes(fingerprint: str, created_at: str, source: str) -> bytes:
@@ -447,6 +603,7 @@ def generate_keypair(force: bool = False) -> KeyInfo:
     """
     with _locked(exclusive=True):
         _recover_locked()
+        _require_standalone_locked()
         return _generate_locked(force=force)
 
 
@@ -459,6 +616,7 @@ def rotate_keypair(confirm: str) -> tuple[KeyInfo, BackupInfo | None]:
     """
     with _locked(exclusive=True):
         _recover_locked()
+        _require_standalone_locked()
         current = _inspect()
         if current.state == STATE_MISSING:
             raise KeyStoreError(STATE_MISSING)
@@ -532,6 +690,7 @@ def import_keypair(
     fingerprint = _fingerprint(public_bytes.decode("ascii"))
     with _locked(exclusive=True):
         _recover_locked()
+        _require_standalone_locked()
         current = _inspect()
         if current.state == STATE_OK and current.fingerprint == fingerprint:
             logger.info("Imported key is the key already in use (fingerprint %s)", fingerprint)
@@ -588,6 +747,7 @@ def repair_public_key() -> KeyInfo:
     """Rebuild public.pem from a valid private key, without rotating the key."""
     with _locked(exclusive=True):
         _recover_locked()
+        _require_standalone_locked()
         current = _inspect()
         if current.state == STATE_OK:
             return current
@@ -630,7 +790,7 @@ def startup_check() -> KeyInfo:
             logger.warning(
                 "Key store is not healthy: state=%s problem=%s", info.state, info.problem
             )
-        return info
+        return _active_info_locked()
 
 
 # ---------------------------------------------------------------------------
@@ -784,6 +944,7 @@ def list_backups() -> list[BackupInfo]:
 def create_backup(reason: str = "manual") -> BackupInfo | None:
     with _locked(exclusive=True):
         _recover_locked()
+        _require_standalone_locked()
         return _create_backup_locked(reason)
 
 
@@ -794,6 +955,7 @@ def restore_backup(backup_id: str, confirm: str) -> tuple[KeyInfo, BackupInfo | 
     """
     with _locked(exclusive=True):
         _recover_locked()
+        _require_standalone_locked()
         info, private_bytes, public_bytes = _read_backup(backup_id)
         if not info.valid:
             raise KeyStoreError("backup_invalid")

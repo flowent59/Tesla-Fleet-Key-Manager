@@ -9,11 +9,23 @@ set -euo pipefail
 : "${IMAGE:?IMAGE is required}"
 PLATFORM="${PLATFORM:-linux/amd64}"
 NAME="tfk-smoke-$$"
+HA_DIR=""
+HA_DATA_DIR=""
 WELL_KNOWN="/.well-known/appspecific/com.tesla.3p.public-key.pem"
 
 cleanup() {
     docker logs "$NAME" >/tmp/tfk-smoke.log 2>&1 || true
-    docker rm -f "$NAME" "$NAME-crash" >/dev/null 2>&1 || true
+    docker rm -f "$NAME" "$NAME-ha" "$NAME-crash" >/dev/null 2>&1 || true
+    if [ -n "$HA_DIR" ]; then rm -rf -- "$HA_DIR"; fi
+    if [ -n "$HA_DATA_DIR" ]; then
+        # The add-on runs as root and creates /config/keys as root on Linux.
+        # Remove that test data from a container before removing the host temp dir.
+        if [ -d "$HA_DATA_DIR/keys" ]; then
+            docker run --rm --platform "$PLATFORM" -v "$HA_DATA_DIR:/cleanup" \
+                --entrypoint sh "$IMAGE" -c 'rm -rf -- /cleanup/keys' >/dev/null
+        fi
+        rm -rf -- "$HA_DATA_DIR"
+    fi
 }
 trap cleanup EXIT
 
@@ -125,6 +137,29 @@ docker logs "$NAME" 2>&1 | tail -n 5
 [ "$took" -lt 10 ] || { echo "::error::stop took ${took}s (killed by the timeout?)"; exit 1; }
 logs_contain "$NAME" "Stop requested (SIGTERM)" \
     || { echo "::error::run.sh did not receive SIGTERM"; exit 1; }
+
+echo "== Home Assistant key from a read-only mount"
+HA_DIR=$(mktemp -d)
+HA_DATA_DIR=$(mktemp -d)
+openssl ecparam -name prime256v1 -genkey -noout -out "$HA_DIR/tesla_fleet.key"
+openssl pkey -in "$HA_DIR/tesla_fleet.key" -pubout -out "$HA_DIR/expected-public.pem"
+docker run -d --name "$NAME-ha" --platform "$PLATFORM" -p 127.0.0.1:18098:8099 \
+    -v "$HA_DIR:/homeassistant:ro" -v "$HA_DATA_DIR:/config" "$IMAGE" >/dev/null
+ha_ready=0
+for _ in $(seq 1 60); do
+    if curl -fsS http://127.0.0.1:18098/health >/dev/null 2>&1; then
+        ha_ready=1
+        break
+    fi
+    sleep 1
+done
+[ "$ha_ready" = 1 ] || { echo "::error::HA-key container did not start"; exit 1; }
+curl -fsS "http://127.0.0.1:18098${WELL_KNOWN}" -o "$HA_DIR/served-public.pem"
+cmp "$HA_DIR/expected-public.pem" "$HA_DIR/served-public.pem" \
+    || { echo "::error::HA public key differs from derived key"; exit 1; }
+[ ! -e "$HA_DATA_DIR/keys/private.pem" ] \
+    || { echo "::error::HA private key copied into addon_config"; exit 1; }
+docker stop -t 10 "$NAME-ha" >/dev/null
 
 echo "== A crashed server stops the container with an error"
 docker run -d --name "$NAME-crash" --platform "$PLATFORM" "$IMAGE" >/dev/null

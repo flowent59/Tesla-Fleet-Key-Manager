@@ -4,10 +4,28 @@
 
 This add-on provides everything needed to satisfy Tesla's Fleet API **public key hosting** requirement:
 
-1. Generates an **EC prime256v1** private/public key pair.
-2. Persists the keys in the add-on's own folder (`/addon_configs/<repository>_tesla_fleet_key_manager/keys/`) so they survive add-on upgrades and restarts.
+1. Reads Home Assistant Tesla Fleet's `config/tesla_fleet.key` in read-only mode
+   and derives its EC prime256v1 public key in memory. The private key stays
+   owned by Home Assistant.
+2. Keeps an advanced standalone mode that generates and stores its own pair in
+   `/addon_configs/<repository>_tesla_fleet_key_manager/keys/`.
 3. Exposes the public key on `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` (port **8099**).
 4. Provides a Home Assistant **ingress** dashboard (port **8100**) with full UI, QR code and tests.
+
+The **Key source** selector defaults to automatic. It uses the HA key when
+available, and the standalone pair when HA has no key. If both healthy pairs
+differ, publication stops until you explicitly select the intended source.
+Neither pair is overwritten by this choice. In HA mode, generation, rotation,
+import, repair and backup/restore actions are unavailable. A change to the HA
+key's public fingerprint is flagged until acknowledged; recheck the public URL,
+Tesla registration and vehicle pairing. The add-on's backups contain only
+standalone key material. HA OS owns backup and restoration of `tesla_fleet.key`.
+
+The read-only Home Assistant configuration mount permits access to the exact
+`/homeassistant/tesla_fleet.key` file and the legacy migration folder through
+AppArmor. No Home Assistant or Supervisor API privilege is requested. The source
+selector and last seen **public** fingerprint are stored in
+`/config/keys/key_source.json`; no HA private key material is written there.
 
 ## Dashboard: guided setup and saved preferences
 

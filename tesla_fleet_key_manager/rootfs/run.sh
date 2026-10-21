@@ -31,6 +31,7 @@ CONFIG_PATH="${TFKM_CONFIG_PATH:-/data/options.json}"
 DATA_DIR="${TFKM_DATA_DIR:-/config/keys}"
 # Keys created by 1.0.0 (Home Assistant config folder, mapped read-only).
 LEGACY_DATA_DIR="${TFKM_LEGACY_DATA_DIR:-/homeassistant/tesla_fleet}"
+HOME_ASSISTANT_KEY_PATH="${TFKM_HA_KEY_PATH:-/homeassistant/tesla_fleet.key}"
 PRIVATE_KEY="${DATA_DIR}/private.pem"
 PUBLIC_KEY="${DATA_DIR}/public.pem"
 APP_DIR="${TFKM_APP_DIR:-/app}"
@@ -56,7 +57,7 @@ else
 fi
 
 export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE DEBUG
-export DATA_DIR PRIVATE_KEY PUBLIC_KEY LEGACY_DATA_DIR
+export DATA_DIR PRIVATE_KEY PUBLIC_KEY LEGACY_DATA_DIR HOME_ASSISTANT_KEY_PATH
 
 # Single source of truth for the Tesla path: app/constants.py
 WELL_KNOWN_PATH=$(cd "${APP_DIR}" && python3 -c 'from constants import WELL_KNOWN_PATH; print(WELL_KNOWN_PATH)')

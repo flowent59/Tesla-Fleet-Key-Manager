@@ -68,9 +68,10 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
     /config/ rw,
     /config/** rwk,
 
-    # Legacy key location (Home Assistant config mapped read-only), used only
-    # to migrate keys created by 1.0.0. Nothing else of /homeassistant.
+    # Home Assistant config is mounted read-only. Read only Tesla Fleet's
+    # private key and the legacy migration folder; no general HA config access.
     /homeassistant/ r,
+    /homeassistant/tesla_fleet.key r,
     /homeassistant/tesla_fleet/ r,
     /homeassistant/tesla_fleet/** r,
 
