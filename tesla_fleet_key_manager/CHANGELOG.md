@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
 
 ### Added
+- Playwright E2E journeys in CI (#20): HA-owned key and Ingress-prefix setup,
+  source conflicts and persistence, standalone key lifecycle, simulated Tesla
+  registration, accessibility and mobile layout. A local HTTPS test proxy and
+  failure-only browser artifacts use generated fixtures and no external API.
 - Home Assistant-aligned Tesla registration status (#65): the standard setup
   needs no partner token in Key Manager. Publication readiness is distinct from
   optional Tesla confirmation; advanced results are cleared when the key,

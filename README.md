@@ -276,6 +276,21 @@ python -m compileall -q tesla_fleet_key_manager/app tests
 pytest                                                   # unit + HTTP tests
 ```
 
+The browser journeys run in a dedicated CI job. Locally, install the browser
+dependencies once with `pip install -r requirements-e2e.txt` and
+`python -m playwright install --with-deps chromium`, then run them in one
+command:
+
+```bash
+TFKM_E2E_REQUIRED=1 python -m pytest -q tests/e2e
+```
+
+The tests start the dashboard, public-key service and a temporary HTTPS proxy
+on loopback ports. They simulate Home Assistant Ingress, DNS and Tesla; no
+account, vehicle, real key or external endpoint is used. On a failure,
+`test-results/e2e/` contains a screenshot and Playwright trace made only with
+generated test data. CI uploads those artifacts on failure.
+
 ### Updating dependencies
 
 - Python: edit the pins in `tesla_fleet_key_manager/app/requirements.in`, then
