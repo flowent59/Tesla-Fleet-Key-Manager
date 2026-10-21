@@ -17,7 +17,15 @@ cleanup() {
     docker logs "$NAME" >/tmp/tfk-smoke.log 2>&1 || true
     docker rm -f "$NAME" "$NAME-ha" "$NAME-crash" >/dev/null 2>&1 || true
     if [ -n "$HA_DIR" ]; then rm -rf -- "$HA_DIR"; fi
-    if [ -n "$HA_DATA_DIR" ]; then rm -rf -- "$HA_DATA_DIR"; fi
+    if [ -n "$HA_DATA_DIR" ]; then
+        # The add-on runs as root and creates /config/keys as root on Linux.
+        # Remove that test data from a container before removing the host temp dir.
+        if [ -d "$HA_DATA_DIR/keys" ]; then
+            docker run --rm --platform "$PLATFORM" -v "$HA_DATA_DIR:/cleanup" \
+                --entrypoint sh "$IMAGE" -c 'rm -rf -- /cleanup/keys' >/dev/null
+        fi
+        rm -rf -- "$HA_DATA_DIR"
+    fi
 }
 trap cleanup EXIT
 
