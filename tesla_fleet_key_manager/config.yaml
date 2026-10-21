@@ -2,7 +2,7 @@
 name: "Tesla Fleet Key Manager"
 version: "1.0.0"
 slug: "tesla_fleet_key_manager"
-description: "Tesla Fleet setup made simple — Generate, host and verify your Tesla Fleet public key in a few clicks."
+description: "Publish and verify Home Assistant's Tesla Fleet public key; advanced standalone mode available."
 url: "https://github.com/flowent59/Tesla-Fleet-Key-Manager"
 arch:
   - amd64
