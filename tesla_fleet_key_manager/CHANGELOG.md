@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
 
 ### Added
+- Home Assistant-aligned Tesla registration status (#65): the standard setup
+  needs no partner token in Key Manager. Publication readiness is distinct from
+  optional Tesla confirmation; advanced results are cleared when the key,
+  domain or region changes. The dashboard explains common HA config-flow errors.
 - Home Assistant-first dashboard journey (#62): developer prerequisites and
   HA config-flow instructions before key publication, a source/ownership
   summary, explicit advanced standalone activation, and source-aware diagnostics.

@@ -347,16 +347,20 @@ not mean Tesla cannot reach you: run the `curl` above from outside your network
 
 ## Registering with Tesla
 
-Publishing the public key is only half of the job. Tesla accepts commands from
-your application only after the application has been **registered for your
-domain** with a partner token, and the key **paired with each vehicle**. Those
-steps happen at Tesla; this add-on hosts the key and can check the result.
+Publishing the public key prepares the domain for registration; it does not
+prove that Tesla has registered it. In the standard Tesla Fleet setup,
+**Home Assistant obtains partner authentication, registers the domain, and
+checks the returned key during its config flow**. Key Manager reads the
+Home Assistant-owned `config/tesla_fleet.key` without importing or copying the
+private key. Do not generate or paste a partner token into Key Manager for this
+flow. After the flow succeeds, pair the key with each vehicle in the Tesla app.
 
-> **If you use Home Assistant's own *Tesla Fleet* integration:** it registers
-> the domain itself, with its own key stored in `/config/tesla_fleet.key`, and
-> tells you to host that key. To host it with this add-on, import that file
-> (dashboard → *Import an existing key*) instead of generating a new key:
-> otherwise Tesla and the integration report a key mismatch.
+The dashboard reports **Registration not verified by Key Manager** before a
+publication check, **Publication ready for Home Assistant setup** after its
+public URL diagnostic confirms the current key and domain, and **Advanced check
+confirmed** or **Tesla has another key** only after an optional Tesla lookup.
+Publication ready is not evidence of completed registration. A missing partner
+token in Key Manager is never a setup error.
 
 ### 1. Create the application (developer.tesla.com)
 
@@ -379,7 +383,27 @@ check from outside your network:
 curl -fsS https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
-### 3. Choose the region
+### 3. Finish the Home Assistant Tesla Fleet setup
+
+Return to the Home Assistant integration flow. Enter the domain used above,
+select the Fleet API region for your account, and let Home Assistant perform
+partner registration. If the flow reports an error:
+
+| Home Assistant error | Check |
+|----------------------|-------|
+| Registration rejected / precondition failed | The domain entered in Home Assistant must match the Tesla Developer application's Allowed Origin or be its permitted subdomain. Retry the Home Assistant flow after correcting it. |
+| Public key mismatch | Compare the PEM shown by Home Assistant with the public URL and Key Manager's selected fingerprint; resolve a wrong key source or stale proxy file. |
+| Domain / Allowed Origin mismatch | Use the intended public hostname, HTTPS and a valid certificate; enter the hostname without the scheme in Home Assistant. |
+| PEM inaccessible | Run **Test public URL**, then check the exact URL from outside the local network; inspect proxy path, redirects, auth and filtering. |
+| Wrong region | Choose the region for the Tesla account in Home Assistant and retry. |
+
+### Advanced diagnostic and standalone registration
+
+The following token and manual registration steps are for standalone Fleet API
+setups or an **optional diagnostic**. They are not required by Home Assistant's
+standard Tesla Fleet config flow. Key Manager does not replace that flow.
+
+#### Choose the region
 
 | Region | Fleet API server | Accounts |
 |--------|------------------|----------|
@@ -389,7 +413,7 @@ curl -fsS https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.pub
 
 Registration is per region: register in each region where your users are.
 
-### 4. Get a partner authentication token
+#### Get a partner authentication token
 
 A partner token is obtained with the application's own credentials
 (`client_credentials`), for **one region** (the `audience`). Run this on your
@@ -410,7 +434,7 @@ TOKEN=$(curl -fsS https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token \
 
 The token expires: generate a new one when Tesla answers `401`.
 
-### 5. Register the domain
+#### Register the domain (standalone only)
 
 ```bash
 curl -fsS -X POST "$AUDIENCE/api/1/partner_accounts" \
@@ -422,7 +446,7 @@ Tesla fetches `https://tesla-key.example.com/.well-known/appspecific/com.tesla.3
 at that moment and records the key. After **changing the key** (rotation,
 import, restore of another key), register the domain again.
 
-### 6. Check the registered key
+#### Check the registered key (optional)
 
 Either with `curl` (Tesla returns the key as a hexadecimal uncompressed point):
 
@@ -431,19 +455,20 @@ curl -fsS "$AUDIENCE/api/1/partner_accounts/public_key?domain=tesla-key.example.
   -H "Authorization: Bearer $TOKEN"
 ```
 
-or in the dashboard, card **Tesla registration (optional)**: choose the region,
+or in the dashboard, open **Tesla registration → Advanced diagnostic**: choose the region,
 paste the token and click **Check with Tesla**. The add-on makes that single
 `GET` call to the official server of the region and compares the returned key
 with yours (cryptographically):
 
-- **Tesla registration confirmed**: Tesla has your key for this domain;
+- **Advanced check confirmed**: Tesla has your key for this domain;
 - **Tesla has another key**: both fingerprints are shown; register again once
   the right key is published, or import the registered key;
 - **Not registered**: no key for this domain in this region.
 
 "Serves your key (seen from Home Assistant)" in the dashboard is about
-**publication**; only "Tesla registration confirmed" says that Tesla has your
-key.
+**publication**; only a matching advanced check says that Tesla had your key
+at the time of that check. Changing the key, domain or diagnostic region clears
+that result. Home Assistant flow completion remains unverified by Key Manager.
 
 About the token in the dashboard: it is sent once to the official Tesla server
 of the chosen region (fixed list, HTTPS, no redirects, no proxies from the
@@ -452,7 +477,7 @@ the field is cleared after the check. Only partner tokens are accepted (a JWT);
 a token issued for another region is refused before any request. The client
 secret is never asked for.
 
-### 7. Pair each vehicle
+### 4. Pair each vehicle
 
 On the phone that has the Tesla app, open `https://tesla.com/_ak/tesla-key.example.com`
 (your domain) and approve the key for the vehicle. Repeat for each vehicle.
@@ -465,8 +490,9 @@ as confirmed or not verified, from the optional check with Tesla), the owner's
 authorisation of your application (not verifiable here) and approval by the
 owner or an authorised driver in the Tesla app. The link is not offered while a
 known prerequisite is not met: no key, no saved domain, invalid VIN, or Tesla
-reporting another key or no registration. The add-on never asks for your Tesla
-password.
+reporting another key. A diagnostic that found no registration is a snapshot:
+complete the Home Assistant flow and retry the check if needed. The add-on never
+asks for your Tesla password.
 
 The other QR code of the dashboard opens the **public key URL** (to test it from
 a phone on mobile data): it is not a pairing link.

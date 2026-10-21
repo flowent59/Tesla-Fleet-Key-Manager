@@ -235,7 +235,7 @@
         renderSteps();
         Object.keys(results).forEach(renderResult);
         if (urlStatus) setUrlStatus(urlStatus);
-        if (teslaStatus) setTeslaStatus(teslaStatus[0], teslaStatus[1]);
+        refreshTeslaStatus();
         if (lastDiagData && !document.getElementById("diag").hidden) {
             const stale = !document.getElementById("diag-stale").hidden;
             renderDiagnostic(lastDiagData);
@@ -248,7 +248,8 @@
     // Key management
     // -----------------------------------------------------------------
     let currentKey = INITIAL.key || {};
-    let lastTeslaCheck = null;  // public fingerprint and domain from an optional check
+    let lastTeslaCheck = null;  // result bound to the checked key, domain and region
+    let teslaCheckRevision = 0;
 
     function sourceName(source) {
         if (source === "home_assistant") return t("key_source_home_assistant");
@@ -275,11 +276,12 @@
         value("summary-publication", urlStatus === "ok" && diagnosticIsCurrent()
             ? t("status_url_ok") : urlStatus === "err" && diagnosticIsCurrent()
                 ? t("status_url_error") : t("summary_publication_unverified"));
-        value("summary-tesla", teslaRegistration === "confirmed"
-            ? t("status_tesla_confirmed") : teslaRegistration === "mismatch"
-                ? t("status_tesla_mismatch") : teslaRegistration === "not_registered"
-                    ? t("status_tesla_not_registered") : advancedJourney()
-                        ? t("summary_tesla_advanced") : t("summary_tesla_ha"));
+        const registration = currentTeslaRegistration();
+        value("summary-tesla", t(registration === "confirmed" ? "status_tesla_confirmed"
+            : registration === "mismatch" ? "status_tesla_mismatch"
+            : urlStatus === "ok" && diagnosticIsCurrent()
+                ? (advancedJourney() ? "status_tesla_ready_standalone" : "status_tesla_ready")
+            : "status_tesla_unknown"));
     }
 
     function renderSourceDecision() {
@@ -305,7 +307,8 @@
             currentKey.exists ? fingerprint(currentKey.fingerprint) : t("key_source_none");
         const domain = document.getElementById("domain-input").value.trim();
         document.getElementById("source-tesla").textContent =
-            lastTeslaCheck && lastTeslaCheck.domain === domain
+            lastTeslaCheck && normaliseDomain(lastTeslaCheck.domain) === normaliseDomain(domain)
+                && lastTeslaCheck.keyFingerprint === currentKey.fingerprint
                 ? lastTeslaCheck.fingerprint : t("key_source_unknown");
         document.getElementById("source-proposed").textContent =
             selected === "auto" ? t("key_source_auto") : sourceName(selected);
@@ -338,13 +341,14 @@
         if (oldIdentity !== newIdentity) {
             lastDiag = null;
             lastDiagData = null;
-            teslaRegistration = "unknown";
+            lastTeslaCheck = null;
+            teslaCheckRevision++;
             pairingShown = null;
             document.getElementById("diag").hidden = true;
             showResult("test-result", null);
             showResult("tesla-result", null);
             setUrlStatus("unknown");
-            setTeslaStatus(null, "status_tesla_unknown");
+            refreshTeslaStatus();
         }
         markDiagnosticStale();  // also refreshes the guided steps
         const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
@@ -381,7 +385,7 @@
             : "key_source_status_standalone";
         document.getElementById("key-source-status").textContent = t(sourceKey);
         renderSourceDecision();
-        renderSummary();
+        refreshTeslaStatus();
         if (lastBackups) renderBackups(lastBackups);
 
         const problem = document.getElementById("key-problem");
@@ -513,19 +517,48 @@
             !document.getElementById("tesla-token").value.trim();
     }
 
-    let teslaStatus = null;  // [state, translation key] shown in the status card
-
     function setTeslaStatus(state, key) {
-        teslaStatus = [state, key];
         document.getElementById("dot-tesla").className =
             "tfk-dot" + (state ? " tfk-dot--" + state : "");
         document.getElementById("status-tesla").textContent = t(key);
         renderSummary();
     }
 
+    function currentTeslaRegistration() {
+        if (!lastTeslaCheck ||
+                lastTeslaCheck.keyFingerprint !== currentKey.fingerprint ||
+                normaliseDomain(lastTeslaCheck.domain) !==
+                    normaliseDomain(document.getElementById("domain-input").value) ||
+                lastTeslaCheck.region !== document.getElementById("tesla-region").value) {
+            return "unknown";
+        }
+        return lastTeslaCheck.status;
+    }
+
+    function refreshTeslaStatus() {
+        const registration = currentTeslaRegistration();
+        if (registration === "confirmed") setTeslaStatus("ok", "status_tesla_confirmed");
+        else if (registration === "mismatch") setTeslaStatus("err", "status_tesla_mismatch");
+        else if (urlStatus === "ok" && diagnosticIsCurrent()) {
+            setTeslaStatus("ok", advancedJourney()
+                ? "status_tesla_ready_standalone" : "status_tesla_ready");
+        } else setTeslaStatus(null, "status_tesla_unknown");
+    }
+
+    function invalidateTeslaCheck() {
+        teslaCheckRevision++;
+        lastTeslaCheck = null;
+        showResult("tesla-result", null);
+        refreshTeslaStatus();
+        renderSourceDecision();
+        renderSteps();
+    }
+
     async function checkTeslaRegistration() {
         const checkedFingerprint = currentKey.fingerprint;
         const checkedDomain = document.getElementById("domain-input").value.trim();
+        const checkedRegion = document.getElementById("tesla-region").value;
+        const revision = teslaCheckRevision;
         const tokenInput = document.getElementById("tesla-token");
         const token = tokenInput.value.trim();
         // The token leaves the page with this request only.
@@ -539,7 +572,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     domain: checkedDomain,
-                    region: document.getElementById("tesla-region").value,
+                    region: checkedRegion,
                     token,
                 }),
             });
@@ -547,14 +580,16 @@
         } catch (e) {
             data = { ok: false, code: "unreachable" };
         }
-        if (checkedFingerprint !== currentKey.fingerprint) return;
-        if (data.registered_fingerprint) {
-            lastTeslaCheck = {
-                domain: checkedDomain,
-                fingerprint: data.registered_fingerprint,
-            };
-            renderSourceDecision();
-        }
+        if (revision !== teslaCheckRevision || checkedFingerprint !== currentKey.fingerprint ||
+                normaliseDomain(checkedDomain) !==
+                    normaliseDomain(document.getElementById("domain-input").value) ||
+                checkedRegion !== document.getElementById("tesla-region").value) return;
+        if (["confirmed", "mismatch"].includes(data.status)) {
+            lastTeslaCheck = { domain: checkedDomain, keyFingerprint: checkedFingerprint,
+                region: checkedRegion, status: data.status,
+                fingerprint: data.registered_fingerprint || null };
+        } else lastTeslaCheck = null;
+        renderSourceDecision();
         const code = data.code || data.reason || "unknown";
         const params = {
             registered: data.registered_fingerprint || "?",
@@ -562,21 +597,15 @@
             status: data.http_status || "?",
         };
         let kind = "err";
-        if (["confirmed", "mismatch", "not_registered"].includes(data.status)) {
-            teslaRegistration = data.status;
-            renderSteps();
-        }
         if (data.status === "confirmed") {
             kind = "ok";
-            setTeslaStatus("ok", "status_tesla_confirmed");
-        } else if (data.status === "mismatch") {
-            setTeslaStatus("err", "status_tesla_mismatch");
         } else if (data.status === "not_registered") {
             kind = "warn";
-            setTeslaStatus("warn", "status_tesla_not_registered");
         } else {
             kind = "warn";
         }
+        refreshTeslaStatus();
+        renderSteps();
         showResult("tesla-result", kind, "tesla_reg_" + code, params, "tesla_reg_unknown");
     }
 
@@ -768,7 +797,7 @@
         dot.className = "tfk-dot" + (state === "unknown" ? "" : " tfk-dot--" + state);
         label.textContent = t({ ok: "status_url_ok", err: "status_url_error" }[state] ||
             "status_url_unknown") + (state === "unknown" ? "" : " · " + sourceName(currentKey.source));
-        renderSummary();
+        refreshTeslaStatus();
     }
 
     function renderDiagnostic(data) {
@@ -919,8 +948,6 @@
     // -----------------------------------------------------------------
     // Guided setup (step states)
     // -----------------------------------------------------------------
-    let teslaRegistration = "unknown";  // confirmed | mismatch | not_registered | unknown
-
     function diagnosticIsCurrent() {
         if (!lastDiag) return false;
         const domain = document.getElementById("domain-input").value.trim();
@@ -941,7 +968,7 @@
             // Only the diagnostic tells whether the proxy forwards the path.
             proxy: !diag ? "manual" : (reached("http") ? "done" : "problem"),
             verify: !diag ? "todo" : (diag.public_ok ? "done" : "problem"),
-            register: { confirmed: "done", mismatch: "problem" }[teslaRegistration] ||
+            register: { confirmed: "done", mismatch: "problem" }[currentTeslaRegistration()] ||
                 (advancedJourney() ? "unverified" : "manual"),
             pair: "manual",
             command: "manual",
@@ -951,6 +978,8 @@
     function renderSteps() {
         const states = stepStates();
         const advanced = advancedJourney();
+        document.querySelector("[data-i18n=tesla_standard_intro]").textContent =
+            t(advanced ? "tesla_standalone_intro" : "tesla_standard_intro");
         document.getElementById("journey-intro").textContent =
             t(advanced ? "standalone_journey_intro" : "ha_journey_intro");
         document.querySelectorAll("[data-ha-only]").forEach(node => {
@@ -996,8 +1025,7 @@
         if ((currentKey.state || "missing") !== "ok") return "key";
         if (!normaliseDomain(effectiveDomain)) return "domain";
         if (!domainIsSaved()) return "unsaved";
-        if (teslaRegistration === "mismatch") return "mismatch";
-        if (teslaRegistration === "not_registered") return "not_registered";
+        if (currentTeslaRegistration() === "mismatch") return "mismatch";
         const vin = currentVin();
         if (vin && !VIN_RE.test(vin)) return "vin";
         return "";
@@ -1006,8 +1034,8 @@
     function renderPairingPrereq() {
         document.getElementById("pair-qr").alt = t("pair_qr_alt");
         const el = document.getElementById("pair-prereq-registration");
-        const state = { confirmed: "done", mismatch: "problem",
-                        not_registered: "problem" }[teslaRegistration] || "unverified";
+        const state = { confirmed: "done", mismatch: "problem" }
+            [currentTeslaRegistration()] || "unverified";
         el.dataset.state = state;
         el.textContent = t("pair_state_" + state, state);
     }
@@ -1098,7 +1126,10 @@
                 typed !== expectedRegenPhrase().toUpperCase();
         });
         document.getElementById("btn-backup-now").addEventListener("click", backupNow);
-        document.getElementById("tesla-region").addEventListener("change", updateTeslaButton);
+        document.getElementById("tesla-region").addEventListener("change", () => {
+            updateTeslaButton();
+            invalidateTeslaCheck();
+        });
         document.getElementById("tesla-token").addEventListener("input", updateTeslaButton);
         document.getElementById("btn-tesla-check").addEventListener("click", checkTeslaRegistration);
         document.getElementById("btn-import").addEventListener("click", openImportModal);
@@ -1139,6 +1170,7 @@
             if (e.key === "Enter") saveDomain();
         });
         document.getElementById("domain-input").addEventListener("input", () => {
+            invalidateTeslaCheck();
             renderDomainState();
             renderSourceDecision();
             markDiagnosticStale();
