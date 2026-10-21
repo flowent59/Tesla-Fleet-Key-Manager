@@ -118,6 +118,10 @@ body {
     border: 1px solid var(--tfk-gray-300);
 }
 .tfk-card--half { grid-column: span 6; }
+.tfk-card a:not(.tfk-btn):not(.tfk-steps__title) {
+    color: var(--tfk-red-text);
+    text-decoration: underline;
+}
 
 @media (max-width: 768px) {
     .tfk-card--half { grid-column: span 12; }

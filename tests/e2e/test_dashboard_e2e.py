@@ -2,29 +2,41 @@
 use and mobile layout (#15), pairing link (#17), dialogs, languages and
 axe-core accessibility audit (#19).
 
-Real Chromium against the real FastAPI app (uvicorn), through a simulated
-Ingress peer; DNS/HTTPS answers are simulated (``sim_app.py``), nothing
-reaches the network or Tesla. Skipped when Playwright or Chromium is not
-installed (the CI job that installs them is the object of #20).
+Real Chromium against the dashboard and public-key services (uvicorn), through
+a simulated Ingress peer and a local HTTPS reverse proxy. Tesla and public DNS
+are simulated; no test calls an external service.
 """
 from __future__ import annotations
 
+import base64
+import importlib
+import ipaddress
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import time
+import zipfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
-from conftest import APP_DIR
-
-playwright_api = pytest.importorskip("playwright.sync_api")
+playwright_api = (importlib.import_module("playwright.sync_api")
+                  if os.environ.get("TFKM_E2E_REQUIRED") == "1"
+                  else pytest.importorskip("playwright.sync_api"))
 
 E2E_DIR = Path(__file__).parent
+APP_DIR = E2E_DIR.parent.parent / "tesla_fleet_key_manager" / "app"
 CHROMIUM = os.environ.get("TFKM_CHROMIUM", "/opt/pw-browsers/chromium")
+INGRESS_PREFIX = "/api/hassio_ingress/test-session/"
 
 
 def _free_port() -> int:
@@ -40,7 +52,10 @@ def browser():
         try:
             instance = p.chromium.launch(**kwargs)
         except Exception as exc:  # noqa: BLE001 - any launch failure means "not available"
-            pytest.skip(f"Chromium not available: {type(exc).__name__}")
+            message = f"Chromium not available: {exc}"
+            if os.environ.get("TFKM_E2E_REQUIRED") == "1":
+                pytest.fail(message)
+            pytest.skip(message)
         yield instance
         instance.close()
 
@@ -50,29 +65,80 @@ class Dashboard:
         self.data_dir = data_dir
         self.env = env
         self.proc = None
+        self.public_proc = None
+        self.proxy_proc = None
         self.url = ""
+        self.ingress_url = ""
 
-    def start(self) -> Dashboard:
-        port = _free_port()
-        self.proc = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "sim_app:app", "--port", str(port),
-             "--log-level", "warning"],
+    def _start_process(self, app: str, port: int, extra: list[str] | None = None):
+        return subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", app, "--host", "127.0.0.1",
+             "--port", str(port), "--log-level", "warning", *(extra or [])],
             cwd=APP_DIR, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        self.url = f"http://127.0.0.1:{port}/"
+
+    @staticmethod
+    def _wait_for(url: str, verify: bool | ssl.SSLContext = True) -> None:
         for _ in range(100):
             try:
-                httpx.get(self.url + "api/health", timeout=1)
-                return self
+                if httpx.get(url, timeout=1, verify=verify, trust_env=False).is_success:
+                    return
             except httpx.TransportError:
                 time.sleep(0.1)
-        pytest.fail("dashboard did not start")
+        pytest.fail(f"test service did not start: {url}")
+
+    def _certificate(self) -> tuple[Path, Path]:
+        self.data_dir.parent.mkdir(parents=True, exist_ok=True)
+        key_path = self.data_dir.parent / "proxy.key"
+        cert_path = self.data_dir.parent / "proxy.pem"
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "e2e.local")])
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(datetime.now(UTC) - timedelta(days=1))
+            .not_valid_after(datetime.now(UTC) + timedelta(days=2))
+            .add_extension(x509.SubjectAlternativeName([
+                x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+            .sign(key, hashes.SHA256())
+        )
+        key_path.write_bytes(key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()))
+        cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        return key_path, cert_path
+
+    def start(self) -> Dashboard:
+        ports = set()
+        while len(ports) < 3:
+            ports.add(_free_port())
+        public_port, proxy_port, dashboard_port = sorted(ports)
+        key_path, cert_path = self._certificate()
+        self.env.update({
+            "TFKM_E2E_PUBLIC_PORT": str(public_port),
+            "TFKM_E2E_PROXY_PORT": str(proxy_port),
+            "TFKM_E2E_PROXY_CERT": str(cert_path),
+        })
+        self.public_proc = self._start_process("public_server:app", public_port)
+        self._wait_for(f"http://127.0.0.1:{public_port}/health")
+        self.proxy_proc = self._start_process("https_proxy:app", proxy_port, [
+            "--ssl-keyfile", str(key_path), "--ssl-certfile", str(cert_path)])
+        self._wait_for(f"https://127.0.0.1:{proxy_port}/health",
+                       ssl.create_default_context(cafile=str(cert_path)))
+        self.proc = self._start_process("sim_app:app", dashboard_port)
+        self.url = f"http://127.0.0.1:{dashboard_port}/"
+        self.ingress_url = self.url.rstrip("/") + INGRESS_PREFIX
+        self._wait_for(self.url + "api/health")
+        return self
 
     def stop(self) -> None:
-        if self.proc:
-            self.proc.terminate()
-            self.proc.wait(timeout=10)
-            self.proc = None
+        for name in ("proc", "proxy_proc", "public_proc"):
+            proc = getattr(self, name)
+            if proc:
+                proc.terminate()
+                proc.wait(timeout=10)
+                setattr(self, name, None)
 
 
 @pytest.fixture
@@ -94,9 +160,21 @@ def dashboard(tmp_path):
 
 
 @pytest.fixture
-def page(browser):
+def page(browser, request):
     context = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 900})
+    external_requests = []
+
+    def local_only(route):
+        url = urlsplit(route.request.url)
+        if url.scheme in ("http", "https") and url.hostname != "127.0.0.1":
+            external_requests.append(route.request.url)
+            route.abort()
+        else:
+            route.continue_()
+
+    context.route("**/*", local_only)
     page = context.new_page()
+    context.tracing.start(screenshots=True, snapshots=True, sources=False)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.on("console", lambda msg: msg.type == "error" and page.errors.append(msg.text))
@@ -105,7 +183,17 @@ def page(browser):
         " e => console.error('CSP ' + e.violatedDirective))"
     )
     yield page
+    failed = bool(getattr(request.node, "rep_call", None) and request.node.rep_call.failed)
+    if failed or external_requests:
+        artifact_dir = Path("test-results/e2e")
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        name = request.node.name.replace("/", "_").replace("[", "_").replace("]", "_")
+        page.screenshot(path=str(artifact_dir / f"{name}.png"), full_page=True)
+        context.tracing.stop(path=str(artifact_dir / f"{name}.zip"))
+    else:
+        context.tracing.stop()
     context.close()
+    assert external_requests == [], "browser attempted an external request"
 
 
 def wait_until(page, expression: str, timeout: float = 10) -> None:
@@ -130,10 +218,155 @@ def _open(page, dashboard):
     page.wait_for_load_state("networkidle")
 
 
+def _private_pem(key) -> bytes:
+    return key.private_bytes(serialization.Encoding.PEM,
+                             serialization.PrivateFormat.TraditionalOpenSSL,
+                             serialization.NoEncryption())
+
+
+def _standalone_files(dashboard, key) -> None:
+    dashboard.data_dir.mkdir(parents=True, exist_ok=True)
+    (dashboard.data_dir / "private.pem").write_bytes(_private_pem(key))
+    (dashboard.data_dir / "public.pem").write_bytes(key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+
+
 def _use_standalone(page):
     page.once("dialog", lambda dialog: dialog.accept())
     page.select_option("#key-source-mode", "standalone")
     wait_until(page, "!document.getElementById('btn-generate').hidden")
+
+
+def test_ha_managed_journey_works_through_ingress_prefix(dashboard, page, tmp_path):
+    ha_path = tmp_path / "tesla_fleet.key"
+    dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
+    dashboard.start()
+    proxy_url = "https://127.0.0.1:" + dashboard.env["TFKM_E2E_PROXY_PORT"]
+    with httpx.Client(verify=ssl.create_default_context(
+            cafile=dashboard.env["TFKM_E2E_PROXY_CERT"]), trust_env=False) as client:
+        assert client.get(proxy_url + "/api/status").status_code == 404
+    page.goto(dashboard.ingress_url)
+    page.wait_for_load_state("networkidle")
+    assert page.is_visible("#ha-key-guidance")
+    assert page.is_hidden("#btn-generate")
+    assert page.inner_text("#summary-source") == "None"
+
+    private_pem = _private_pem(ec.generate_private_key(ec.SECP256R1()))
+    ha_path.write_bytes(private_pem)
+    wait_until(page, "document.getElementById('summary-source')"
+                     ".textContent.includes('Home Assistant')", 15)
+    first_fingerprint = page.inner_text("#key-fingerprint")
+    assert page.is_hidden("#btn-regenerate")
+    assert page.is_hidden("#btn-import")
+    assert page.is_hidden("#backups-section")
+    if private_pem.decode() in page.content():
+        pytest.fail("HA private key appeared in the dashboard")
+    if private_pem.decode() in page.request.get(dashboard.ingress_url + "api/status").text():
+        pytest.fail("HA private key appeared in an API response")
+
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    wait_until(page, "document.querySelector('[data-step=domain]').dataset.state === 'done'")
+    page.click("#btn-test")
+    wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
+    assert "Publication ready" in page.inner_text("#status-tesla")
+    assert page.get_attribute("#pair-link", "href") == "https://tesla.com/_ak/ok.example.com"
+    assert page.is_visible("#pair-ready")
+    assert "HTTPS certificate" in page.inner_text("#diag-steps")
+    if private_pem in page.screenshot():
+        pytest.fail("HA private key appeared in a screenshot")
+    trace_path = tmp_path / "ha-test-trace.zip"
+    page.context.tracing.stop(path=str(trace_path))
+    secret_forms = (private_pem, private_pem.replace(b"\n", b"\\n"),
+                    base64.b64encode(private_pem))
+    with zipfile.ZipFile(trace_path) as trace:
+        for name in trace.namelist():
+            content = trace.read(name)
+            if any(secret in content for secret in secret_forms):
+                pytest.fail("HA private key appeared in a browser trace")
+    page.context.tracing.start(screenshots=True, snapshots=True, sources=False)
+
+    ha_path.write_bytes(_private_pem(ec.generate_private_key(ec.SECP256R1())))
+    wait_until(page, "document.getElementById('key-fingerprint')"
+                     f".textContent !== '{first_fingerprint}'", 15)
+    assert page.is_hidden("#diag")
+    assert "not verified" in page.inner_text("#status-tesla")
+    assert _states(page)["verify"] == "todo"
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("same_key", [True, False])
+def test_key_source_migration_is_safe_in_browser(dashboard, page, tmp_path, same_key):
+    standalone = ec.generate_private_key(ec.SECP256R1())
+    ha = standalone if same_key else ec.generate_private_key(ec.SECP256R1())
+    _standalone_files(dashboard, standalone)
+    original_standalone = (dashboard.data_dir / "private.pem").read_bytes()
+    ha_path = tmp_path / "tesla_fleet.key"
+    original_ha = _private_pem(ha)
+    ha_path.write_bytes(original_ha)
+    dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
+    _open(page, dashboard.start())
+    if same_key:
+        assert "Home Assistant" in page.inner_text("#summary-source")
+        assert page.is_hidden("#key-source-decision")
+    else:
+        assert page.is_visible("#key-source-decision")
+        assert "conflict" in page.inner_text("#key-source-status").lower()
+        assert page.is_hidden("#btn-copy-pem")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.select_option("#key-source-mode", "home_assistant")
+        wait_until(page, "document.getElementById('summary-source')"
+                         ".textContent.includes('Home Assistant')")
+        dashboard.stop()
+        _open(page, dashboard.start())
+        assert "Home Assistant" in page.inner_text("#summary-source")
+        assert (dashboard.data_dir / "private.pem").read_bytes() == original_standalone
+        assert ha_path.read_bytes() == original_ha
+    assert page.is_hidden("#btn-regenerate")
+    assert page.errors == []
+
+
+def test_standalone_generation_rotation_restore_import_and_repair(dashboard, page, tmp_path):
+    _open(page, dashboard.start())
+    _use_standalone(page)
+    assert page.is_visible("#backups-section")
+    page.click("#btn-generate")
+    wait_until(page, "document.querySelector('[data-step=key]').dataset.state === 'done'")
+    original = page.inner_text("#key-fingerprint")
+
+    page.click("#btn-regenerate")
+    page.click("#btn-regen-cancel")
+    assert page.inner_text("#key-fingerprint") == original
+    page.click("#btn-backup-now")
+    wait_until(page, "document.querySelectorAll('#backup-list li').length > 0")
+
+    page.click("#btn-regenerate")
+    page.fill("#regen-confirm-input", page.inner_text("#regen-confirm-expected"))
+    page.click("#btn-regen-confirm")
+    wait_until(page, "document.getElementById('key-fingerprint')"
+                     f".textContent !== '{original}'")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#backup-list li button").first.click()
+    wait_until(page, "document.getElementById('key-fingerprint')"
+                     f".textContent === '{original}'")
+
+    imported = ec.generate_private_key(ec.SECP256R1())
+    pem_path = tmp_path / "import-private.pem"
+    pem_path.write_bytes(_private_pem(imported))
+    page.click("#btn-import")
+    page.locator("#import-private").set_input_files(str(pem_path))
+    page.fill("#import-confirm-input", page.inner_text("#import-confirm-expected"))
+    page.click("#btn-import-confirm")
+    wait_until(page, "document.getElementById('key-fingerprint')"
+                     f".textContent !== '{original}'")
+    imported_fingerprint = page.inner_text("#key-fingerprint")
+    (dashboard.data_dir / "public.pem").write_text("damaged test public key", encoding="ascii")
+    wait_until(page, "!document.getElementById('btn-repair').hidden", 15)
+    page.click("#btn-repair")
+    wait_until(page, "document.getElementById('key-fingerprint')"
+                     f".textContent === '{imported_fingerprint}'")
+    assert page.is_hidden("#btn-repair")
+    assert page.errors == []
 
 
 def test_first_install_walks_through_the_steps(dashboard, page):
@@ -283,8 +516,36 @@ def test_ha_registration_status_tracks_publication_and_advanced_check(dashboard,
         serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
         serialization.NoEncryption()))
     wait_until(page, "document.getElementById('status-tesla')"
-                     ".textContent.includes('Publication ready')", 15)
+                     ".textContent.includes('not verified')", 15)
     assert _states(page)["register"] == "manual"
+    assert page.errors == []
+
+
+@pytest.mark.parametrize(("domain", "message"), [
+    ("unauthorized.example.com", "HTTP 401"),
+    ("forbidden.example.com", "HTTP 403"),
+    ("limited.example.com", "HTTP 429"),
+    ("timeout.example.com", "did not answer in time"),
+])
+def test_ha_registration_error_is_diagnostic_only(dashboard, page, tmp_path, domain, message):
+    ha_path = tmp_path / "tesla_fleet.key"
+    ha_path.write_bytes(_private_pem(ec.generate_private_key(ec.SECP256R1())))
+    dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
+    _open(page, dashboard.start())
+    page.fill("#domain-input", domain)
+    page.click("#btn-save-domain")
+    page.click("#btn-test")
+    wait_until(page, "document.getElementById('status-tesla')"
+                     ".textContent.includes('Publication ready')")
+    page.click("#tesla-advanced summary")
+    page.select_option("#tesla-region", "eu")
+    page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
+    page.click("#btn-tesla-check")
+    wait_until(page, "document.getElementById('tesla-result').textContent.length > 0")
+    assert message in page.inner_text("#tesla-result")
+    assert "Publication ready" in page.inner_text("#status-tesla")
+    assert _states(page)["register"] == "manual"
+    assert page.input_value("#tesla-token") == ""
     assert page.errors == []
 
 
@@ -337,20 +598,18 @@ def test_step_links_scroll_to_their_section(dashboard, page):
 
 
 @pytest.mark.parametrize("width", [360, 768])
-def test_mobile_layout_has_no_horizontal_scroll(dashboard, browser, width):
-    context = browser.new_context(viewport={"width": width, "height": 800}, locale="fr-FR")
-    page = context.new_page()
+def test_mobile_layout_has_no_horizontal_scroll(dashboard, page, width):
+    page.set_viewport_size({"width": width, "height": 800})
     page.goto(dashboard.start().url)
     page.wait_for_load_state("networkidle")
     overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     assert overflow <= 0
-    context.close()
 
 
 def test_errors_are_shown_when_the_add_on_is_unreachable(dashboard, page):
     _open(page, dashboard.start())
-    dashboard.stop()
     _use_standalone(page)
+    dashboard.stop()
     page.click("#btn-generate")
     wait_until(page, "document.getElementById('toast').textContent.length > 0")
     assert "retry" in page.inner_text("#toast")
@@ -499,7 +758,9 @@ def test_language_switch_redraws_dynamic_texts(dashboard, page):
 
 
 def _axe_violations(page) -> list:
-    axe = pytest.importorskip("axe_playwright_python")
+    axe = (importlib.import_module("axe_playwright_python")
+           if os.environ.get("TFKM_E2E_REQUIRED") == "1"
+           else pytest.importorskip("axe_playwright_python"))
     page.evaluate((Path(axe.__file__).parent / "axe.min.js").read_text(encoding="utf-8"))
     return page.evaluate(
         "async () => (await axe.run(document, {resultTypes: ['violations']}))"
@@ -507,10 +768,8 @@ def _axe_violations(page) -> list:
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_axe_audit_has_no_violations(dashboard, browser, scheme):
-    pytest.importorskip("axe_playwright_python")
-    context = browser.new_context(color_scheme=scheme, locale="fr-FR")
-    page = context.new_page()
+def test_axe_audit_has_no_violations(dashboard, page, scheme):
+    page.emulate_media(color_scheme=scheme)
     page.goto(dashboard.start().url)
     page.wait_for_load_state("networkidle")
     assert _axe_violations(page) == []  # first install
@@ -528,4 +787,3 @@ def test_axe_audit_has_no_violations(dashboard, browser, scheme):
         page.click(button)
         assert _axe_violations(page) == [], button
         page.keyboard.press("Escape")
-    context.close()
