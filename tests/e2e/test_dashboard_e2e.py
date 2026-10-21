@@ -365,7 +365,7 @@ def test_standalone_generation_rotation_restore_import_and_repair(dashboard, pag
     page.click("#btn-repair")
     wait_until(page, "document.getElementById('key-fingerprint')"
                      f".textContent === '{imported_fingerprint}'")
-    assert page.is_hidden("#btn-repair")
+    wait_until(page, "document.getElementById('btn-repair').hidden", 15)
     assert page.errors == []
 
 
