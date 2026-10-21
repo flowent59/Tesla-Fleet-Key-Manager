@@ -130,11 +130,23 @@ def _open(page, dashboard):
     page.wait_for_load_state("networkidle")
 
 
+def _use_standalone(page):
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.select_option("#key-source-mode", "standalone")
+    wait_until(page, "!document.getElementById('btn-generate').hidden")
+
+
 def test_first_install_walks_through_the_steps(dashboard, page):
     _open(page, dashboard.start())
-    assert _states(page) == {"key": "todo", "domain": "todo", "proxy": "manual",
-                             "verify": "todo", "register": "unverified", "pair": "manual"}
+    assert _states(page) == {
+        "domain": "todo", "developer": "manual", "integration": "manual",
+        "key": "todo", "proxy": "manual", "verify": "todo",
+        "register": "manual", "pair": "manual", "command": "manual",
+    }
+    assert page.is_hidden("#btn-generate")
+    assert "Home Assistant" in page.inner_text("#summary-tesla")
 
+    _use_standalone(page)
     page.click("#btn-generate")
     wait_until(page, "document.querySelector('[data-step=key]').dataset.state === 'done'")
 
@@ -197,6 +209,50 @@ def test_existing_key_installation(dashboard, page):
     assert page.errors == []
 
 
+def test_ha_key_appears_while_dashboard_is_open(dashboard, page, tmp_path):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    ha_path = tmp_path / "tesla_fleet.key"
+    dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
+    _open(page, dashboard.start())
+    assert page.is_hidden("#btn-generate")
+    assert page.is_visible("#ha-key-guidance")
+    assert page.inner_text("#summary-source") == "None"
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    ha_path.write_bytes(key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption(),
+    ))
+    wait_until(
+        page, "document.getElementById('summary-source').textContent.includes('Home Assistant')", 15
+    )
+    assert page.is_hidden("#ha-key-guidance")
+    assert page.is_hidden("#btn-generate")
+    assert page.inner_text("#summary-private").startswith("Managed by Home Assistant")
+    assert page.errors == []
+
+
+def test_advanced_source_choice_explains_ownership_and_impact(dashboard, page):
+    _open(page, dashboard.start())
+    messages = []
+
+    def accept(dialog):
+        messages.append(dialog.message)
+        dialog.accept()
+
+    page.once("dialog", accept)
+    page.select_option("#key-source-mode", "standalone")
+    wait_until(page, "!document.getElementById('btn-generate').hidden")
+    assert "separate private key" in messages[0]
+    assert "Before:" in messages[0]
+    assert "After:" in messages[0]
+    assert page.is_visible("#backups-section")
+    assert page.is_hidden("#developer-section")
+    assert page.errors == []
+
+
 def test_invalid_domain_is_explained(dashboard, page):
     _open(page, dashboard.start())
     page.fill("#domain-input", "homeassistant.local")
@@ -212,7 +268,7 @@ def test_keyboard_reaches_the_main_actions(dashboard, page):
         page.keyboard.press("Tab")
         focused.append(page.evaluate("document.activeElement.id || "
                                      "document.activeElement.getAttribute('href') || ''"))
-    for target in ("#key-section", "btn-generate", "btn-import", "domain-input",
+    for target in ("#key-section", "key-source-mode", "domain-input",
                    "btn-save-domain", "btn-test"):
         assert target in focused, target
 
@@ -221,8 +277,8 @@ def test_step_links_scroll_to_their_section(dashboard, page):
     _open(page, dashboard.start())
     page.click("[data-step=register] .tfk-steps__title")
     page.wait_for_timeout(200)
-    assert page.evaluate("location.hash") == "#tesla-section"
-    box = page.locator("#tesla-section").bounding_box()
+    assert page.evaluate("location.hash") == "#ha-finish-section"
+    box = page.locator("#ha-finish-section").bounding_box()
     assert box and box["y"] < 300
 
 
@@ -240,6 +296,7 @@ def test_mobile_layout_has_no_horizontal_scroll(dashboard, browser, width):
 def test_errors_are_shown_when_the_add_on_is_unreachable(dashboard, page):
     _open(page, dashboard.start())
     dashboard.stop()
+    _use_standalone(page)
     page.click("#btn-generate")
     wait_until(page, "document.getElementById('toast').textContent.length > 0")
     assert "retry" in page.inner_text("#toast")
@@ -249,8 +306,9 @@ def test_errors_are_shown_when_the_add_on_is_unreachable(dashboard, page):
 def test_vehicle_pairing_link(dashboard, page):
     _open(page, dashboard.start())
     assert page.is_hidden("#pair-ready")
-    assert "key first" in page.inner_text("#pair-blocked")
+    assert "valid key" in page.inner_text("#pair-blocked")
 
+    _use_standalone(page)
     page.click("#btn-generate")
     wait_until(page, "document.querySelector('[data-step=key]').dataset.state === 'done'")
     assert "domain" in page.inner_text("#pair-blocked")
@@ -273,6 +331,7 @@ def test_vehicle_pairing_link(dashboard, page):
     page.fill("#pair-vin", "")
 
     # Tesla confirms the registration: the prerequisite is shown as met.
+    page.click("#tesla-advanced summary")
     page.select_option("#tesla-region", "eu")
     page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
     page.click("#btn-tesla-check")
@@ -284,10 +343,12 @@ def test_vehicle_pairing_link(dashboard, page):
 
 def test_pairing_is_blocked_when_tesla_has_another_key(dashboard, page):
     _open(page, dashboard.start())
+    _use_standalone(page)
     page.click("#btn-generate")
     page.fill("#domain-input", "missing.example.com")
     page.click("#btn-save-domain")
     wait_until(page, "!document.getElementById('pair-ready').hidden")
+    page.click("#tesla-advanced summary")
     page.select_option("#tesla-region", "eu")
     page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
     page.click("#btn-tesla-check")
@@ -305,6 +366,7 @@ def _active_id(page) -> str:
 
 def test_dialogs_trap_focus_close_on_escape_and_restore_focus(dashboard, page):
     _open(page, dashboard.start())
+    _use_standalone(page)
     page.click("#btn-generate")
     wait_until(page, "!document.getElementById('btn-regenerate').hidden")
 
@@ -341,6 +403,7 @@ def test_dialogs_trap_focus_close_on_escape_and_restore_focus(dashboard, page):
 
 def test_language_switch_redraws_dynamic_texts(dashboard, page):
     _open(page, dashboard.start())
+    _use_standalone(page)
     page.click("#btn-generate")
     wait_until(page, "document.querySelector('[data-step=key]').dataset.state === 'done'")
     page.fill("#domain-input", "ok.example.com")
@@ -398,6 +461,7 @@ def test_axe_audit_has_no_violations(dashboard, browser, scheme):
     page.wait_for_load_state("networkidle")
     assert _axe_violations(page) == []  # first install
 
+    _use_standalone(page)
     page.click("#btn-generate")
     page.fill("#domain-input", "missing.example.com")
     page.click("#btn-save-domain")

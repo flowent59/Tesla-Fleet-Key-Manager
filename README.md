@@ -20,14 +20,16 @@
 
 ## 🚀 Why this add-on?
 
-Registering your Home Assistant with the **Tesla Fleet API** normally requires:
+Registering Home Assistant with the **Tesla Fleet API** requires:
 
-- generating an EC `prime256v1` key pair,
+- a Tesla Developer application and Home Assistant application credentials,
+- an EC `prime256v1` key pair created and owned by Home Assistant's Tesla Fleet integration,
 - hosting the public key at the exact path `/.well-known/appspecific/com.tesla.3p.public-key.pem`,
 - exposing it over HTTPS via a reverse proxy,
 - verifying the endpoint responds correctly.
 
-**Tesla Fleet Key Manager** automates all of that behind a clean, multilingual dashboard.
+**Tesla Fleet Key Manager** hosts and verifies the derived public key and guides
+the remaining setup in a multilingual dashboard.
 
 | ✅ What you do | ⚙️ What the add-on does |
 | --- | --- |
@@ -79,15 +81,15 @@ Then reload the add-on store.
 
 ---
 
-## 🏁 Quick start (≈ 3 minutes)
+## 🏁 Quick start
 
 1. **Start** the add-on.
 2. Open the web UI (ingress).
-3. Start the official **Tesla Fleet** integration in Home Assistant. It creates `config/tesla_fleet.key`; the add-on detects it automatically and derives the public key without copying the private key. Choose **Standalone** and **Generate key** only for an advanced separate-key setup.
-4. Enter your **public domain** (e.g. `tesla-key.example.com`) in the dashboard and click **Save** (kept after a restart).
-5. Configure your reverse proxy to forward exactly `/.well-known/appspecific/com.tesla.3p.public-key.pem` to `<HA host IP>:8099` — see snippets below.
-6. Click **Test public URL** → you should see ✓ **OK**.
-7. Complete the **Tesla Fleet Home Assistant** configuration flow and pair each vehicle using `https://tesla.com/_ak/<your-domain>` on the phone with the Tesla app. Publishing the key alone is not enough. The optional registration check in this add-on is an advanced diagnostic. 🎉
+3. Choose and save the **public domain** (e.g. `tesla-key.example.com`).
+4. Create a Tesla Developer application using the [current Home Assistant instructions](https://www.home-assistant.io/integrations/tesla_fleet/). Enter its Client ID and Client Secret in Home Assistant, never in this add-on.
+5. Start the official **Tesla Fleet** integration in Home Assistant. When it creates `config/tesla_fleet.key`, the add-on detects it and derives the public key without copying the private key.
+6. Configure your reverse proxy to forward only `/.well-known/appspecific/com.tesla.3p.public-key.pem` to `<HA host IP>:8099`, then click **Test public URL**.
+7. Resume the Home Assistant config flow for partner registration, pair each vehicle with the Tesla app, and test a signed command in Home Assistant. The optional registration check here is an advanced diagnostic.
 
 ---
 

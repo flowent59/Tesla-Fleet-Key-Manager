@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
 
 ### Added
+- Home Assistant-first dashboard journey (#62): developer prerequisites and
+  HA config-flow instructions before key publication, a source/ownership
+  summary, explicit advanced standalone activation, and source-aware diagnostics.
 - Safe key-source migration (#64): equivalent PEM encodings are recognised as
   the same P-256 key; damaged standalone material blocks automatic HA takeover;
   the dashboard shows source states, public fingerprints and the expected

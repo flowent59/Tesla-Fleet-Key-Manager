@@ -12,7 +12,10 @@ import main
 import preferences
 from conftest import APP_DIR
 
-STEPS = ("key", "domain", "proxy", "verify", "register", "pair")
+STEPS = (
+    "domain", "developer", "integration", "key", "proxy", "verify",
+    "register", "pair", "command",
+)
 TEMPLATE = (APP_DIR / "templates" / "dashboard.html").read_text(encoding="utf-8")
 
 
@@ -168,7 +171,7 @@ def test_actions_default_to_the_saved_domain(admin_client, generated_key, monkey
 # ---------------------------------------------------------------------------
 # Guided setup markup
 # ---------------------------------------------------------------------------
-def test_guided_setup_lists_the_six_steps_in_order():
+def test_guided_setup_lists_the_nine_ha_steps_in_order():
     assert re.findall(r'data-step="(\w+)"', TEMPLATE) == list(STEPS)
     for target in re.findall(r'class="tfk-steps__title" href="#([\w-]+)"', TEMPLATE):
         assert f'id="{target}"' in TEMPLATE, target
