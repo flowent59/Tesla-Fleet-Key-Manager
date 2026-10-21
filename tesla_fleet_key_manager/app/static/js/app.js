@@ -248,11 +248,50 @@
     // Key management
     // -----------------------------------------------------------------
     let currentKey = INITIAL.key || {};
+    let lastTeslaCheck = null;  // public fingerprint and domain from an optional check
+
+    function sourceName(source) {
+        if (source === "home_assistant") return t("key_source_home_assistant");
+        if (source === "standalone") return t("key_source_standalone");
+        return t("key_source_none");
+    }
+
+    function renderSourceDecision() {
+        const panel = document.getElementById("key-source-decision");
+        panel.hidden = !currentKey.has_source_conflict;
+        panel.classList.toggle("show", Boolean(currentKey.has_source_conflict));
+        if (panel.hidden) return;
+        const selected = document.getElementById("key-source-mode").value;
+        const fingerprint = (value) => value || t("key_source_unknown");
+        const detail = (state, value) =>
+            (state || "missing") + " · " + fingerprint(value);
+        document.getElementById("source-active").textContent = sourceName(currentKey.source);
+        document.getElementById("source-ha").textContent =
+            detail(currentKey.ha_state, currentKey.ha_fingerprint);
+        document.getElementById("source-standalone").textContent =
+            detail(currentKey.standalone_state, currentKey.standalone_fingerprint);
+        document.getElementById("source-published").textContent =
+            currentKey.exists ? fingerprint(currentKey.fingerprint) : t("key_source_none");
+        const domain = document.getElementById("domain-input").value.trim();
+        document.getElementById("source-tesla").textContent =
+            lastTeslaCheck && lastTeslaCheck.domain === domain
+                ? lastTeslaCheck.fingerprint : t("key_source_unknown");
+        document.getElementById("source-proposed").textContent =
+            selected === "auto" ? t("key_source_auto") : sourceName(selected);
+        const proposedFingerprint = selected === "home_assistant"
+            ? currentKey.ha_fingerprint : selected === "standalone"
+                ? currentKey.standalone_fingerprint : null;
+        document.getElementById("source-impact").textContent = selected === "auto"
+            ? t("key_source_impact_auto")
+            : !proposedFingerprint ? t("key_source_impact_invalid")
+            : currentKey.fingerprint === proposedFingerprint && currentKey.exists
+                ? t("key_source_impact_same") : t("key_source_impact_changed");
+    }
 
     function renderKeyState(info) {
-        const oldIdentity = (currentKey.source || "") + ":" + (currentKey.fingerprint || "");
+        const oldIdentity = (currentKey.exists ? "ok:" : "off:") + (currentKey.fingerprint || "");
         currentKey = info || {};
-        const newIdentity = (currentKey.source || "") + ":" + (currentKey.fingerprint || "");
+        const newIdentity = (currentKey.exists ? "ok:" : "off:") + (currentKey.fingerprint || "");
         if (oldIdentity !== newIdentity) {
             lastDiag = null;
             lastDiagData = null;
@@ -290,10 +329,8 @@
                 (info.ha_state === "missing" ? "key_source_status_ha_missing"
                                              : "key_source_status_ha")
             : "key_source_status_standalone";
-        document.getElementById("key-source-status").textContent = t(sourceKey) +
-            (info.has_source_conflict ? " " + fmt(t("key_source_fingerprints"), {
-                ha: info.ha_fingerprint, standalone: info.standalone_fingerprint,
-            }) : "");
+        document.getElementById("key-source-status").textContent = t(sourceKey);
+        renderSourceDecision();
         if (lastBackups) renderBackups(lastBackups);
 
         const problem = document.getElementById("key-problem");
@@ -333,22 +370,37 @@
 
     async function chooseKeySource() {
         const select = document.getElementById("key-source-mode");
+        renderSourceDecision();
         if (currentKey.has_source_conflict && select.value !== "auto" &&
                 select.value !== currentKey.source_mode &&
-                !window.confirm(t("key_source_confirm_conflict"))) {
+                !window.confirm(t("key_source_confirm_conflict") + "\n" +
+                    document.getElementById("source-ha").textContent + "\n" +
+                    document.getElementById("source-standalone").textContent + "\n" +
+                    document.getElementById("source-impact").textContent)) {
             select.value = currentKey.source_mode || "auto";
+            renderSourceDecision();
             return;
         }
         try {
             const data = await api("api/key/source", {
-                method: "PUT", body: JSON.stringify({ mode: select.value }),
+                method: "PUT", body: JSON.stringify({
+                    mode: select.value,
+                    expected_ha_fingerprint: currentKey.ha_fingerprint || null,
+                    expected_standalone_fingerprint: currentKey.standalone_fingerprint || null,
+                    expected_standalone_state: currentKey.standalone_state || "missing",
+                }),
             });
-            if (data.ok === false) throw new Error(data.reason);
+            if (data.ok === false) {
+                if (data.key) renderKeyState(data.key);
+                toast(t("key_source_changed_during_choice"));
+                return;
+            }
             renderKeyState(data);
             refreshQr();
         } catch (e) {
             console.error("Could not change key source", e);
             select.value = currentKey.source_mode || "auto";
+            renderSourceDecision();
             toast(t("error_generic"));
         }
     }
@@ -413,6 +465,7 @@
 
     async function checkTeslaRegistration() {
         const checkedFingerprint = currentKey.fingerprint;
+        const checkedDomain = document.getElementById("domain-input").value.trim();
         const tokenInput = document.getElementById("tesla-token");
         const token = tokenInput.value.trim();
         // The token leaves the page with this request only.
@@ -425,7 +478,7 @@
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    domain: document.getElementById("domain-input").value.trim(),
+                    domain: checkedDomain,
                     region: document.getElementById("tesla-region").value,
                     token,
                 }),
@@ -435,6 +488,13 @@
             data = { ok: false, code: "unreachable" };
         }
         if (checkedFingerprint !== currentKey.fingerprint) return;
+        if (data.registered_fingerprint) {
+            lastTeslaCheck = {
+                domain: checkedDomain,
+                fingerprint: data.registered_fingerprint,
+            };
+            renderSourceDecision();
+        }
         const code = data.code || data.reason || "unknown";
         const params = {
             registered: data.registered_fingerprint || "?",
@@ -994,6 +1054,7 @@
         });
         document.getElementById("domain-input").addEventListener("input", () => {
             renderDomainState();
+            renderSourceDecision();
             markDiagnosticStale();
             updatePublicUrlDisplay();
             refreshQr();

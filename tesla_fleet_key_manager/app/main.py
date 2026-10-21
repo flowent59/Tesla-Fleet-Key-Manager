@@ -175,13 +175,29 @@ async def api_status() -> JSONResponse:
 
 class KeySourceUpdate(BaseModel):
     mode: str = Field(max_length=32)
+    expected_ha_fingerprint: str | None = None
+    expected_standalone_fingerprint: str | None = None
+    expected_standalone_state: str | None = None
 
 
 @app.put("/api/key/source")
 def api_set_key_source(payload: KeySourceUpdate) -> JSONResponse:
     try:
-        info = keys_module.set_source_mode(payload.mode)
+        expected = None
+        if payload.expected_standalone_state is not None:
+            expected = (
+                payload.expected_ha_fingerprint,
+                payload.expected_standalone_fingerprint,
+                payload.expected_standalone_state,
+            )
+        info = keys_module.set_source_mode(payload.mode, expected=expected)
     except keys_module.KeyStoreError as err:
+        if err.reason == "source_changed":
+            return JSONResponse(
+                {"ok": False, "reason": err.reason,
+                 "key": _key_info_to_dict(keys_module.read_key_info())},
+                status_code=409,
+            )
         return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
     return JSONResponse(_key_info_to_dict(info))
 
@@ -490,7 +506,9 @@ def _key_info_to_dict(info: keys_module.KeyInfo) -> dict:
         "ha_fingerprint": info.ha_fingerprint,
         "ha_changed": info.ha_changed,
         "standalone_fingerprint": info.standalone_fingerprint,
+        "standalone_state": info.standalone_state,
         "has_source_conflict": info.has_source_conflict,
+        "source_selected_at": info.source_selected_at,
     }
 
 

@@ -152,7 +152,9 @@ class KeyInfo:
     ha_fingerprint: str | None = None
     ha_changed: bool = False
     standalone_fingerprint: str | None = None
+    standalone_state: str = STATE_MISSING
     has_source_conflict: bool = False
+    source_selected_at: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -347,8 +349,12 @@ def _public_pem_of(private_key: ec.EllipticCurvePrivateKey) -> bytes:
 
 
 def _fingerprint(public_pem: str) -> str:
-    """Short human-readable fingerprint (SHA-256 of the PEM text, first 16 hex chars)."""
-    return hashlib.sha256(public_pem.strip().encode("utf-8")).hexdigest()[:16].upper()
+    """Hash canonical public PEM so harmless line ending changes keep identity."""
+    public_key = serialization.load_pem_public_key(public_pem.encode("ascii"))
+    canonical = public_key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return hashlib.sha256(canonical.strip()).hexdigest()[:16].upper()
 
 
 def _read_optional(path: Path) -> bytes | None:
@@ -472,6 +478,13 @@ def _inspect_home_assistant() -> KeyInfo:
     return info
 
 
+def _sources_conflict(ha: KeyInfo, standalone: KeyInfo) -> bool:
+    """Never ignore existing but damaged standalone material when HA appears."""
+    if not ha.exists or standalone.state == STATE_MISSING:
+        return False
+    return not standalone.exists or ha.fingerprint != standalone.fingerprint
+
+
 def _active_info_locked() -> KeyInfo:
     """Choose a source and remember HA changes under the cross-process lock."""
     standalone = _inspect()
@@ -494,7 +507,7 @@ def _active_info_locked() -> KeyInfo:
     elif mode == SOURCE_STANDALONE:
         active = standalone
     elif ha.state != STATE_MISSING or config.get("ha_fingerprint"):
-        if ha.exists and standalone.exists and ha.fingerprint != standalone.fingerprint:
+        if _sources_conflict(ha, standalone):
             active = KeyInfo(
                 exists=False, private_path="", public_path="", state=SOURCE_CONFLICT,
                 source=SOURCE_CONFLICT, source_path=None,
@@ -509,22 +522,42 @@ def _active_info_locked() -> KeyInfo:
     active.ha_fingerprint = ha.fingerprint
     active.ha_changed = bool(config.get("ha_changed"))
     active.standalone_fingerprint = standalone.fingerprint
-    active.has_source_conflict = bool(
-        ha.exists and standalone.exists and ha.fingerprint != standalone.fingerprint
-    )
+    active.standalone_state = standalone.state
+    active.has_source_conflict = _sources_conflict(ha, standalone)
+    active.source_selected_at = config.get("source_selected_at")
     return active
 
 
-def set_source_mode(mode: str) -> KeyInfo:
+def set_source_mode(
+    mode: str, expected: tuple[str | None, str | None, str] | None = None
+) -> KeyInfo:
     """Select an explicit source, or return to safe automatic selection."""
     if mode not in (SOURCE_AUTO, SOURCE_HOME_ASSISTANT, SOURCE_STANDALONE):
         raise KeyStoreError("invalid_source")
     with _locked(exclusive=True):
         _recover_locked()
+        if expected is not None:
+            current = _active_info_locked()
+            actual = (
+                current.ha_fingerprint, current.standalone_fingerprint,
+                current.standalone_state,
+            )
+            if actual != expected:
+                raise KeyStoreError("source_changed")
         config = _source_config_locked()
+        previous = config.get("mode", SOURCE_AUTO)
         config["mode"] = mode
+        if previous != mode:
+            config["source_selected_at"] = _now()
         _write_source_config_locked(config)
-        return _active_info_locked()
+        info = _active_info_locked()
+        if previous != mode:
+            logger.info(
+                "Key source changed from %s to %s (HA fingerprint %s, standalone fingerprint %s)",
+                previous, mode, info.ha_fingerprint or "unavailable",
+                info.standalone_fingerprint or "unavailable",
+            )
+        return info
 
 
 def acknowledge_ha_key_change() -> KeyInfo:
