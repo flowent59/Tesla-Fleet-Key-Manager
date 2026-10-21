@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
+
 ### Added
 - Home Assistant Tesla Fleet key source (#61): read `/homeassistant/tesla_fleet.key`
   through the existing read-only mount, validate its P-256 private key and

@@ -16,8 +16,10 @@ import public_server
 def _ha_key(path, *, curve=None, format=serialization.PrivateFormat.TraditionalOpenSSL):
     private = ec.generate_private_key(curve or ec.SECP256R1())
     pem = private.private_bytes(serialization.Encoding.PEM, format, serialization.NoEncryption())
-    path.write_bytes(pem)
-    path.chmod(0o400)
+    replacement = path.with_name(path.name + ".new")
+    replacement.write_bytes(pem)
+    replacement.chmod(0o400)
+    replacement.replace(path)
     public = private.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     )
