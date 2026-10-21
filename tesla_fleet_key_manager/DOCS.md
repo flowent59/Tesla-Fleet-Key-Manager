@@ -45,13 +45,32 @@ selector, selection time, and last seen **public** fingerprint are stored in
 
 ## Dashboard: guided setup and saved preferences
 
-The dashboard starts with the setup steps and their state: **key**, **domain**,
-**reverse proxy**, **check**, **Tesla registration**, **vehicle pairing**.
+The recommended dashboard path is **domain**, **Tesla Developer application**,
+**start the Home Assistant Tesla Fleet integration**, **detect the HA-owned
+key**, **reverse proxy**, **public URL check**, **finish the HA config flow**,
+**vehicle pairing**, then **confirm a signed command in HA**. Consult the
+[current Home Assistant Tesla Fleet guide](https://www.home-assistant.io/integrations/tesla_fleet/)
+for Allowed Origin, Redirect URI, scopes and config-flow details. Enter Client
+ID and Client Secret only into Home Assistant Application Credentials. This
+add-on does not collect or store them.
+
+The first-run dashboard does not offer key generation as the normal next step.
+Select **Standalone (advanced)** explicitly to reveal generation, import,
+rotation, repair and local backups. This mode is for an independent Fleet API
+application or one that shares the add-on's private key; it creates a separate
+secret and is not the normal HA Tesla Fleet setup. Existing standalone keys
+remain intact and available after selecting this mode.
+
+The visible summary identifies the active key source, public fingerprint,
+private-key owner, publication check and Tesla state. The optional partner-token
+registration check is folded under advanced tools; Home Assistant normally
+performs partner registration in its own config flow.
+
 A step is marked *done* only from what the add-on can actually see: the proxy
 and the check come from the last **Test public URL** run for the current key
-and domain (changing either resets them), the Tesla registration from the
-optional check with Tesla, and the vehicle pairing is never verifiable from
-here.
+and domain (changing either resets them). Tesla registration can be confirmed
+through the optional advanced check; developer setup, HA config-flow completion,
+vehicle pairing and signed commands cannot be verified by this add-on.
 
 The public domain saved with **Save** and the language picked with EN/FR are
 kept in `preferences.json`, next to the key folder

@@ -256,12 +256,43 @@
         return t("key_source_none");
     }
 
+    function advancedJourney() {
+        return currentKey.source === "standalone" &&
+            (currentKey.exists || currentKey.source_mode === "standalone");
+    }
+
+    function renderSummary() {
+        const value = (id, text) => { document.getElementById(id).textContent = text; };
+        const state = currentKey.state || "missing";
+        value("summary-source", state === "missing" && !currentKey.exists
+            ? t("key_source_none") : sourceName(currentKey.source));
+        value("summary-state", t("summary_state_" + state, t("summary_state_invalid")));
+        value("summary-fingerprint", currentKey.fingerprint || t("key_source_unknown"));
+        value("summary-private", !currentKey.exists && state === "missing"
+            ? t("summary_private_none") : currentKey.source === "home_assistant"
+            ? t("summary_private_ha") : currentKey.source === "standalone"
+                ? t("summary_private_standalone") : t("summary_private_none"));
+        value("summary-publication", urlStatus === "ok" && diagnosticIsCurrent()
+            ? t("status_url_ok") : urlStatus === "err" && diagnosticIsCurrent()
+                ? t("status_url_error") : t("summary_publication_unverified"));
+        value("summary-tesla", teslaRegistration === "confirmed"
+            ? t("status_tesla_confirmed") : teslaRegistration === "mismatch"
+                ? t("status_tesla_mismatch") : teslaRegistration === "not_registered"
+                    ? t("status_tesla_not_registered") : advancedJourney()
+                        ? t("summary_tesla_advanced") : t("summary_tesla_ha"));
+    }
+
     function renderSourceDecision() {
         const panel = document.getElementById("key-source-decision");
-        panel.hidden = !currentKey.has_source_conflict;
-        panel.classList.toggle("show", Boolean(currentKey.has_source_conflict));
-        if (panel.hidden) return;
         const selected = document.getElementById("key-source-mode").value;
+        const visible = Boolean(currentKey.has_source_conflict ||
+            selected !== (currentKey.source_mode || "auto"));
+        panel.hidden = !visible;
+        panel.classList.toggle("show", visible);
+        if (panel.hidden) return;
+        document.getElementById("key-source-decision-title").textContent =
+            t(currentKey.has_source_conflict
+                ? "key_source_decision_title" : "key_source_review_title");
         const fingerprint = (value) => value || t("key_source_unknown");
         const detail = (state, value) =>
             (state || "missing") + " · " + fingerprint(value);
@@ -280,9 +311,21 @@
             selected === "auto" ? t("key_source_auto") : sourceName(selected);
         const proposedFingerprint = selected === "home_assistant"
             ? currentKey.ha_fingerprint : selected === "standalone"
-                ? currentKey.standalone_fingerprint : null;
-        document.getElementById("source-impact").textContent = selected === "auto"
+                ? currentKey.standalone_fingerprint
+                : currentKey.ha_state === "ok" ? currentKey.ha_fingerprint
+                    : currentKey.ha_state === "missing" && !currentKey.ha_fingerprint
+                        ? currentKey.standalone_fingerprint : null;
+        document.getElementById("source-proposed-fingerprint").textContent =
+            proposedFingerprint || t("key_source_unknown");
+        document.getElementById("source-impact").textContent =
+            selected === "auto" && currentKey.has_source_conflict
             ? t("key_source_impact_auto")
+            : selected === "auto" && !proposedFingerprint
+                ? t("key_source_impact_auto_safe")
+            : selected === "standalone" && currentKey.standalone_state === "missing"
+                ? t("key_source_impact_new_standalone")
+            : selected === "home_assistant" && currentKey.ha_state === "missing"
+                ? t("key_source_impact_missing_ha")
             : !proposedFingerprint ? t("key_source_impact_invalid")
             : currentKey.fingerprint === proposedFingerprint && currentKey.exists
                 ? t("key_source_impact_same") : t("key_source_impact_changed");
@@ -306,7 +349,8 @@
         markDiagnosticStale();  // also refreshes the guided steps
         const state = (info && info.state) || (info && info.exists ? "ok" : "missing");
         const hasKey = state === "ok";
-        const standalone = info && info.source === "standalone";
+        const standalone = info && info.source === "standalone" &&
+            info.source_mode === "standalone";
         const show = (id, visible) => {
             document.getElementById(id).hidden = !visible;
         };
@@ -321,16 +365,23 @@
         show("btn-download", hasKey);
         show("btn-import", standalone);
         show("btn-backup-now", standalone);
+        show("backups-section", standalone);
+        show("ha-key-guidance", !info.ha_fingerprint && info.ha_state === "missing" &&
+            !advancedJourney());
         show("ha-change-warning", Boolean(info && info.ha_changed));
         document.getElementById("key-source-mode").value = info.source_mode || "auto";
 
         const sourceKey = info.source === "source_conflict" ? "key_source_status_conflict"
+            : info.source === "standalone" && info.source_mode === "auto" &&
+                info.ha_state === "missing" && !info.exists
+                ? "key_source_status_ha_missing"
             : info.source === "home_assistant" ?
                 (info.ha_state === "missing" ? "key_source_status_ha_missing"
                                              : "key_source_status_ha")
             : "key_source_status_standalone";
         document.getElementById("key-source-status").textContent = t(sourceKey);
         renderSourceDecision();
+        renderSummary();
         if (lastBackups) renderBackups(lastBackups);
 
         const problem = document.getElementById("key-problem");
@@ -371,12 +422,20 @@
     async function chooseKeySource() {
         const select = document.getElementById("key-source-mode");
         renderSourceDecision();
-        if (currentKey.has_source_conflict && select.value !== "auto" &&
-                select.value !== currentKey.source_mode &&
-                !window.confirm(t("key_source_confirm_conflict") + "\n" +
-                    document.getElementById("source-ha").textContent + "\n" +
-                    document.getElementById("source-standalone").textContent + "\n" +
-                    document.getElementById("source-impact").textContent)) {
+        if (select.value !== (currentKey.source_mode || "auto") &&
+                !window.confirm([
+                    select.value === "standalone" && currentKey.source_mode !== "standalone"
+                        ? t("advanced_mode_confirm") : "",
+                    currentKey.has_source_conflict ? t("key_source_confirm_conflict") : "",
+                    t("key_source_change_confirmation"),
+                    t("key_source_before") + " " +
+                        document.getElementById("summary-source").textContent + " · " +
+                        (currentKey.fingerprint || t("key_source_none")),
+                    t("key_source_after") + " " +
+                        document.getElementById("source-proposed").textContent + " · " +
+                        document.getElementById("source-proposed-fingerprint").textContent,
+                    document.getElementById("source-impact").textContent,
+                ].filter(Boolean).join("\n"))) {
             select.value = currentKey.source_mode || "auto";
             renderSourceDecision();
             return;
@@ -461,6 +520,7 @@
         document.getElementById("dot-tesla").className =
             "tfk-dot" + (state ? " tfk-dot--" + state : "");
         document.getElementById("status-tesla").textContent = t(key);
+        renderSummary();
     }
 
     async function checkTeslaRegistration() {
@@ -707,10 +767,13 @@
         urlStatus = state;
         dot.className = "tfk-dot" + (state === "unknown" ? "" : " tfk-dot--" + state);
         label.textContent = t({ ok: "status_url_ok", err: "status_url_error" }[state] ||
-            "status_url_unknown");
+            "status_url_unknown") + (state === "unknown" ? "" : " · " + sourceName(currentKey.source));
+        renderSummary();
     }
 
     function renderDiagnostic(data) {
+        document.getElementById("diag-source").textContent =
+            t("diag_source_label") + " " + sourceName(currentKey.source);
         const list = document.getElementById("diag-steps");
         list.replaceChildren();
         data.steps.forEach(step => {
@@ -873,24 +936,47 @@
         return {
             key: key === "ok" ? "done" : (key === "missing" ? "todo" : "problem"),
             domain: domainIsSaved() ? "done" : "todo",
+            developer: "manual",
+            integration: "manual",
             // Only the diagnostic tells whether the proxy forwards the path.
             proxy: !diag ? "manual" : (reached("http") ? "done" : "problem"),
             verify: !diag ? "todo" : (diag.public_ok ? "done" : "problem"),
             register: { confirmed: "done", mismatch: "problem" }[teslaRegistration] ||
-                "unverified",
+                (advancedJourney() ? "unverified" : "manual"),
             pair: "manual",
+            command: "manual",
         };
     }
 
     function renderSteps() {
         const states = stepStates();
+        const advanced = advancedJourney();
+        document.getElementById("journey-intro").textContent =
+            t(advanced ? "standalone_journey_intro" : "ha_journey_intro");
+        document.querySelectorAll("[data-ha-only]").forEach(node => {
+            node.hidden = advanced;
+        });
+        const keyStep = document.querySelector("#steps [data-step=key]");
+        const registerStep = document.querySelector("#steps [data-step=register]");
+        for (const [node, prefix] of [[keyStep, "key"], [registerStep, "register"]]) {
+            const titleKey = "step_" + prefix + "_title" + (advanced ? "_standalone" : "");
+            const hintKey = "step_" + prefix + "_hint" + (advanced ? "_standalone" : "");
+            node.querySelector(".tfk-steps__title").textContent = t(titleKey);
+            node.querySelector(".tfk-steps__hint").textContent = t(hintKey);
+        }
+        registerStep.querySelector(".tfk-steps__title").href =
+            advanced ? "#tesla-section" : "#ha-finish-section";
+        let number = 0;
         document.querySelectorAll("#steps .tfk-steps__item").forEach(item => {
+            if (item.hidden) return;
+            item.querySelector(".tfk-steps__num").textContent = String(++number);
             const state = states[item.dataset.step] || "todo";
             item.dataset.state = state;
             const label = item.querySelector(".tfk-steps__state");
             label.dataset.state = state;
             label.textContent = t("step_state_" + state, state);
         });
+        renderSummary();
         renderPairing();
     }
 
