@@ -736,7 +736,7 @@ Log levels: `trace` and `debug` are the same for the servers (`debug`),
 |---------|--------------|-----|
 | `Test public URL` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
 | `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
-| `404 Public key not generated yet` on the public URL | You haven't clicked **Generate key** | Open dashboard → Generate key |
+| `404 Public key not generated yet` on the public URL | The Home Assistant flow has not created `config/tesla_fleet.key` yet, or no source is publishable | Complete the HA flow through region selection, then inspect the source panel; generate a pair only in explicit Standalone mode |
 | Add-on stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |
 | Add-on stops with "exited unexpectedly" | one of the two servers crashed | Read the lines above it in the log; enable the *Watchdog* to restart automatically |
 | Add-on stops with "did not answer within 60s" | the servers started but never answered (very slow storage or CPU) | Restart the add-on; report the log if it persists |

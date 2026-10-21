@@ -1,7 +1,6 @@
 """Home Assistant add-on / repository manifests and cross-file consistency."""
 from __future__ import annotations
 
-import json
 import re
 
 import yaml
@@ -119,8 +118,8 @@ def test_versions_are_consistent():
 def test_repository_manifests():
     repo_yaml = yaml.safe_load((REPO_ROOT / "repository.yaml").read_text(encoding="utf-8"))
     assert repo_yaml["name"] and repo_yaml["url"]
-    json.loads((REPO_ROOT / "repository.json").read_text(encoding="utf-8"))
-    json.loads((REPO_ROOT / "hacs.json").read_text(encoding="utf-8"))
+    assert not (REPO_ROOT / "repository.json").exists()
+    assert not (REPO_ROOT / "hacs.json").exists()
 
 
 def test_requirements_are_pinned():

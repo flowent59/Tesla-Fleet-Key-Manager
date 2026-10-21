@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   source conflicts and persistence, standalone key lifecycle, simulated Tesla
   registration, accessibility and mobile layout. A local HTTPS test proxy and
   failure-only browser artifacts use generated fixtures and no external API.
+- End-to-end Home Assistant/Tesla setup guide (#22), with the exact point to
+  publish the HA-owned public key, CI-tested proxy configurations, vehicle
+  pairing, security, maintenance and troubleshooting. The README now describes
+  the add-on repository without misleading HACS metadata.
 - Home Assistant-aligned Tesla registration status (#65): the standard setup
   needs no partner token in Key Manager. Publication readiness is distinct from
   optional Tesla confirmation; advanced results are cleared when the key,

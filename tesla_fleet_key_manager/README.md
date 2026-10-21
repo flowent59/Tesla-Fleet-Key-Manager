@@ -22,7 +22,8 @@ Host and verify the public key derived from Home Assistant's Tesla Fleet key. An
 5. Configure the reverse proxy for the exact Tesla path and click **Test public URL**.
 6. Return to the Home Assistant config flow, pair the key with each vehicle and test a signed command. Choose **Standalone** only for an advanced separate-key setup.
 
-See the [full documentation](DOCS.md) for details.
+Start with the [complete setup guide](../CONFIGURATION.md). The
+[technical documentation](DOCS.md) covers options, storage and diagnostics.
 
 ## Configuration
 

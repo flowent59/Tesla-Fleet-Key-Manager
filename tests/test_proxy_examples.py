@@ -17,7 +17,7 @@ from conftest import ADDON_DIR, REPO_ROOT
 
 EXAMPLES = main.PROXY_EXAMPLES
 DOCS = {
-    "README.md": (REPO_ROOT / "README.md").read_text(encoding="utf-8"),
+    "CONFIGURATION.md": (REPO_ROOT / "CONFIGURATION.md").read_text(encoding="utf-8"),
     "DOCS.md": (ADDON_DIR / "DOCS.md").read_text(encoding="utf-8"),
 }
 UPSTREAM = "192.168.1.10:8099"
