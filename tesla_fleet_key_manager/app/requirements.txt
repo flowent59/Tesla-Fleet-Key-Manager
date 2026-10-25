@@ -14,9 +14,9 @@ cffi==2.1.1
     # via cryptography
 click==8.5.0
     # via uvicorn
-cryptography==50.0.1
+cryptography==50.0.2
     # via -r tesla_fleet_key_manager/app/requirements.in
-fastapi==0.141.1
+fastapi==0.159.1
     # via -r tesla_fleet_key_manager/app/requirements.in
 h11==0.16.0
     # via
@@ -33,21 +33,21 @@ idna==3.20
     #   httpx
 jinja2==3.1.6
     # via -r tesla_fleet_key_manager/app/requirements.in
-markupsafe==3.0.3
+markupsafe==3.0.4
     # via jinja2
 pillow==13.0.0
     # via qrcode
-pycparser==3.0
+pycparser==3.12
     # via cffi
-pydantic==2.13.5
+pydantic==2.14.1
     # via
     #   -r tesla_fleet_key_manager/app/requirements.in
     #   fastapi
-pydantic-core==2.46.5
+pydantic-core==2.50.1
     # via pydantic
 qrcode==8.2
     # via -r tesla_fleet_key_manager/app/requirements.in
-starlette==1.7.0
+starlette==1.9.0
     # via fastapi
 typing-extensions==4.16.0
     # via
