@@ -1,4 +1,4 @@
 # Browser tests run in a dedicated CI job; the add-on image does not need these.
 -r requirements-dev.txt
-playwright==1.64.0
+playwright==1.65.1
 axe-playwright-python==0.1.8
