@@ -1,22 +1,22 @@
-annotated-doc==0.0.5
+annotated-doc==0.0.7
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
-anyio==4.15.1
+anyio==4.16.0
     # via
     #   httpx
     #   starlette
-certifi==2026.10.19
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
 cffi==2.1.1
     # via cryptography
-click==8.5.0
+click==8.5.1
     # via uvicorn
-cryptography==50.0.1
+cryptography==51.0.0
     # via -r tesla_fleet_key_manager/app/requirements.in
-fastapi==0.141.1
+fastapi==0.165.1
     # via -r tesla_fleet_key_manager/app/requirements.in
 h11==0.16.0
     # via
@@ -24,7 +24,7 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpx==0.28.1
+httpx==0.29.0
     # via -r tesla_fleet_key_manager/app/requirements.in
 idna==3.20
     # via
@@ -33,21 +33,21 @@ idna==3.20
     #   httpx
 jinja2==3.1.6
     # via -r tesla_fleet_key_manager/app/requirements.in
-markupsafe==3.0.3
+markupsafe==3.0.4
     # via jinja2
 pillow==13.0.0
     # via qrcode
-pycparser==3.0
+pycparser==3.12
     # via cffi
-pydantic==2.13.5
+pydantic==2.14.4
     # via
     #   -r tesla_fleet_key_manager/app/requirements.in
     #   fastapi
-pydantic-core==2.46.5
+pydantic-core==2.50.5
     # via pydantic
 qrcode==8.2
     # via -r tesla_fleet_key_manager/app/requirements.in
-starlette==1.7.0
+starlette==1.10.0
     # via fastapi
 typing-extensions==4.16.0
     # via
@@ -56,9 +56,9 @@ typing-extensions==4.16.0
     #   pydantic
     #   pydantic-core
     #   typing-inspection
-typing-inspection==0.4.4
+typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic
-uvicorn==0.54.0
+uvicorn==0.55.0
     # via -r tesla_fleet_key_manager/app/requirements.in
