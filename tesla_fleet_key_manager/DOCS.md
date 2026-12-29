@@ -546,6 +546,10 @@ creation date recorded once (from the file date).
 
 ## Upgrading from 1.0.0 (key location and permissions)
 
+"1.0.0" is the number of the initial code, which was never released. The
+numbering then restarted at 0.2.0, so 0.2.0 is **newer** than 1.0.0. Back up
+Home Assistant, uninstall 1.0.0, then install the current version.
+
 1.0.0 stored the keys in Home Assistant's configuration folder
 (`/config/tesla_fleet/` on the host) and required write access to the **whole**
 Home Assistant configuration, plus Supervisor and Home Assistant API access
@@ -555,7 +559,7 @@ The add-on now:
 
 - stores the keys in **its own folder** (`addon_config`, read-write);
 - maps Home Assistant's configuration **read-only**, and its AppArmor profile
-  only lets it read the legacy `tesla_fleet` folder there;
+  only lets it read `tesla_fleet.key` and the legacy `tesla_fleet` folder there;
 - no longer requests `hassio_api`, `homeassistant_api` or the `ssl` folder;
 - requires Home Assistant **2023.11** or later (for `addon_config`).
 

@@ -6,6 +6,10 @@ The same path is used by Home Assistant's official ``tesla_fleet`` integration.
 """
 from __future__ import annotations
 
+# Add-on version shown in the dashboard and the API; must equal config.yaml
+# (checked by tests/test_manifests.py).
+VERSION = "0.2.0"
+
 WELL_KNOWN_PATH = "/.well-known/appspecific/com.tesla.3p.public-key.pem"
 
 # Paths announced by earlier versions of this add-on. They are *not* served
