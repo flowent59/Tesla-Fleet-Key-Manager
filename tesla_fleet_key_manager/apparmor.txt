@@ -10,6 +10,8 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
   # Capabilities
   file,
   signal (send) set=(kill,term,int,hup,cont),
+  # Hosts where runc has its own profile (Ubuntu, CI)
+  signal (receive) peer=runc,
 
   # S6-Overlay
   /init ix,
@@ -37,11 +39,13 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
 
     # Signals from s6 (outer profile) and between run.sh and its servers
     signal (receive) peer=*_tesla_fleet_key_manager,
+    signal (receive) peer=runc,
     signal (send, receive) peer=*_tesla_fleet_key_manager//tesla_fleet_key_manager_app,
 
     # Entrypoint and the programs it runs
     /run.sh r,
-    /healthcheck.sh r,
+    # run.sh also runs the health check itself, to know when the servers are ready
+    /healthcheck.sh rix,
     # (`m` and `r` are required: the kernel maps the program under this profile,
     # and kills it with "Segmentation fault" otherwise)
     /usr/bin/env mrix,

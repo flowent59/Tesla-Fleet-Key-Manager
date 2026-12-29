@@ -374,6 +374,8 @@
         show("backups-section", standalone);
         show("ha-key-guidance", !info.ha_fingerprint && info.ha_state === "missing" &&
             !advancedJourney());
+        show("key-get-link", !info.ha_fingerprint && info.ha_state === "missing" &&
+            !advancedJourney());
         show("ha-change-warning", Boolean(info && info.ha_changed));
         document.getElementById("key-source-mode").value = info.source_mode || "auto";
 

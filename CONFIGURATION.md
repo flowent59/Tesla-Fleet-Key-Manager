@@ -41,6 +41,21 @@ clé virtuelle à chaque véhicule avec l'application Tesla. La
 [spécification Tesla](https://developer.tesla.com/docs/fleet-api/virtual-keys/developer-guide)
 impose une clé P-256 et ce chemin exact.
 
+### D'où vient la clé ?
+
+Vous n'avez **rien à générer** : Home Assistant crée la clé, l'app la publie.
+
+1. Créez l'application Tesla Developer ([étape 3](#3-creer-lapplication-tesla-developer)).
+2. Dans Home Assistant, ajoutez l'intégration **Tesla Fleet**, connectez-vous à
+   Tesla et validez la région. La clé est créée à ce moment-là
+   ([étape 5](#5-commencer-lintegration-tesla-fleet-de-home-assistant)).
+3. L'app la détecte et la publie sur le port 8099. Configurez le proxy, puis
+   testez l'URL publique (étapes 7 et 8).
+4. Revenez dans Home Assistant pour valider le domaine.
+
+Tant que l'étape 2 n'est pas faite, l'URL répond **404** : c'est normal. Un
+**502** signifie autre chose, voir [Erreur 502 ou 504](#erreur-502-ou-504).
+
 ## 1. Réunir les prérequis
 
 - Home Assistant OS avec la boutique **Apps** (anciennement « add-ons »),

@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **The app crashed at startup** (`Segmentation fault` in the log, state *error*) when
   its AppArmor profile was active, so the reverse proxy answered `502`. The profile now
-  lets the app load its own programs. The CI also starts the image under this profile.
+  lets the app load its own programs and run its health check. The CI also starts the image under this profile.
 
 ### Changed
+- When there is no key yet, the dashboard says that Home Assistant creates it, how, and
+  links to the Tesla Fleet integration. The setup guide starts with the same steps.
 - Setup guide: check that the app answers on port 8099 before configuring the proxy,
   shorter NPMplus steps, and a step-by-step check for error 502.
 

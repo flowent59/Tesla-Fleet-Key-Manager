@@ -78,7 +78,7 @@ def test_child_profile_allows_what_run_sh_executes():
     rules = " ".join(_rules(_child_profile()))
     for binary in ("/usr/bin/env mrix", "/bin/bash mrix", "/bin/busybox mrix",
                    "/usr/bin/jq mrix", "/usr/bin/curl mrix",
-                   "/usr/local/bin/python3* mrix", "/healthcheck.sh r"):
+                   "/usr/local/bin/python3* mrix", "/healthcheck.sh rix"):
         assert binary in rules, binary
     assert "/config/** rwk" in rules
     assert "/app/** r" in rules

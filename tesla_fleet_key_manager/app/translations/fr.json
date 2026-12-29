@@ -54,7 +54,7 @@
   "key_source_home_assistant": "Home Assistant (lecture seule)",
   "key_source_standalone": "Standalone (avancé)",
   "key_source_status_ha": "Clé tesla_fleet.key de Home Assistant utilisée en lecture seule.",
-  "key_source_status_ha_missing": "Clé Home Assistant absente. Commencez l'intégration Tesla Fleet ou choisissez le mode standalone.",
+  "key_source_status_ha_missing": "Aucune clé pour l'instant, c'est normal : c'est Home Assistant qui la crée, il n'y a rien à générer ici. Ajoutez l'intégration Tesla Fleet, connectez-vous à Tesla et validez la région. La clé apparaît alors ici et l'app la publie automatiquement ; revenez configurer le proxy avant de valider le domaine dans Home Assistant.",
   "key_source_status_standalone": "Paire de clés propre à l'app utilisée.",
   "key_source_status_conflict": "Les sources Home Assistant et standalone sont en conflit. Choisissez explicitement la source voulue ; aucune clé n'est publiée entre-temps.",
   "key_source_fingerprints": "Home Assistant : {ha} ; standalone : {standalone}. Vérifiez quelle clé est utilisée par Tesla et vos véhicules.",

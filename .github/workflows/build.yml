@@ -212,4 +212,4 @@ jobs:
           bash tests/image/smoke.sh
       - name: AppArmor denials
         if: failure() && matrix.arch == 'amd64'
-        run: sudo dmesg | grep -i apparmor | grep -i denied | tail -n 40 || true
+        run: sudo dmesg | grep -i apparmor | grep -i denied | cut -d' ' -f4- | sed 's/audit([^)]*)//; s/pid=[0-9]*//' | sort | uniq -c || true
