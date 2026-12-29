@@ -28,6 +28,10 @@ with the per-architecture images also tagged `<version>-amd64` and
 | `Release images` (`release.yml`) | GitHub release `vX.Y.Z` | `…:X.Y.Z` (+ `-amd64`, `-aarch64`) |
 | `Release images` (`release.yml`) | manual run (*Run workflow*) | `…-test:X.Y.Z-test.<run>` |
 
+After a merge, `CI` on `main` skips its jobs when a pull request run already
+passed on exactly the same files; the run summary links to it. Otherwise (`main`
+had moved, direct push) everything runs.
+
 `Release images` builds each architecture for its real platform, runs
 `tests/image/smoke.sh` inside the image, and only then pushes **the image it
 tested**, then assembles the multi-arch manifest. Building runs with
