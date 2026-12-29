@@ -3,7 +3,7 @@
 # The FROM is a literal on purpose: since Supervisor 2026.04 build.yaml and
 # BUILD_FROM are no longer used, and older Supervisors pass a BUILD_FROM
 # without Python that must not replace this image.
-FROM ghcr.io/home-assistant/base-python:3.13-alpine3.24@sha256:47cfca6a3c20288ff81c04f86a740aafd9c55c6da68553dd0b02f78117df528d
+FROM ghcr.io/home-assistant/base-python:3.13-alpine3.24@sha256:e14a9fedad75787271e3a782f7f8b041f7f198c3a768102d609163f8ce8018e4
 
 # Passed by the Home Assistant Supervisor (local build) and by the CI/release workflows.
 ARG BUILD_ARCH
