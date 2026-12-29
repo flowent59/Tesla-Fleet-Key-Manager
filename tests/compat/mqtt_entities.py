@@ -207,6 +207,9 @@ def scenario(lab: Lab) -> None:
     if lab.state(PUBLISHED) != "on":
         fail("one failure must not be an outage")
 
+    # Automations only listen once Home Assistant has finished starting.
+    wait("startup finished", lambda: lab.api.get("/api/config").json()["state"] == "RUNNING", 300)
+    wait("automation on", lambda: lab.state("automation.alerts") == "on")
     # Blueprint: play an outage, a recovery, an expiring certificate, a new key.
     details = {"cause": "Résolution DNS"}
     base = {"published": "ON", "certificate_expiring": "OFF", "key_fingerprint": fingerprint,
