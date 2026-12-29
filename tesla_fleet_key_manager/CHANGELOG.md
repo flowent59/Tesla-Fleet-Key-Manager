@@ -28,6 +28,9 @@ do not count on the usual update button: uninstall, then install 0.2.0. Keys in
 
 ### Changed
 - Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
+- Update dependencies: FastAPI 0.168, Starlette 1.11, uvicorn 0.58, Pydantic 2.14,
+  cryptography 51, httpx 0.29, qrcode 8.3 and idna 3.22, plus the CI actions and
+  test tools. The add-on stays on Python 3.13, with a refreshed base image.
 
 ### Added
 - Playwright E2E journeys in CI (#20): HA-owned key and Ingress-prefix setup,
