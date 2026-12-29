@@ -98,7 +98,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mosquitto
           # Ubuntu confines it to /etc/mosquitto; the tests use a temporary folder.
-          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mosquitto
+          sudo apparmor_parser -R /etc/apparmor.d/mosquitto
           python3.13 -m venv "$RUNNER_TEMP/app"
           "$RUNNER_TEMP/app/bin/pip" install -r tesla_fleet_key_manager/app/requirements.txt aiohttp
           python3.14 -m venv "$RUNNER_TEMP/ha"
