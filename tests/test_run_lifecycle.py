@@ -181,6 +181,14 @@ def test_start_serves_both_ports_without_a_key(addon, key_dir):
     assert "Traceback" not in a.log
 
 
+def test_supervisor_token_is_not_given_to_the_public_server(addon):
+    a = addon(SUPERVISOR_TOKEN="test-token", HASSIO_TOKEN="test-token").start().wait_ready()
+    public, dashboard = (Path(f"/proc/{pid}/environ").read_bytes() for pid in a.server_pids())
+    assert b"test-token" not in public
+    assert b"SUPERVISOR_TOKEN=test-token" in dashboard
+    assert "test-token" not in a.log
+
+
 @pytest.mark.parametrize(("options", "hours"), [({"log_level": "info"}, 6),
                                                 ({"monitoring_interval": 0}, 0)])
 def test_monitoring_interval_reaches_the_dashboard(addon, options, hours):

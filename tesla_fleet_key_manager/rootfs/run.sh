@@ -108,8 +108,9 @@ UVICORN_LOG_LEVEL="${LOG_LEVEL}"
 [ "${UVICORN_LOG_LEVEL}" = "notice" ] && UVICORN_LOG_LEVEL="info"
 [ "${UVICORN_LOG_LEVEL}" = "fatal" ] && UVICORN_LOG_LEVEL="critical"
 
-# Start PUBLIC server (Tesla well-known)
-python3 -m uvicorn public_server:app \
+# Start PUBLIC server (Tesla well-known). It answers the Internet: the Supervisor
+# token is only given to the dashboard (MQTT broker credentials, app/mqtt.py).
+env -u SUPERVISOR_TOKEN -u HASSIO_TOKEN python3 -m uvicorn public_server:app \
     --host 0.0.0.0 \
     --port "${PUBLIC_PORT}" \
     --log-level "${UVICORN_LOG_LEVEL}" \

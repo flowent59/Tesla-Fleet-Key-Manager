@@ -1,6 +1,6 @@
 ---
 name: "Tesla Fleet Key Manager"
-version: "0.4.0"
+version: "0.5.0"
 slug: "tesla_fleet_key_manager"
 description: "Publish and verify Home Assistant's Tesla Fleet public key; advanced standalone mode available."
 url: "https://github.com/flowent59/Tesla-Fleet-Key-Manager"
@@ -33,11 +33,16 @@ panel_icon: mdi:car-electric
 panel_title: "Tesla Fleet Key Manager"
 panel_admin: true
 host_network: false
+# Broker address and credentials for the optional entities (app/mqtt.py). "want":
+# the app also installs and runs without a broker.
+services:
+  - mqtt:want
 options:
   log_level: "info"
   public_domain: ""
   language: "auto"
   monitoring_interval: 6
+  mqtt_enabled: false
   debug: false
 schema:
   log_level: "list(trace|debug|info|notice|warning|error|fatal)"
@@ -45,6 +50,13 @@ schema:
   language: "list(auto|en|fr)"
   # Hours, 0 = off. Optional: default in app/monitoring.py.
   monitoring_interval: "int(0,168)?"
+  mqtt_enabled: "bool?"
+  # Only for a broker that the Supervisor does not know (not the Mosquitto app).
+  mqtt_host: "str?"
+  mqtt_port: "port?"
+  mqtt_username: "str?"
+  mqtt_password: "password?"
+  mqtt_tls: "bool?"
   debug: "bool"
 # No `image:` yet: the Supervisor builds the app locally from the Dockerfile.
 # Declaring the GHCR image before it is published would make every

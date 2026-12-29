@@ -13,7 +13,7 @@ import io
 import logging
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import qrcode
@@ -33,6 +33,7 @@ import domain_check
 import i18n
 import keys as keys_module
 import monitoring
+import mqtt
 import pairing
 import preferences
 import security
@@ -96,11 +97,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         DEBUG,
     )
     monitor.load()
-    task = asyncio.create_task(monitor.run_forever())
+    bridge.load()
+    tasks = [asyncio.create_task(monitor.run_forever()),
+             asyncio.create_task(bridge.run_forever())]
     yield
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        await task
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
     logger.info("Dashboard stopped")
 
 
@@ -366,7 +369,7 @@ async def api_diagnostic(payload: PublicUrlTest) -> JSONResponse:
 @app.get("/api/monitoring")
 async def api_monitoring() -> JSONResponse:
     """State and history of the automatic checks (see monitoring.py)."""
-    return JSONResponse(await monitor.snapshot())
+    return JSONResponse({**await monitor.snapshot(), "mqtt": bridge.status})
 
 
 @app.post("/api/monitoring/check")
@@ -374,7 +377,7 @@ async def api_monitoring_check() -> JSONResponse:
     reason = await monitor.check_now()
     if reason:
         return JSONResponse({"ok": False, "reason": reason}, status_code=409)
-    return JSONResponse({"ok": True, **await monitor.snapshot()})
+    return JSONResponse({"ok": True, **await monitor.snapshot(), "mqtt": bridge.status})
 
 
 class RegistrationCheck(BaseModel):
@@ -475,11 +478,13 @@ def api_get_preferences() -> JSONResponse:
 
 
 @app.put("/api/preferences")
-def api_put_preferences(payload: PreferencesUpdate) -> JSONResponse:
+async def api_put_preferences(payload: PreferencesUpdate) -> JSONResponse:
     try:
-        prefs = preferences.update(domain=payload.domain, language=payload.language)
+        prefs = await asyncio.to_thread(
+            preferences.update, domain=payload.domain, language=payload.language)
     except preferences.PreferenceError as err:
         return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
+    bridge.notify()  # names of the entities, state of the new domain
     return JSONResponse(_preferences_to_dict(prefs))
 
 
@@ -504,6 +509,10 @@ def effective_domain(prefs: preferences.Preferences | None = None) -> str:
 
 monitor = monitoring.Monitor(
     effective_domain, monitoring.parse_interval(os.environ.get("MONITORING_INTERVAL")))
+# "auto" follows the browser, which MQTT does not have: English.
+bridge = mqtt.Bridge(monitor, lambda: i18n.resolve_language(
+    preferences.load().language or LANGUAGE, None))
+monitor.on_change = bridge.notify
 
 
 def _compute_public_url(domain: str) -> str:

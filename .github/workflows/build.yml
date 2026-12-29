@@ -67,7 +67,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
+      - name: Install the MQTT broker used by tests/test_mqtt.py
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mosquitto
+          # Ubuntu confines it to /etc/mosquitto; the tests use a temporary folder.
+          sudo apparmor_parser -R /etc/apparmor.d/mosquitto
       - name: Pytest
+        env:
+          TFKM_MQTT_REQUIRED: "1"
         run: pytest
 
   e2e:

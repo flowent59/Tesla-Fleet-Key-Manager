@@ -960,6 +960,7 @@
             : fmt(t(cert.days_left < 0 ? "mon_cert_expired"
                 : cert.warning ? "mon_cert_warning" : "mon_cert_ok"),
             { date: formatDay(cert.expires), days: cert.days_left });
+        document.getElementById("mon-mqtt").textContent = t("mon_mqtt_" + data.mqtt, data.mqtt);
         document.getElementById("btn-mon-check").hidden = Boolean(data.reason);
 
         document.getElementById("mon-count").textContent = String(data.events.length);
