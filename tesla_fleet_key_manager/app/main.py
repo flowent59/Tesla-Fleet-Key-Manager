@@ -35,7 +35,7 @@ import pairing
 import preferences
 import security
 import tesla_registration
-from constants import WELL_KNOWN_PATH
+from constants import VERSION, WELL_KNOWN_PATH
 from ingress import IngressOnlyMiddleware
 from security import BodySizeLimitMiddleware
 
@@ -100,7 +100,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="Tesla Fleet Key Manager",
     description="Tesla Fleet setup made simple",
-    version="1.0.0",
+    version=VERSION,
     # No Swagger/ReDoc pages: they load third-party scripts, which the CSP
     # forbids. With the debug option only the raw OpenAPI schema is served.
     docs_url=None,
@@ -150,7 +150,7 @@ async def dashboard(request: Request) -> HTMLResponse:
         "public_url": public_url,
         "well_known_path": WELL_KNOWN_PATH,
         "proxy_examples": PROXY_EXAMPLES,
-        "version": "1.0.0",
+        "version": VERSION,
     }
     # Content-Security-Policy and the other headers: security.DASHBOARD_HEADERS.
     return templates.TemplateResponse(request, "dashboard.html", context)
@@ -164,7 +164,7 @@ async def api_status() -> JSONResponse:
     key_info = keys_module.read_key_info()
     return JSONResponse(
         {
-            "addon": {"running": True, "version": "1.0.0", "debug": DEBUG},
+            "addon": {"running": True, "version": VERSION, "debug": DEBUG},
             "key": _key_info_to_dict(key_info),
             "domain": effective_domain(),
             "public_url": _compute_public_url(effective_domain()),

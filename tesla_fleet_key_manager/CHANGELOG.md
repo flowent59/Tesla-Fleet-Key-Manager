@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - not released yet
+
+> **Not validated on a real installation yet.** Automated tests only (CI,
+> containers, simulated Tesla API): nothing below has been checked on Home
+> Assistant OS, on a public domain or with a vehicle. The remaining manual
+> tests are listed in
+> [TESTS_MANUELS.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/TESTS_MANUELS.md).
+
+**Numbering:** the version goes *down* from 1.0.0 to 0.2.0. The initial code
+was numbered 1.0.0 although it was never released (no tag, no published image).
+1.0.0 is kept for the first version validated under real conditions. Wherever
+the documentation or the code says "1.0.0", it means that initial code.
+
+**Before upgrading from the initial 1.0.0 code:** two changes marked
+**Breaking** below (32-bit architectures dropped, public key path corrected)
+and a new key location. Back up Home Assistant first. As the number is lower,
+do not count on the usual update button: uninstall, then install 0.2.0. Keys in
+`/config/tesla_fleet/` are not touched and are migrated at first start.
+
 ### Changed
 - Update pinned Certifi and Pillow versions to address newly reported vulnerabilities.
 
@@ -149,12 +168,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   date kept); the old folder is left untouched as a rollback copy. The add-on
   refuses to start if the migration fails.
 - **Least privilege**: Home Assistant's configuration is mapped read-only
-  (legacy migration only) instead of read-write; `ssl`, `hassio_api` and
+  (Tesla Fleet key and legacy migration only) instead of read-write; `ssl`, `hassio_api` and
   `homeassistant_api` are no longer requested. Requires Home Assistant 2023.11+.
 - **AppArmor**: new profile based on the Home Assistant template (s6-overlay
   init allowed, which the previous profile did not) with the add-on confined in
-  a child profile: its own folder read-write, the legacy key folder read-only,
-  nothing else of the Home Assistant configuration.
+  a child profile: its own folder read-write, `tesla_fleet.key` and the legacy key
+  folder read-only, nothing else of the Home Assistant configuration.
 
 ### Removed
 - `python-multipart`: unused (no form or upload in the add-on).
@@ -219,6 +238,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`script-src 'self'`); the initial state is passed as a non-executable JSON block.
 
 ## [1.0.0] - 2024
+
+Initial code, never released; see *Numbering* in 0.2.0.
 
 ### Added
 - 🎉 Initial release.

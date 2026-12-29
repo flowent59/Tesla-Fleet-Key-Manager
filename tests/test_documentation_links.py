@@ -14,6 +14,8 @@ DOCS = [
     REPO_ROOT / "README.md",
     REPO_ROOT / "CONFIGURATION.md",
     REPO_ROOT / "CONTRIBUTING.md",
+    REPO_ROOT / "RELEASING.md",
+    REPO_ROOT / "TESTS_MANUELS.md",
     ADDON_DIR / "DOCS.md",
 ]
 LINK = re.compile(r"!?(?:\[[^\]]*\])\(([^)]+)\)")

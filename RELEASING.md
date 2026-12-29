@@ -35,9 +35,19 @@ tested**, then assembles the multi-arch manifest. Building runs with
 not check out or build any code. If one architecture fails, nothing is
 published.
 
+## Version numbers
+
+The first release will be **0.2.0**. Versions stay below 1.0.0 until the manual
+tests in [TESTS_MANUELS.md](TESTS_MANUELS.md) have passed on a real Home
+Assistant, a public domain and a vehicle; below 1.0.0, a minor version may
+contain breaking changes. The version is written in `config.yaml`,
+`app/__init__.py` and `app/constants.py` (`tests/test_manifests.py` checks that
+they match). The initial code was numbered 1.0.0 but never released: do not
+create a `v1.0.0` tag for it.
+
 ## Steps
 
-1. Bump `version` in `tesla_fleet_key_manager/config.yaml` and move the
+1. Bump the version (see above) and move the
    `Unreleased` section of `tesla_fleet_key_manager/CHANGELOG.md` under that
    version. Merge to `main` with a green CI.
 2. **Test images:** Actions → *Release images* → *Run workflow* on `main`.
@@ -45,7 +55,8 @@ published.
    To try it on a **test** Home Assistant instance, use a copy of the add-on
    folder whose `config.yaml` has
    `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` and
-   `version: "X.Y.Z-test.<run>"`.
+   `version: "X.Y.Z-test.<run>"`. Then run the manual tests
+   ([TESTS_MANUELS.md](TESTS_MANUELS.md)) and record the results in the issues.
 3. **Release:** create a GitHub release with tag `vX.Y.Z` (exactly the
    `config.yaml` version, otherwise the workflow stops before building).
 4. **First publication only:** GHCR creates new packages as **private**. In the

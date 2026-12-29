@@ -111,6 +111,10 @@ def test_versions_are_consistent():
     assert 'io.hass.version="${BUILD_VERSION}"' in dockerfile
     init = (APP_DIR / "__init__.py").read_text(encoding="utf-8")
     assert f'__version__ = "{version}"' in init
+    constants = (APP_DIR / "constants.py").read_text(encoding="utf-8")
+    assert f'VERSION = "{version}"' in constants
+    main = (APP_DIR / "main.py").read_text(encoding="utf-8")
+    assert "version=VERSION" in main and '"version": VERSION' in main
     changelog = (ADDON_DIR / "CHANGELOG.md").read_text(encoding="utf-8")
     assert f"## [{version}]" in changelog
 
