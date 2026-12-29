@@ -418,7 +418,7 @@
   "ha_says_invalid_response": "The registration was rejected by Tesla",
   "ha_says_invalid_domain": "Invalid domain format",
   "ha_says_unknown_error": "An unknown error occurred, or another message",
-  "ha_error_other": "Often a temporary Tesla or network problem: wait a few minutes and retry. If it persists, look for tesla_fleet in the Home Assistant log.",
+  "ha_error_other": "Often a temporary Tesla or network problem: wait a few minutes and retry. If it persists, look for tesla_fleet in the Home Assistant log. If the Tesla sign-in itself fails, enter the Client ID and Client Secret again: users have reported failures with a special character in the secret; generating a new one may help.",
   "ha_live_unknown": "Run Test public URL above: this help will then use its result.",
   "ha_live_ok": "The last test ({date}) found your key at the public URL. Retry in Home Assistant. If the error persists, open the URL from another network, such as a phone on mobile data: access is probably blocked from outside only.",
   "ha_live_failed": "The last test found the probable cause: {cause}",

@@ -418,7 +418,7 @@
   "ha_says_invalid_response": "L'enregistrement a été rejeté par Tesla",
   "ha_says_invalid_domain": "Format de domaine non valide",
   "ha_says_unknown_error": "Une erreur inconnue est survenue, ou un autre message",
-  "ha_error_other": "Souvent un problème temporaire de Tesla ou du réseau : attendez quelques minutes puis réessayez. S'il persiste, cherchez tesla_fleet dans le journal de Home Assistant.",
+  "ha_error_other": "Souvent un problème temporaire de Tesla ou du réseau : attendez quelques minutes puis réessayez. S'il persiste, cherchez tesla_fleet dans le journal de Home Assistant. Si la connexion à Tesla elle-même échoue, saisissez à nouveau le Client ID et le Client Secret : des utilisateurs ont signalé des échecs avec un caractère spécial dans le secret ; en générer un autre peut aider.",
   "ha_live_unknown": "Lancez Tester l'URL publique ci-dessus : cette aide utilisera alors son résultat.",
   "ha_live_ok": "Le dernier test ({date}) a trouvé votre clé à l'URL publique. Réessayez dans Home Assistant. Si l'erreur persiste, ouvrez l'URL depuis un autre réseau, par exemple un téléphone en données mobiles : l'accès est sans doute bloqué de l'extérieur seulement.",
   "ha_live_failed": "Le dernier test a trouvé la cause probable : {cause}",
