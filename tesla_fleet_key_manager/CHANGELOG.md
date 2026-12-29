@@ -7,7 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.4.0] - not released yet
+## [0.5.0] - not released yet
+
+Home Assistant entities. Not validated on a real installation yet: see
+[TESTS_MANUELS.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/TESTS_MANUELS.md).
+
+### Added
+- **Home Assistant entities over MQTT**, off by default (`mqtt_enabled` option):
+  key published, certificate expiring soon, certificate expiry, key fingerprint,
+  last check, and a *Check now* button, grouped in one device.
+- The Mosquitto app is found by itself through the Supervisor (`mqtt:want`); the
+  `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password` and `mqtt_tls`
+  options are for any other broker.
+- Automation blueprint, in English and French: outage, recovery, certificate about
+  to expire, new key, app stopped.
+- The *Monitoring* card shows the state of the MQTT connection.
+- Turning the option off removes the device from Home Assistant.
+- The weekly compatibility workflow runs the entities, the button and the blueprint
+  in a real Home Assistant Core, stable and development.
+
+### Security
+- No private key, token or domain is sent over MQTT, and the only command accepted
+  runs a check.
+- The public server (port 8099) no longer receives the Supervisor token.
+
+## [0.4.0] - never published
 
 Automatic monitoring. Not validated on a real installation yet: see
 [TESTS_MANUELS.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/TESTS_MANUELS.md).

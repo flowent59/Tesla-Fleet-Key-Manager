@@ -1,3 +1,5 @@
+aiomqtt==2.5.1
+    # via -r tesla_fleet_key_manager/app/requirements.in
 annotated-doc==0.0.7
     # via fastapi
 annotated-types==0.8.0
@@ -38,6 +40,8 @@ markupsafe==3.0.4
     # via jinja2
 opentelemetry-api==1.46.2
     # via fastapi
+paho-mqtt==2.2.0
+    # via aiomqtt
 pillow==13.0.0
     # via qrcode
 pycparser==3.12

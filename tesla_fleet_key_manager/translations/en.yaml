@@ -16,6 +16,26 @@ configuration:
     name: Automatic check interval (hours)
     description: >-
       How often the app checks that your public URL serves the key. 0 turns automatic checks off.
+  mqtt_enabled:
+    name: Home Assistant entities (MQTT)
+    description: >-
+      Creates a device in Home Assistant with the state of the key, the certificate and a check button.
+      Needs an MQTT broker and the MQTT integration. The Mosquitto app is detected automatically.
+  mqtt_host:
+    name: MQTT broker address
+    description: Only for a broker other than the Mosquitto app. Leave empty otherwise.
+  mqtt_port:
+    name: MQTT broker port
+    description: Used with the broker address. Default 1883, or 8883 with TLS.
+  mqtt_username:
+    name: MQTT user name
+    description: Used with the broker address.
+  mqtt_password:
+    name: MQTT password
+    description: Used with the broker address.
+  mqtt_tls:
+    name: MQTT over TLS
+    description: Used with the broker address. The broker needs a publicly trusted certificate.
   debug:
     name: Expose the API schema
     description: >-

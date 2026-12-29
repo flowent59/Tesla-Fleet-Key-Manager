@@ -394,5 +394,18 @@
   "mon_event_key_changed": "La clé a changé : {old} → {new}. Tesla doit connaître la nouvelle : enregistrez à nouveau le domaine, puis associez de nouveau chaque véhicule.",
   "mon_event_domain_changed": "Domaine modifié : {old} → {new}",
   "mon_event_cert_expiring": "Le certificat HTTPS expire bientôt, le {expires}",
-  "mon_event_cert_renewed": "Certificat HTTPS renouvelé, valide jusqu'au {expires}"
+  "mon_event_cert_renewed": "Certificat HTTPS renouvelé, valide jusqu'au {expires}",
+  "mon_entities": "Entités Home Assistant",
+  "mon_mqtt_off": "Désactivées (option mqtt_enabled)",
+  "mon_mqtt_connecting": "Connexion au broker MQTT…",
+  "mon_mqtt_connected": "✓ Publiées via MQTT",
+  "mon_mqtt_no_broker": "⚠ Aucun broker MQTT trouvé : installez l'app Mosquitto ou renseignez mqtt_host",
+  "mon_mqtt_refused": "⚠ Le broker MQTT a refusé l'utilisateur ou le mot de passe",
+  "mon_mqtt_unreachable": "⚠ Le broker MQTT est injoignable",
+  "entity_published": "Clé publiée",
+  "entity_certificate_expiring": "Certificat bientôt expiré",
+  "entity_certificate_expiry": "Expiration du certificat",
+  "entity_key_fingerprint": "Empreinte de la clé",
+  "entity_last_check": "Dernier contrôle",
+  "entity_check": "Contrôler maintenant"
 }

@@ -1,0 +1,111 @@
+blueprint:
+  name: Tesla Fleet Key Manager - alerts
+  description: >-
+    Warns you when the Tesla public key is no longer published correctly (and when it is
+    again), when its HTTPS certificate is about to expire, when the key changes, or when
+    the app has stopped. Needs the "Home Assistant entities (MQTT)" option of the
+    Tesla Fleet Key Manager app.
+  domain: automation
+  author: flowent59
+  source_url: https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/blueprints/automation/tesla_fleet_key_manager/key_alerts.yaml
+  homeassistant:
+    min_version: 2025.10.0
+  input:
+    language:
+      name: Language of the messages / Langue des messages
+      default: en
+      selector:
+        select:
+          options:
+            - label: English
+              value: en
+            - label: Français
+              value: fr
+    notify_action:
+      name: Action
+      description: >-
+        What to do with the message. The variables title and message hold the text.
+        By default, a notification in Home Assistant.
+      default:
+        - action: persistent_notification.create
+          data:
+            title: "{{ title }}"
+            message: "{{ message }}"
+            notification_id: "tesla_fleet_key_manager_{{ trigger.id }}"
+      selector:
+        action: {}
+    published_entity:
+      name: Key published
+      default: binary_sensor.tesla_fleet_key_manager_published
+      selector:
+        entity:
+          filter:
+            integration: mqtt
+            domain: binary_sensor
+    certificate_entity:
+      name: Certificate expiring soon
+      default: binary_sensor.tesla_fleet_key_manager_certificate_expiring
+      selector:
+        entity:
+          filter:
+            integration: mqtt
+            domain: binary_sensor
+    fingerprint_entity:
+      name: Key fingerprint
+      default: sensor.tesla_fleet_key_manager_key_fingerprint
+      selector:
+        entity:
+          filter:
+            integration: mqtt
+            domain: sensor
+
+mode: queued
+max: 10
+
+triggers:
+  # The app has already confirmed the outage with a second check.
+  - trigger: state
+    id: outage
+    entity_id: !input published_entity
+    to: "off"
+  - trigger: state
+    id: recovery
+    entity_id: !input published_entity
+    from: "off"
+    to: "on"
+  - trigger: state
+    id: stopped
+    entity_id: !input published_entity
+    to: "unavailable"
+    for:
+      minutes: 15
+  - trigger: state
+    id: certificate
+    entity_id: !input certificate_entity
+    to: "on"
+  - trigger: state
+    id: key
+    entity_id: !input fingerprint_entity
+    not_from: [unknown, unavailable]
+    not_to: [unknown, unavailable]
+
+variables:
+  language: !input language
+  cause: "{{ (trigger.to_state.attributes.cause if trigger.to_state else none) or '' }}"
+  title: "Tesla Fleet Key Manager"
+  messages:
+    en:
+      outage: "The Tesla public key is no longer served correctly. {{ cause }}"
+      recovery: "The Tesla public key is served correctly again."
+      stopped: "The app has been stopped or disconnected for 15 minutes: the public key may no longer be published."
+      certificate: "The HTTPS certificate of the public key expires soon. Check its automatic renewal."
+      key: "The Tesla key has changed. Register the domain again with Tesla, then pair each vehicle again."
+    fr:
+      outage: "La clé publique Tesla n'est plus servie correctement. {{ cause }}"
+      recovery: "La clé publique Tesla est de nouveau servie correctement."
+      stopped: "L'app est arrêtée ou déconnectée depuis 15 minutes : la clé publique n'est peut-être plus publiée."
+      certificate: "Le certificat HTTPS de la clé publique expire bientôt. Vérifiez son renouvellement automatique."
+      key: "La clé Tesla a changé. Enregistrez à nouveau le domaine auprès de Tesla, puis associez de nouveau chaque véhicule."
+  message: "{{ messages[language][trigger.id] | trim }}"
+
+actions: !input notify_action

@@ -432,6 +432,10 @@ compte Tesla. Le [modèle de sécurité](SECURITY.md) décrit les limites réell
   changements de clé et du certificat. Elle observe depuis votre réseau et ne
   prouve pas que Tesla peut joindre l'URL. Voir
   [Monitoring](tesla_fleet_key_manager/DOCS.md#monitoring).
+- **Notifications :** l'option `mqtt_enabled` crée des entités dans Home Assistant,
+  et un blueprint prêt à l'emploi prévient en cas de panne, de certificat bientôt
+  expiré ou de nouvelle clé. Voir
+  [Home Assistant entities](tesla_fleet_key_manager/DOCS.md#home-assistant-entities-mqtt).
 - **Changement de domaine :** modifiez Allowed Origin si nécessaire, le DNS,
   le certificat, le proxy et le domaine dans Key Manager/HA ; refaites la
   registration et l'association suivant les indications du flow Tesla.

@@ -39,7 +39,8 @@ standalone key material. HA OS owns backup and restoration of `tesla_fleet.key`.
 
 The read-only Home Assistant configuration mount permits access to the exact
 `/homeassistant/tesla_fleet.key` file and the legacy migration folder through
-AppArmor. No Home Assistant or Supervisor API privilege is requested. The source
+AppArmor. No Home Assistant or Supervisor API privilege is requested
+(only the address of the MQTT broker, for the optional [entities](#home-assistant-entities-mqtt)). The source
 selector, selection time, and last seen **public** fingerprint are stored in
 `/config/keys/key_source.json`; no HA private key material is written there.
 
@@ -109,6 +110,41 @@ The state is kept in `monitoring.json`, next to `preferences.json`: the domain,
 public key fingerprints and the last result, never key material. Deleting this
 file while the app is stopped clears the history.
 
+### Home Assistant entities (MQTT)
+
+Off by default. With the `mqtt_enabled` option, the app creates one device in Home
+Assistant with the result of the [monitoring](#monitoring):
+
+| Entity | Meaning |
+|--------|---------|
+| `binary_sensor.tesla_fleet_key_manager_published` | On: the public URL serves the key. Off: confirmed outage, with its cause in the attributes. |
+| `binary_sensor.tesla_fleet_key_manager_certificate_expiring` | On: less than 14 days left on the HTTPS certificate. |
+| `sensor.tesla_fleet_key_manager_certificate_expiry` | Expiry date of the certificate. |
+| `sensor.tesla_fleet_key_manager_key_fingerprint` | Fingerprint of the published key: it changes with the key. |
+| `sensor.tesla_fleet_key_manager_last_check` | Date of the last check. |
+| `button.tesla_fleet_key_manager_check` | Runs a check now. |
+
+1. Install a broker, for example the **Mosquitto** app, and the
+   [MQTT integration](https://www.home-assistant.io/integrations/mqtt/).
+2. Turn on **Home Assistant entities (MQTT)** in the app's Configuration tab and
+   restart the app. The Mosquitto app is found by itself. For another broker, also
+   fill in `mqtt_host` and, if needed, the port, user name, password and TLS.
+3. The *Monitoring* card of the dashboard shows whether the connection works.
+
+To be warned, import the blueprint, then create an automation from it. By default it
+creates a notification in Home Assistant; choose another action to get it on your phone.
+
+[![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fflowent59%2FTesla-Fleet-Key-Manager%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftesla_fleet_key_manager%2Fkey_alerts.yaml)
+
+All the entities are *unavailable* while the app is stopped. Names follow the language
+chosen in the dashboard or the `language` option (English for `auto`); entity ids do
+not change. Private keys, tokens and the domain are never sent to the broker, and the
+only command accepted is the check. Anyone with access to the broker can read these
+states and ask for a check.
+
+Before uninstalling the app, turn the option off and restart it once: this removes the
+device. The default discovery prefix (`homeassistant`) is required.
+
 ### Languages and accessibility
 
 The dashboard is available in English and French. Home Assistant does not tell
@@ -159,6 +195,17 @@ Examples: `tesla-key.example.com`, `my.domain.fr`.
 Hours between two automatic checks of the public URL, from `0` to `168` — default:
 `6`. `0` turns automatic checks off; the tests you run are still recorded. See
 [Monitoring](#monitoring).
+
+### `mqtt_enabled`
+
+`true` | `false` — default: `false`. Creates [Home Assistant
+entities](#home-assistant-entities-mqtt) over MQTT.
+
+### `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`, `mqtt_tls`
+
+Only for a broker other than the Mosquitto app, which is found by itself. The port
+defaults to `1883`, or `8883` with `mqtt_tls`. With TLS, the certificate of the
+broker must be publicly trusted.
 
 ### `debug`
 

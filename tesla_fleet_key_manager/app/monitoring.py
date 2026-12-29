@@ -172,6 +172,7 @@ class Monitor:
         self.state = State()
         self._check_soon = False
         self._write_lock = asyncio.Lock()
+        self.on_change: Callable[[], None] = lambda: None  # state updated (mqtt.py)
 
     @property
     def enabled(self) -> bool:
@@ -349,6 +350,7 @@ class Monitor:
             logger.warning("The HTTPS certificate expires on %s", expires)
 
     async def _save(self) -> None:
+        self.on_change()
         # Copied here, on the event loop, so that the thread sees one consistent state.
         async with self._write_lock:
             data = asdict(self.state)
@@ -375,6 +377,7 @@ class Monitor:
             "interval_hours": int(self.interval.total_seconds() // 3600),
             "reason": reason,
             "domain": domain,
+            "fingerprint": info.fingerprint,
             "status": state.status,
             "since": state.since,
             "failures": state.failures,

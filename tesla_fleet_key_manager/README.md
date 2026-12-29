@@ -32,6 +32,7 @@ log_level: info
 public_domain: ""
 language: auto
 monitoring_interval: 6
+mqtt_enabled: false
 debug: false
 ```
 
