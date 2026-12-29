@@ -140,8 +140,41 @@ def test_everything_ok(local, dns, web, generated_key):
     assert steps["http"]["params"] == {"status": 200}
     # Only the fixed local port and the validated public address are contacted.
     assert [r.url.host for r in local[1]] == ["127.0.0.1"]
-    assert [r.url.host for r in web[1]] == [PUBLIC_V4]
-    assert web[1][0].headers["host"] == HOST
+    assert [(r.url.host, r.url.path) for r in web[1]] == [
+        (PUBLIC_V4, constants.WELL_KNOWN_PATH), (PUBLIC_V4, "/health")]
+    assert {r.headers["host"] for r in web[1]} == {HOST}
+
+
+def _with_health(web, pem, health):
+    def response(request):
+        if request.url.path == "/health":
+            return health(request)
+        return httpx.Response(200, content=pem,
+                              headers={"content-type": "application/x-pem-file"})
+    web[0]["response"] = response
+
+
+def test_whole_port_forwarded_is_a_warning(local, dns, web, pem):
+    _with_health(web, pem, lambda r: httpx.Response(200, content=b"ok\n"))
+    result = _diag()
+    step = _steps(result)["exposure"]
+    assert (step["status"], step["code"]) == ("warn", "exposure_whole_port")
+    assert result["ok"] and result["public_ok"]
+
+
+def test_unknown_exposure_changes_nothing(local, dns, web, pem):
+    def broken(request):
+        raise httpx.ReadTimeout("slow")
+    _with_health(web, pem, broken)
+    result = _diag()
+    assert _steps(result)["exposure"]["status"] == "skipped"
+    assert result["ok"] and result["public_ok"]
+
+
+def test_exposure_is_not_checked_without_the_key(local, dns, web):
+    web[0]["response"] = lambda r: httpx.Response(404)
+    assert _steps(_diag())["exposure"]["status"] == "skipped"
+    assert len(web[1]) == 1
 
 
 def test_same_key_with_other_formatting_is_a_match(local, dns, web, pem):

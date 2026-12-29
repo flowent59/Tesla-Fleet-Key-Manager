@@ -70,6 +70,15 @@ def core(ref: str) -> None:
     if f"/homeassistant/{KEY_FILE}}}" not in run_sh:
         fail(f"run.sh does not read /homeassistant/{KEY_FILE}")
 
+    # Error messages offered by the help of the dashboard.
+    template = (ADDON_DIR / "app" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    offered = set(re.findall(r'<option value="(\w+)" data-i18n="ha_says_', template))
+    known = set(json.loads(integration_file(ref, "strings.json"))["config"]["error"])
+    if not offered or offered - known:
+        fail(f"Core {ref}: error messages no longer in the config flow: {offered - known}")
+    if known - offered - {"cannot_connect"}:
+        fail(f"Core {ref}: error messages without help: {known - offered}")
+
     # A key created exactly as Home Assistant does must be read and published as is.
     from tesla_fleet_api import TeslaFleetApi
 

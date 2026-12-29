@@ -18,6 +18,7 @@ on:
       - tesla_fleet_key_manager/app/constants.py
       - tesla_fleet_key_manager/app/keys.py
       - tesla_fleet_key_manager/app/mqtt.py
+      - tesla_fleet_key_manager/app/templates/dashboard.html
       - tesla_fleet_key_manager/app/monitoring.py
       - blueprints/**
       - tesla_fleet_key_manager/app/requirements.txt
