@@ -181,6 +181,16 @@ def test_start_serves_both_ports_without_a_key(addon, key_dir):
     assert "Traceback" not in a.log
 
 
+@pytest.mark.parametrize(("options", "hours"), [({"log_level": "info"}, 6),
+                                                ({"monitoring_interval": 0}, 0)])
+def test_monitoring_interval_reaches_the_dashboard(addon, options, hours):
+    a = addon(options).start().wait_ready()
+    assert f"every {hours} h" in a.log
+    assert ("Automatic monitoring is off" in a.log) == (hours == 0)
+    a.signal(signal.SIGTERM)
+    assert a.wait_exit() == 0
+
+
 @pytest.mark.parametrize("level", ["trace", "notice", "fatal", "warning"])
 def test_every_log_level_option_starts(addon, level):
     a = addon({"log_level": level}).start().wait_ready()

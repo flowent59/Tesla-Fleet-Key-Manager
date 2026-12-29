@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -27,11 +26,11 @@ from pathlib import Path
 import domain_check
 import i18n
 import keys as keys_module
+import storage
 
 logger = logging.getLogger(__name__)
 
 FILENAME = "preferences.json"
-FILE_MODE = 0o600
 _lock = threading.Lock()
 
 
@@ -109,15 +108,4 @@ def update(domain: str | None = None, language: str | None = None) -> Preference
 
 
 def _write(prefs: Preferences) -> None:
-    target = path()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{FILENAME}.tmp")
-    data = (json.dumps(asdict(prefs), indent=2) + "\n").encode("utf-8")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, FILE_MODE)
-    try:
-        os.fchmod(fd, FILE_MODE)
-        os.write(fd, data)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-    os.replace(tmp, target)
+    storage.write_json(path(), asdict(prefs))

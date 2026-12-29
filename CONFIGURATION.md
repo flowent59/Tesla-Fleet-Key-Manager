@@ -427,6 +427,11 @@ compte Tesla. Le [modèle de sécurité](SECURITY.md) décrit les limites réell
 - **Mise à jour :** suivez les [notes de version](tesla_fleet_key_manager/CHANGELOG.md),
   sauvegardez puis mettez à jour l'app via la boutique. Contrôlez ensuite
   l'état de la clé et le PEM public.
+- **Surveillance :** la carte *Surveillance* contrôle l'URL publique toutes les
+  6 heures (option `monitoring_interval`) et garde l'historique des pannes, des
+  changements de clé et du certificat. Elle observe depuis votre réseau et ne
+  prouve pas que Tesla peut joindre l'URL. Voir
+  [Monitoring](tesla_fleet_key_manager/DOCS.md#monitoring).
 - **Changement de domaine :** modifiez Allowed Origin si nécessaire, le DNS,
   le certificat, le proxy et le domaine dans Key Manager/HA ; refaites la
   registration et l'association suivant les indications du flow Tesla.

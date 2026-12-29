@@ -8,11 +8,12 @@ exclusively by ``public_server.py`` on port 8099.
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import qrcode
@@ -31,6 +32,7 @@ import diagnostic
 import domain_check
 import i18n
 import keys as keys_module
+import monitoring
 import pairing
 import preferences
 import security
@@ -93,7 +95,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         LANGUAGE,
         DEBUG,
     )
+    monitor.load()
+    task = asyncio.create_task(monitor.run_forever())
     yield
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
     logger.info("Dashboard stopped")
 
 
@@ -352,7 +359,22 @@ async def api_diagnostic(payload: PublicUrlTest) -> JSONResponse:
         result = await diagnostic.run(domain, info, public_pem)
     except diagnostic.DiagnosticBusy:
         return JSONResponse({"ok": False, "reason": "busy"}, status_code=429)
+    await monitor.record(domain, result)
     return JSONResponse(result)
+
+
+@app.get("/api/monitoring")
+async def api_monitoring() -> JSONResponse:
+    """State and history of the automatic checks (see monitoring.py)."""
+    return JSONResponse(await monitor.snapshot())
+
+
+@app.post("/api/monitoring/check")
+async def api_monitoring_check() -> JSONResponse:
+    reason = await monitor.check_now()
+    if reason:
+        return JSONResponse({"ok": False, "reason": reason}, status_code=409)
+    return JSONResponse({"ok": True, **await monitor.snapshot()})
 
 
 class RegistrationCheck(BaseModel):
@@ -478,6 +500,10 @@ def effective_domain(prefs: preferences.Preferences | None = None) -> str:
     """Domain saved in the dashboard, else the public_domain option."""
     prefs = prefs if prefs is not None else preferences.load()
     return prefs.domain or PUBLIC_DOMAIN
+
+
+monitor = monitoring.Monitor(
+    effective_domain, monitoring.parse_interval(os.environ.get("MONITORING_INTERVAL")))
 
 
 def _compute_public_url(domain: str) -> str:

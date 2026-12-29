@@ -767,6 +767,43 @@ def _axe_violations(page) -> list:
         ".violations.map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', '))")
 
 
+def test_monitoring_card_follows_the_publication(dashboard, page):
+    key = ec.generate_private_key(ec.SECP256R1())
+    _standalone_files(dashboard, key)
+    _open(page, dashboard.start())
+    assert "Save your public domain" in page.inner_text("#mon-status")
+    assert page.is_hidden("#btn-mon-check")
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    wait_until(page, "!document.getElementById('btn-mon-check').hidden")
+    page.click("#btn-mon-check")
+    wait_until(page, "document.getElementById('dot-mon').className.includes('--ok')")
+    assert "served correctly since" in page.inner_text("#mon-status")
+    # The same result fills the diagnostic and the guided setup.
+    assert _states(page)["verify"] == "done"
+
+    # Known again after a restart, without any new test.
+    dashboard.stop()
+    _open(page, dashboard.start())
+    wait_until(page, "document.getElementById('dot-mon').className.includes('--ok')")
+    assert _states(page)["verify"] == "done"
+    page.click("#mon-history summary")
+    assert "First successful check" in page.inner_text("#mon-events")
+
+    # The proxy goes down: one failure asks for a confirmation, with its cause.
+    dashboard.proxy_proc.terminate()
+    dashboard.proxy_proc.wait(timeout=10)
+    page.click("#btn-mon-check")
+    wait_until(page, "document.getElementById('dot-mon').className.includes('--warn')")
+    assert "second check" in page.inner_text("#mon-status")
+    assert page.is_visible("#mon-problem")
+    page.click("#lang-switch button[data-lang=fr]")
+    wait_until(page, "document.getElementById('mon-status')"
+                     ".textContent.includes('second contrôle')")
+    assert "Premier contrôle réussi" in page.inner_text("#mon-events")
+    assert page.errors == []
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_axe_audit_has_no_violations(dashboard, page, scheme):
     page.emulate_media(color_scheme=scheme)

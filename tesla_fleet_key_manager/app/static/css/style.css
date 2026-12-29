@@ -530,3 +530,15 @@ body {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
+
+/* Monitoring */
+.tfk-mon-meta { margin-top: 14px; }
+.tfk-mon-meta dd { font-family: inherit; }
+#mon-history { margin-top: 14px; }
+#mon-history summary { cursor: pointer; font-weight: 600; }
+.tfk-mon-events { list-style: none; padding: 0; margin: 10px 0; }
+.tfk-mon-events li {
+    padding: 7px 0; border-bottom: 1px solid var(--tfk-gray-100);
+    font-size: 0.88rem; overflow-wrap: anywhere;
+}
+.tfk-mon-events time { display: block; color: var(--tfk-gray-500); font-size: 0.8rem; }
