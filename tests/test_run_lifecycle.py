@@ -189,6 +189,26 @@ def test_supervisor_token_is_not_given_to_the_public_server(addon):
     assert "test-token" not in a.log
 
 
+def test_environment_kept_by_s6_overlay_is_used(addon, tmp_path):
+    """In the image, run.sh starts without the container environment (s6-overlay v3)."""
+    folder = tmp_path / "container_environment"
+    folder.mkdir()
+    (folder / "SUPERVISOR_TOKEN").write_text("s6-token")
+    (folder / "TFKM_MAX_RESTARTS").write_text("0")
+    (folder / "PATH").write_text("/nowhere")  # already set: kept
+    (folder / "not-a-name").write_text("x")
+    a = addon(TFKM_CONTAINER_ENV=str(folder))
+    a.env.pop("SUPERVISOR_TOKEN", None)
+    a.start().wait_ready()
+    public, dashboard = (Path(f"/proc/{pid}/environ").read_bytes() for pid in a.server_pids())
+    assert b"SUPERVISOR_TOKEN=s6-token" in dashboard
+    assert b"s6-token" not in public
+    assert "Supervisor API  : available" in a.log and "s6-token" not in a.log
+    os.kill(a.server_pids()[0], signal.SIGKILL)
+    assert a.wait_exit() != 0
+    assert "restarted" not in a.log
+
+
 @pytest.mark.parametrize(("options", "hours"), [({"log_level": "info"}, 6),
                                                 ({"monitoring_interval": 0}, 0)])
 def test_monitoring_interval_reaches_the_dashboard(addon, options, hours):

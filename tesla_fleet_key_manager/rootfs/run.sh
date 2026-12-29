@@ -26,6 +26,16 @@ for sig in TERM INT QUIT HUP PWR; do
 done
 trap '' USR1 USR2
 
+# s6-overlay starts the CMD with an empty environment and keeps the container's one
+# (SUPERVISOR_TOKEN, PYTHONUNBUFFERED...) as files, one per variable.
+for file in "${TFKM_CONTAINER_ENV:-/run/s6/container_environment}"/*; do
+    name="${file##*/}"
+    if [ -r "${file}" ] && [[ "${name}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && [ -z "${!name+x}" ]; then
+        export "${name}=$(<"${file}")"
+    fi
+done
+unset file name
+
 CONFIG_PATH="${TFKM_CONFIG_PATH:-/data/options.json}"
 # /config = this add-on's own folder (app_config), i.e.
 # /app_configs/<repository>_tesla_fleet_key_manager on the host.
@@ -75,6 +85,7 @@ echo "[info] Log level       : ${LOG_LEVEL}"
 echo "[info] Public domain   : ${PUBLIC_DOMAIN:-<not configured>}"
 echo "[info] Language        : ${LANGUAGE}"
 echo "[info] Monitoring      : every ${MONITORING_INTERVAL} h (0 = off)"
+echo "[info] Supervisor API  : $([ -n "${SUPERVISOR_TOKEN}" ] && echo available || echo "not available")"
 echo "[info] Debug           : ${DEBUG}"
 echo "[info] Data directory  : ${DATA_DIR}"
 echo "[info] Public endpoint : :${PUBLIC_PORT}${WELL_KNOWN_PATH}"

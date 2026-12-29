@@ -17,6 +17,9 @@ Reliability, after the first successful real installation.
   (`1.1.1.1`, else `8.8.8.8`) and checks the public address, like Tesla. Without NAT
   loopback the result is "cannot be checked from your network", which is neither an
   outage nor a notification.
+- **The Mosquitto app was never found by itself:** in the image, the app did not receive
+  the token needed to ask the Supervisor for the broker. The log now shows
+  `Supervisor API  : available` at start.
 - The check tries another address when the first one does not answer, for example an
   IPv6 address that is announced but not routed.
 - A full or read-only disk, or an unreadable standalone key file, no longer prevents Home
