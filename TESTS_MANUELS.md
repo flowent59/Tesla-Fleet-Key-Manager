@@ -1,4 +1,4 @@
-# Tests manuels avant la première release (0.2.0)
+# Tests manuels avant la première release (0.3.0)
 
 Liste à dérouler sur un Home Assistant **de test**. Elle regroupe les issues
 [#40](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/40) à
@@ -29,11 +29,11 @@ Règles :
 | Date | |
 | HA OS / Core / Supervisor | |
 | Architecture, matériel ou VM | |
-| Image de l'add-on (tag exact) | |
+| Image de l'app (tag exact) | |
 | Reverse proxy et version | |
 
 Il faut un accès **root sur l'hôte HA OS** pour les parties 2 et 3 : console de
-la VM puis `login`, ou un add-on SSH avec le mode protection désactivé (sur
+la VM puis `login`, ou une app SSH avec le mode protection désactivé (sur
 l'instance de test uniquement). Variables utilisées ensuite :
 
 ```bash
@@ -56,16 +56,18 @@ printf %s "$(openssl pkey -in /config/tesla_fleet.key -pubout)" | sha256sum | cu
 Déjà fait le 23 octobre 2026 pour `1.0.0-test.1` (commit `cf69b80`), d'après
 l'issue. **À refaire** : la version et les dépendances ont changé depuis.
 
-- [ ] Fusionner les mises à jour de dépendances et la PR 0.2.0, CI verte sur `main`.
-- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.2.0-test.<run>`.
+- [ ] Fusionner les mises à jour de dépendances et la PR 0.3.0, CI verte sur `main`.
+- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.3.0-test.<run>`.
 - [ ] Rendre le package `tesla-fleet-key-manager-test` public, puis vérifier que
-      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.2.0-test.<run>`
+      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.3.0-test.<run>`
       liste `linux/amd64` et `linux/arm64` sans être connecté à GHCR.
-- [ ] Copier le dossier `tesla_fleet_key_manager` dans `/addons` du HA de test, avec
+- [ ] Copier le dossier `tesla_fleet_key_manager` dans le dossier des apps locales du HA de test (`/addons` ou `/local_apps` selon l'outil d'accès), avec
       `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` et
-      `version: "0.2.0-test.<run>"` dans cette copie, puis installer l'add-on local.
+      `version: "0.3.0-test.<run>"` dans cette copie, puis installer l'app locale.
       L'image est téléchargée, pas construite sur place.
-- [ ] Le tableau de bord affiche `v0.2.0`.
+- [ ] Le tableau de bord affiche `v0.3.0`.
+- [ ] L'app est signalée comme expérimentale ; l'onglet Configuration affiche les options en français.
+- [ ] Journal du Supervisor : aucun avertissement citant `Tesla Fleet Key Manager` (`ha supervisor logs`).
 
 Ne pas activer `image:` dans le dépôt à ce stade.
 
@@ -89,7 +91,7 @@ Ne pas activer `image:` dans le dépôt à ce stade.
 ### Isolation
 
 - [ ] Depuis le LAN, `curl -m 5 http://$HA:8100/` : connexion impossible.
-- [ ] Depuis un autre add-on, `curl -i http://<nom d'hôte de l'add-on>:8100/api/status` : 403.
+- [ ] Depuis une autre app, `curl -i http://<nom d'hôte de l'app>:8100/api/status` : 403.
 - [ ] Depuis le LAN sur 8099 : 200 et PEM public sur `$P`, 200 et `ok` sur `/health` (décision de #63 : visible sur le LAN, bloqué par le proxy).
 - [ ] Depuis le LAN sur 8099 : 404 sur `/`, `/api/status`, `/.well-known/` et l'ancien chemin `/.well-known/appspecific/com.tesla.public-key.pem`.
 
@@ -97,8 +99,14 @@ Ne pas activer `image:` dans le dépôt à ce stade.
 
 - [ ] `docker inspect -f '{{.State.Health.Status}}' $C` : `healthy`, avec et sans clé.
 - [ ] Arrêt depuis l'interface : le journal se termine par `Stop requested (SIGTERM)` puis `Stopped`, sans erreur côté Supervisor.
-- [ ] Redémarrage de l'add-on, puis de l'hôte : même source, même empreinte.
-- [ ] Watchdog activé, `docker exec $C pkill -f public_server` : le journal indique `The public server (port 8099) exited unexpectedly`, puis l'add-on redémarre.
+- [ ] Redémarrage de l'app, puis de l'hôte : même source, même empreinte.
+- [ ] Watchdog activé, `docker exec $C pkill -f public_server` : le journal indique `The public server (port 8099) exited unexpectedly`, puis l'app redémarre.
+
+- [ ] Capacités réduites : `docker exec $C grep CapBnd /proc/1/status` affiche `00000000000405fb`. C'est le cas par défaut sur une installation neuve depuis le Supervisor 2026.12 ; sinon, activer les options puis redémarrer l'app :
+
+```bash
+ha supervisor options --feature-flag app_drop_net_raw=true --feature-flag app_reduced_capabilities=true
+```
 
 ### Changement de clé HA (instance de test, avant toute association de véhicule)
 
@@ -112,7 +120,7 @@ Ne pas activer `image:` dans le dépôt à ce stade.
 
 ## 3. AppArmor (#42)
 
-- [ ] La page de l'add-on indique AppArmor actif.
+- [ ] La page de l'app indique AppArmor actif.
 - [ ] Le parcours de la partie 2 a fonctionné sans refus inattendu. À contrôler **avant** le test suivant, qui provoque des refus volontaires :
 
 ```bash
@@ -121,7 +129,7 @@ journalctl _TRANSPORT=audit -g 'apparmor="DENIED"' | grep tesla_fleet
 
 Un simple `docker exec $C cat …` s'exécute dans le profil externe, plus large, et
 ne prouve rien. Le script suivant passe par `/healthcheck.sh`, qui entre dans le
-profil confiné de l'add-on :
+profil confiné de l'app :
 
 ```bash
 docker exec -i $C sh -c 'cat > /tmp/aa.sh' <<'EOF'
@@ -149,7 +157,7 @@ docker exec -e BASH_ENV=/tmp/aa.sh $C /healthcheck.sh; docker exec $C rm -f /tmp
 - [ ] Standalone existant, puis clé HA **différente** : état de conflit, 404 sur 8099, les deux empreintes affichées, aucune clé modifiée.
 - [ ] Choisir la source HA, puis revenir à *Automatique* : la publication reprend, puis s'arrête de nouveau. Le choix survit à un redémarrage.
 - [ ] Standalone et HA avec la **même** clé (import de la clé HA de test) : pas de conflit.
-- [ ] Mise à jour d'une image `0.2.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
+- [ ] Mise à jour d'une image `0.3.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
 
 Optionnel, proposé comme **non bloquant** : la migration depuis l'ancien code
 « 1.0.0 ». Il n'a jamais été publié et son image n'existe pas sur GHCR. La
@@ -162,9 +170,9 @@ simulation suffit :
 
 ### Mode Home Assistant
 
-- [ ] Sauvegarde partielle de l'add-on seul : l'archive ne contient pas la clé privée HA.
+- [ ] Sauvegarde partielle de l'app seule : l'archive ne contient pas la clé privée HA.
 - [ ] Sauvegarde HA complète puis restauration sur l'instance de test : `tesla_fleet.key` revient, même empreinte.
-- [ ] Désinstaller puis réinstaller l'add-on : la clé HA est retrouvée sans import.
+- [ ] Désinstaller puis réinstaller l'app : la clé HA est retrouvée sans import.
 
 ### Mode standalone
 
@@ -211,7 +219,7 @@ chaque écart avec les écrans réels, pour
 - [ ] Le lien et le QR code du tableau de bord visent `https://tesla.com/_ak/<domaine>`, comme ceux de Home Assistant.
 - [ ] Clé approuvée dans l'application Tesla et visible dans l'écran *Verrous* du véhicule.
 - [ ] Commande signée sans risque, par exemple l'appel de phares, véhicule stationné : réussie, sans erreur de signature dans le journal HA.
-- [ ] Redémarrer l'add-on puis Home Assistant : même empreinte, commande toujours fonctionnelle.
+- [ ] Redémarrer l'app puis Home Assistant : même empreinte, commande toujours fonctionnelle.
 
 ## Ensuite
 

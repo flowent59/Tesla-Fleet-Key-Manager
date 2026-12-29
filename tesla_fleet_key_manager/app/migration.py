@@ -3,7 +3,7 @@
 Up to 1.0.0 the keys lived in Home Assistant's configuration folder
 (``/config/tesla_fleet`` inside the container, with ``map: config:rw``, which
 gave the add-on write access to the whole Home Assistant configuration).
-The add-on now maps its own ``addon_config`` folder (``/config`` inside the
+The add-on now maps its own ``app_config`` folder (``/config`` inside the
 container, keys in ``/config/keys``) and Home Assistant's folder read-only at
 ``/homeassistant``, only to find these legacy files (AppArmor limits that
 mount to ``/homeassistant/tesla_fleet``).

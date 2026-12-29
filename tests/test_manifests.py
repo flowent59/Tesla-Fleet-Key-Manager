@@ -22,6 +22,23 @@ def test_options_match_schema():
     assert set(CONFIG["options"]) <= set(CONFIG["schema"])
 
 
+def test_option_translations_cover_every_option_and_port():
+    """Configuration tab of Home Assistant: same keys in every language."""
+    paths = sorted((ADDON_DIR / "translations").glob("*.yaml"))
+    assert [p.stem for p in paths] == ["en", "fr"]
+    for path in paths:
+        translation = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert set(translation) == {"configuration", "network"}, path.name
+        assert set(translation["configuration"]) == set(CONFIG["schema"]), path.name
+        assert set(translation["network"]) == set(CONFIG["ports"]), path.name
+        for option in translation["configuration"].values():
+            assert option["name"] and option["description"], path.name
+
+
+def test_marked_experimental_below_1_0_0():
+    assert (CONFIG.get("stage") == "experimental") == CONFIG["version"].startswith("0.")
+
+
 def test_ingress_port_is_not_published():
     published = {str(p).split("/")[0] for p in CONFIG.get("ports", {})}
     assert str(CONFIG["ingress_port"]) not in published
@@ -49,6 +66,7 @@ def test_arch_lists_are_consistent():
     """config.yaml, Dockerfile label and the CI build matrix announce the same arches."""
     dockerfile = (ADDON_DIR / "Dockerfile").read_text(encoding="utf-8")
     assert 'io.hass.arch="${BUILD_ARCH}"' in dockerfile
+    assert 'io.hass.type="app"' in dockerfile
     platforms = {"amd64": "linux/amd64", "aarch64": "linux/arm64"}
     for workflow, job in (("build.yml", "docker-build"), ("release.yml", "build")):
         matrix = _workflow(workflow)["jobs"][job]["strategy"]["matrix"]["include"]

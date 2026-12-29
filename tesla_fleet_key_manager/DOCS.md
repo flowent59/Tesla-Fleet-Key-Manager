@@ -2,13 +2,13 @@
 
 ## Overview
 
-This add-on provides everything needed to satisfy Tesla's Fleet API **public key hosting** requirement:
+This app provides everything needed to satisfy Tesla's Fleet API **public key hosting** requirement:
 
 1. Reads Home Assistant Tesla Fleet's `config/tesla_fleet.key` in read-only mode
    and derives its EC prime256v1 public key in memory. The private key stays
    owned by Home Assistant.
 2. Keeps an advanced standalone mode that generates and stores its own pair in
-   `/addon_configs/<repository>_tesla_fleet_key_manager/keys/`.
+   `/app_configs/<repository>_tesla_fleet_key_manager/keys/`.
 3. Exposes the public key on `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` (port **8099**).
 4. Provides a Home Assistant **ingress** dashboard (port **8100**) with full UI, QR code and tests.
 
@@ -28,13 +28,13 @@ again. Selecting **Automatic** restores the safe conflict stop; selecting the
 previous source rolls back publication to that source. Neither pair is deleted
 or overwritten by these choices, and the choice survives a restart. A corrupt
 standalone pair still needs repair or restoration before it can be published.
-If either source changes while the decision is open, the add-on rejects that
+If either source changes while the decision is open, the app rejects that
 choice and asks you to review the new fingerprints.
 
 In HA mode, generation, rotation,
 import, repair and backup/restore actions are unavailable. A change to the HA
 key's public fingerprint is flagged until acknowledged; recheck the public URL,
-Tesla registration and vehicle pairing. The add-on's backups contain only
+Tesla registration and vehicle pairing. The app's backups contain only
 standalone key material. HA OS owns backup and restoration of `tesla_fleet.key`.
 
 The read-only Home Assistant configuration mount permits access to the exact
@@ -52,12 +52,12 @@ key**, **reverse proxy**, **public URL check**, **finish the HA config flow**,
 [current Home Assistant Tesla Fleet guide](https://www.home-assistant.io/integrations/tesla_fleet/)
 for Allowed Origin, Redirect URI, scopes and config-flow details. Enter Client
 ID and Client Secret only into Home Assistant Application Credentials. This
-add-on does not collect or store them.
+app does not collect or store them.
 
 The first-run dashboard does not offer key generation as the normal next step.
 Select **Standalone (advanced)** explicitly to reveal generation, import,
 rotation, repair and local backups. This mode is for an independent Fleet API
-application or one that shares the add-on's private key; it creates a separate
+application or one that shares the app's private key; it creates a separate
 secret and is not the normal HA Tesla Fleet setup. Existing standalone keys
 remain intact and available after selecting this mode.
 
@@ -66,16 +66,16 @@ private-key owner, publication check and Tesla state. The optional partner-token
 registration check is folded under advanced tools; Home Assistant normally
 performs partner registration in its own config flow.
 
-A step is marked *done* only from what the add-on can actually see: the proxy
+A step is marked *done* only from what the app can actually see: the proxy
 and the check come from the last **Test public URL** run for the current key
 and domain (changing either resets them). Tesla registration can be confirmed
 through the optional advanced check; developer setup, HA config-flow completion,
-vehicle pairing and signed commands cannot be verified by this add-on.
+vehicle pairing and signed commands cannot be verified by this app.
 
 The public domain saved with **Save** and the language picked with EN/FR are
 kept in `preferences.json`, next to the key folder
-(`/addon_configs/<repository>_tesla_fleet_key_manager/preferences.json`), so they
-survive a restart and are included in the add-on backups. The add-on options
+(`/app_configs/<repository>_tesla_fleet_key_manager/preferences.json`), so they
+survive a restart and are included in the app backups. The app options
 are never modified. Which value is used:
 
 - domain: the one saved in the dashboard, else the `public_domain` option
@@ -86,7 +86,7 @@ are never modified. Which value is used:
 ### Languages and accessibility
 
 The dashboard is available in English and French. Home Assistant does not tell
-add-ons which language its user chose, so in `auto` mode the browser's
+apps which language its user chose, so in `auto` mode the browser's
 preferred languages are used, in order of preference (`Accept-Language`,
 weights included), and English when none is supported. Switching language
 redraws everything on the page, including results already displayed; dates are
@@ -110,7 +110,7 @@ Port 8099 answers **only** the Tesla well-known path and `/health`; every other
 path returns `404`. Port 8100 (key generation and rotation) is never published
 and rejects every connection that does not come from the Home Assistant
 Supervisor Ingress proxy (`172.30.32.2`), as required by the Home Assistant
-add-on guidelines. Do **not** point a reverse proxy at port 8100.
+app guidelines. Do **not** point a reverse proxy at port 8100.
 
 ## Options
 
@@ -137,7 +137,7 @@ change the log verbosity: use `log_level` for that. Leave it off.
 
 ## Reverse proxy
 
-The add-on does not terminate TLS. Prefer a **dedicated hostname** for Tesla's
+The app does not terminate TLS. Prefer a **dedicated hostname** for Tesla's
 public key, separate from the Home Assistant hostname. On that hostname, the
 reverse proxy must publish **one path only**:
 
@@ -151,7 +151,7 @@ Rules that apply to every proxy:
   (no prefix stripping, no rewrite). Do not publish `/.well-known/appspecific/`
   as a whole, `/` or port 8100.
 - **Default deny.** Every other path on the dedicated hostname returns `404`;
-  it must not fall through to Home Assistant, the add-on's `/health`, or another
+  it must not fall through to Home Assistant, the app's `/health`, or another
   proxy router. This does not prevent direct LAN access to host port 8099; see
   [Security](../SECURITY.md).
 - **HTTPS with a valid public certificate** (Let's Encrypt or similar) on the
@@ -160,14 +160,14 @@ Rules that apply to every proxy:
   challenge, and no cache** on this path: Tesla's servers must get the PEM
   directly with `200`. An HTTP→HTTPS redirect on port 80 is fine.
 - **Upstream address:** use the IP address of your Home Assistant host
-  (`192.168.1.10` in the examples) and port `8099`, which the add-on publishes
+  (`192.168.1.10` in the examples) and port `8099`, which the app publishes
   on the host. The `homeassistant` host name only resolves for containers on
   the Home Assistant internal network.
 
 The snippets below are the files in
 [`app/proxy_examples/`](app/proxy_examples), also shown in the dashboard. The CI
 runs each of them through the real proxy and checks that the official path
-returns the exact PEM and that every other tested path (add-on API, health,
+returns the exact PEM and that every other tested path (app API, health,
 traversal, legacy path…) returns `404`.
 
 ### Nginx / Nginx Proxy Manager / NPMPlus
@@ -222,7 +222,7 @@ tesla-key.example.com {
 ```
 
 Use `handle` and **not** `handle_path`: `handle_path` strips the matched
-prefix, so the add-on would receive the wrong path and answer `404`.
+prefix, so the app would receive the wrong path and answer `404`.
 
 ### Traefik
 
@@ -307,11 +307,11 @@ You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY--
 | Step | Checks | Typical failures |
 |------|--------|------------------|
 | Local key pair | the key is a healthy P-256 pair | no key, damaged file |
-| Add-on public endpoint | the add-on's own server (port 8099) serves that key | add-on not started properly |
+| App public endpoint | the app's own server (port 8099) serves that key | app not started properly |
 | Domain | a public host name | port, path, IP address, `.local` name |
 | DNS resolution | the domain resolves, only to public addresses | no record, split DNS |
 | HTTPS certificate | valid for the domain, trusted, not expired (warning under 14 days) | expired, wrong name, self-signed or incomplete chain |
-| HTTP response | `GET` of the Tesla path answers `200`, without redirect | 404 (proxy path), 401/403 (authentication, WAF, Cloudflare bot protection), 502/504 (proxy cannot reach the add-on), redirect |
+| HTTP response | `GET` of the Tesla path answers `200`, without redirect | 404 (proxy path), 401/403 (authentication, WAF, Cloudflare bot protection), 502/504 (proxy cannot reach the app), redirect |
 | Content type | a PEM-compatible type (warning only) | HTML page |
 | Published key | the body is a P-256 public key **identical** (cryptographically) to yours | old key, another instance, HTML |
 
@@ -326,7 +326,7 @@ that the key is visible from the Internet: confirm with `curl` from outside
 
 ### What the dashboard test accepts
 
-The **Test public URL** button makes the add-on itself fetch your URL, so the
+The **Test public URL** button makes the app itself fetch your URL, so the
 input is checked strictly to prevent it from being abused to reach your
 internal network (SSRF):
 
@@ -372,7 +372,7 @@ token in Key Manager is never a setup error.
   (for Home Assistant's integration, the one it tells you).
 - **Scopes**: those your client needs (vehicle data, commands…).
 - Keep the **client ID** and **client secret**. The client secret is a
-  password: never paste it in this add-on, a ticket or a log.
+  password: never paste it in this app, a ticket or a log.
 
 ### 2. Host and check the key
 
@@ -417,7 +417,7 @@ Registration is per region: register in each region where your users are.
 
 A partner token is obtained with the application's own credentials
 (`client_credentials`), for **one region** (the `audience`). Run this on your
-computer, not in the add-on; `read -s` keeps the secret out of the screen and
+computer, not in the app; `read -s` keeps the secret out of the screen and
 of the shell history:
 
 ```bash
@@ -456,7 +456,7 @@ curl -fsS "$AUDIENCE/api/1/partner_accounts/public_key?domain=tesla-key.example.
 ```
 
 or in the dashboard, open **Tesla registration → Advanced diagnostic**: choose the region,
-paste the token and click **Check with Tesla**. The add-on makes that single
+paste the token and click **Check with Tesla**. The app makes that single
 `GET` call to the official server of the region and compares the returned key
 with yours (cryptographically):
 
@@ -491,7 +491,7 @@ authorisation of your application (not verifiable here) and approval by the
 owner or an authorised driver in the Tesla app. The link is not offered while a
 known prerequisite is not met: no key, no saved domain, invalid VIN, or Tesla
 reporting another key. A diagnostic that found no registration is a snapshot:
-complete the Home Assistant flow and retry the check if needed. The add-on never
+complete the Home Assistant flow and retry the check if needed. The app never
 asks for your Tesla password.
 
 The other QR code of the dashboard opens the **public key URL** (to test it from
@@ -512,9 +512,11 @@ a phone on mobile data): it is not a pairing link.
 
 ## Key storage and integrity
 
-Files in the add-on's folder, `/addon_configs/<repository>_tesla_fleet_key_manager/keys/` on the host
-(`/config/keys/` inside the add-on; `<repository>` is `local` for a local
-install, otherwise a hash of the repository URL):
+Files in the app's folder, `/app_configs/<repository>_tesla_fleet_key_manager/keys/` on the host
+(`/config/keys/` inside the app; `<repository>` is `local` for a local
+install, otherwise a hash of the repository URL). Before Supervisor 2026.07 the
+host folder was named `/addon_configs/`; the Supervisor renames it itself, and
+some tools may still show the old name:
 
 | File | Mode | Content |
 | --- | --- | --- |
@@ -522,7 +524,7 @@ install, otherwise a hash of the repository URL):
 | `public.pem` | `0644` | the public key derived from it (what Tesla downloads) |
 | `key_meta.json` | `0600` | fingerprint and creation date (no key material) |
 
-The add-on checks the pair every time it is used and reports one state:
+The app checks the pair every time it is used and reports one state:
 
 | State | Meaning | What you can do |
 | --- | --- | --- |
@@ -537,7 +539,7 @@ Except in `ok`, **nothing is published** on the Tesla path, and **Generate
 key** never overwrites existing key material.
 
 Writes are transactional: the new files are written and flushed next to the
-old ones, then switched after a commit marker. If the add-on or the host stops
+old ones, then switched after a commit marker. If the app or the host stops
 in the middle, the next start either restores the previous pair or completes
 the new one, never a mix of both. Both servers share a lock, so a request never
 sees a pair being replaced. At start-up the private key permissions are reset
@@ -547,7 +549,7 @@ creation date recorded once (from the file date).
 ## Upgrading from 1.0.0 (key location and permissions)
 
 "1.0.0" is the number of the initial code, which was never released. The
-numbering then restarted at 0.2.0, so 0.2.0 is **newer** than 1.0.0. Back up
+numbering then restarted at 0.2.0, so every 0.x version is **newer** than 1.0.0. Back up
 Home Assistant, uninstall 1.0.0, then install the current version.
 
 1.0.0 stored the keys in Home Assistant's configuration folder
@@ -555,25 +557,25 @@ Home Assistant, uninstall 1.0.0, then install the current version.
 Home Assistant configuration, plus Supervisor and Home Assistant API access
 that it never used.
 
-The add-on now:
+The app now:
 
-- stores the keys in **its own folder** (`addon_config`, read-write);
+- stores the keys in **its own folder** (`app_config`, read-write);
 - maps Home Assistant's configuration **read-only**, and its AppArmor profile
   only lets it read `tesla_fleet.key` and the legacy `tesla_fleet` folder there;
 - no longer requests `hassio_api`, `homeassistant_api` or the `ssl` folder;
-- requires Home Assistant **2023.11** or later (for `addon_config`).
+- requires **Supervisor 2026.07.1** or later (for `app_config`).
 
 At every start, before the servers run, a migration step checks
-`/config/tesla_fleet/` (seen read-only by the add-on):
+`/config/tesla_fleet/` (seen read-only by the app):
 
 - no legacy keys → nothing to do;
-- the add-on folder has no key yet → the legacy files are copied with the key
+- the app folder has no key yet → the legacy files are copied with the key
   store transaction, compared byte for byte, and the creation date is kept
   (fingerprint unchanged: nothing to pair again);
-- the same key is already in the add-on folder → nothing to do;
+- the same key is already in the app folder → nothing to do;
 - a **different** key is already there → nothing is changed, a warning is
   logged;
-- the copy fails → the add-on **stops** (rather than starting without your key
+- the copy fails → the app **stops** (rather than starting without your key
   and letting you generate a new one), nothing is deleted.
 
 The legacy folder is **never modified**. Once the dashboard shows your usual
@@ -581,9 +583,9 @@ fingerprint, you can delete `/config/tesla_fleet/` yourself (File editor,
 Samba, SSH). Until then it is your rollback copy: reinstalling 1.0.0 would use
 it as before.
 
-Home Assistant backups that include this add-on also include its folder, hence
+Home Assistant backups that include this app also include its folder, hence
 the keys and their backups: protect your Home Assistant backups (they contain
-the private key). Restoring such a backup restores the keys with the add-on.
+the private key). Restoring such a backup restores the keys with the app.
 
 ## Importing an existing key pair
 
@@ -608,7 +610,7 @@ shown: it must be the key your Tesla application was registered with.
 Replacing a key asks for the same typed confirmation as a rotation and backs
 the current key up first (reason *before import*), so it can be restored.
 Importing the key already in use changes nothing. The private key is read by
-your browser and sent only to the add-on through Ingress; it is never
+your browser and sent only to the app through Ingress; it is never
 displayed, logged, returned by the API or kept in the page.
 
 ## Changing the key, backups and restore
@@ -621,7 +623,7 @@ The API refuses a rotation that does not name the current key's fingerprint
 (`POST /api/key/regenerate` with `{"confirm": "<fingerprint>"}`), so an old
 page or a double click cannot replace a key by accident.
 
-Before every key change or restore, the add-on writes a **backup** to
+Before every key change or restore, the app writes a **backup** to
 `keys/backups/<date>-<fingerprint>/` (folder `0700`, files
 `0600`), reads it back and verifies it. If the backup cannot be written,
 **nothing is changed**. The last 5 backups are kept; you can also create one
@@ -633,19 +635,19 @@ first, and puts the old pair back with its original creation date: the
 fingerprint is identical, so a vehicle paired with that key works again as
 soon as it is published.
 
-Backups never leave the Home Assistant host through the add-on (no download
-or public route). They are included in Home Assistant backups of this add-on:
+Backups never leave the Home Assistant host through the app (no download
+or public route). They are included in Home Assistant backups of this app:
 protect those accordingly.
 
-### Offline restore (add-on not running)
+### Offline restore (app not running)
 
-1. Stop the add-on.
-2. In `/addon_configs/<repository>_tesla_fleet_key_manager/keys/backups/`, pick the folder whose name ends
+1. Stop the app.
+2. In `/app_configs/<repository>_tesla_fleet_key_manager/keys/backups/`, pick the folder whose name ends
    with the fingerprint you want.
 3. Copy its `private.pem` and `public.pem` over `keys/private.pem` and
    `keys/public.pem`; keep `private.pem` in mode `0600` (`chmod 600`).
 4. Delete `keys/key_meta.json` (it is rebuilt from the file date).
-5. Start the add-on: the dashboard must show state `ok` and the expected
+5. Start the app: the dashboard must show state `ok` and the expected
    fingerprint. Any inconsistency is reported and nothing is published.
 
 An encrypted export of the key (to store it outside Home Assistant) is not
@@ -657,7 +659,7 @@ provided yet; it would be a separate feature.
 - `public.pem` is served **read-only**.
 - The public endpoint enforces `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - No authentication and no redirects on the public path (Tesla requirement).
-- The dashboard only runs code shipped with the add-on: it is served with a strict
+- The dashboard only runs code shipped with the app: it is served with a strict
   `Content-Security-Policy` (`script-src 'self'`, `style-src 'self'`: no inline
   script or style, no third-party origin), and automated tests fail if an
   external script or stylesheet, or an inline style, is added.
@@ -695,41 +697,41 @@ Every response carries them, including errors (`403`, `404`, `413`, `500`).
 ### Threat model
 
 The [security model](../SECURITY.md) covers Internet and LAN clients, other
-add-ons, a compromised HA administrator or host, proxy mistakes, backups,
+apps, a compromised HA administrator or host, proxy mistakes, backups,
 key substitution and the software supply chain. In particular, `/health`
 remains available on direct port 8099 for the Docker health check and must
 be blocked by the recommended public proxy.
 
 ## Operation: start, stop and health
 
-What happens when the add-on runs, and what to look for in its log:
+What happens when the app runs, and what to look for in its log:
 
 1. **Start.** Options are read, the key folder is created (`0700`) and keys
    created by 1.0.0 are migrated if needed. Both servers are then started and
-   the add-on waits until both answer; the log then shows
+   the app waits until both answer; the log then shows
    `[info] Ready: public endpoint on :8099, dashboard on :8100`.
    If a server cannot start (port already in use, error at start-up), or if
-   they do not answer within 60 seconds, the add-on stops with an error
+   they do not answer within 60 seconds, the app stops with an error
    instead of running half-way.
 2. **Health.** A Docker health check runs every 15 seconds inside the
    container: the public server must answer `/health` and the dashboard
    `/api/health`. It only tells whether the servers answer; it never depends
    on the key. A missing or damaged key is shown in the dashboard and does not
-   make the add-on unhealthy. The dashboard answers `/api/health` to the
+   make the app unhealthy. The dashboard answers `/api/health` to the
    container itself (loopback) only; every other page stays reserved to Ingress.
 3. **Failure.** If one server stops on its own (crash, killed…), the log
    names it (`The public server (port 8099) exited unexpectedly`), the other
-   one is stopped and the add-on exits with an error code: Home Assistant
+   one is stopped and the app exits with an error code: Home Assistant
    shows it as failed rather than silently half-running.
 4. **Stop.** On *Stop*, *Restart*, an update or a Home Assistant shutdown,
    both servers are stopped (log: `Stop requested (SIGTERM)` then `Stopped`)
-   and the add-on exits with code `0`. A server that does not stop within
+   and the app exits with code `0`. A server that does not stop within
    5 seconds is killed.
 
-**Watchdog.** Enable the *Watchdog* toggle on the add-on's *Info* page to let
-the Supervisor restart the add-on automatically when it fails (step 3) or
+**Watchdog.** Enable the *Watchdog* toggle on the app's *Info* page to let
+the Supervisor restart the app automatically when it fails (step 3) or
 stays unhealthy (step 2). Tesla fetches the public key when you register or
-pair, so an add-on that silently stopped would break those steps.
+pair, so an app that silently stopped would break those steps.
 
 Log levels: `trace` and `debug` are the same for the servers (`debug`),
 `notice` behaves like `info`, `fatal` like `critical`.
@@ -741,10 +743,10 @@ Log levels: `trace` and `debug` are the same for the servers (`debug`),
 | `Test public URL` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
 | `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
 | `404 Public key not generated yet` on the public URL | The Home Assistant flow has not created `config/tesla_fleet.key` yet, or no source is publishable | Complete the HA flow through region selection, then inspect the source panel; generate a pair only in explicit Standalone mode |
-| Add-on stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |
-| Add-on stops with "exited unexpectedly" | one of the two servers crashed | Read the lines above it in the log; enable the *Watchdog* to restart automatically |
-| Add-on stops with "did not answer within 60s" | the servers started but never answered (very slow storage or CPU) | Restart the add-on; report the log if it persists |
-| *Unhealthy* in the add-on info | a server no longer answers `/health` | Restart the add-on (automatic with the *Watchdog*); report the log |
+| App stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |
+| App stops with "exited unexpectedly" | one of the two servers crashed | Read the lines above it in the log; enable the *Watchdog* to restart automatically |
+| App stops with "did not answer within 60s" | the servers started but never answered (very slow storage or CPU) | Restart the app; report the log if it persists |
+| *Unhealthy* in the app info | a server no longer answers `/health` | Restart the app (automatic with the *Watchdog*); report the log |
 | AppArmor denial in the host log | a path the profile does not allow | Report it with the `journalctl _TRANSPORT="audit" -g apparmor` line |
 
 ## Changelog

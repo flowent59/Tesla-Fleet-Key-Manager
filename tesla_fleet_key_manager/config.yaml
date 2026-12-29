@@ -1,6 +1,6 @@
 ---
 name: "Tesla Fleet Key Manager"
-version: "0.2.0"
+version: "0.3.0"
 slug: "tesla_fleet_key_manager"
 description: "Publish and verify Home Assistant's Tesla Fleet public key; advanced standalone mode available."
 url: "https://github.com/flowent59/Tesla-Fleet-Key-Manager"
@@ -8,15 +8,19 @@ arch:
   - amd64
   - aarch64
 init: false
-# Least privilege: the add-on's own folder (keys) read-write, and Home Assistant's
+# Not validated on a real installation yet (TESTS_MANUELS.md): remove for 1.0.0.
+stage: experimental
+# Least privilege: the app's own folder (keys) read-write, and Home Assistant's
 # configuration read-only, to read Tesla Fleet HA's exact key and migrate
 # keys created by 1.0.0 from /homeassistant/tesla_fleet.
 map:
-  - type: addon_config
+  - type: app_config
     read_only: false
   - type: homeassistant_config
     read_only: true
-# `addon_config` / `homeassistant_config` mappings need Home Assistant 2023.11+.
+# `app_config` needs Supervisor 2026.07.1+ (it replaces the deprecated
+# `addon_config`; same folder). `homeassistant` below is the minimum Core version:
+# the manifest has no field for a minimum Supervisor version.
 homeassistant: "2023.11.0"
 ports:
   8099/tcp: 8099
@@ -39,7 +43,7 @@ schema:
   public_domain: "str?"
   language: "list(auto|en|fr)"
   debug: "bool"
-# No `image:` yet: the Supervisor builds the add-on locally from the Dockerfile.
+# No `image:` yet: the Supervisor builds the app locally from the Dockerfile.
 # Declaring the GHCR image before it is published would make every
 # installation fail. Add it back once a release has been published and
 # validated (see RELEASING.md). Multi-arch manifest, no {arch} placeholder:

@@ -13,21 +13,21 @@ be extracted or sent over a network ([virtual key guide](https://developer.tesla
 | Boundary | Access and protection | Limit |
 | --- | --- | --- |
 | Internet to reverse proxy | Recommended dedicated hostname, valid HTTPS, exact Tesla path only, all other paths `404`. No challenge, authentication or cache on the Tesla path. | The operator controls DNS, certificate and proxy rules; a wrong or additional rule can expose other services. |
-| Proxy or LAN to add-on port 8099 | Only `GET` of the public PEM and `GET /health` exist. Other paths have no handler; other methods are rejected. Responses have no CORS and no-store headers. | Port 8099 is published on the HA host and may be reachable directly from the LAN. `/health` reports only `ok`; it is kept for the container health check and blocked by the recommended public proxy. Firewall this port if the LAN is untrusted. |
+| Proxy or LAN to app port 8099 | Only `GET` of the public PEM and `GET /health` exist. Other paths have no handler; other methods are rejected. Responses have no CORS and no-store headers. | Port 8099 is published on the HA host and may be reachable directly from the LAN. `/health` reports only `ok`; it is kept for the container health check and blocked by the recommended public proxy. Firewall this port if the LAN is untrusted. |
 | Home Assistant Ingress to port 8100 | Dashboard and mutation APIs require a TCP peer from Supervisor Ingress; port 8100 is not published on the host. Forwarded IP headers are ignored. | A compromised HA administrator or a container able to spoof the Supervisor address is outside this boundary. HA controls authentication and panel access. |
-| Add-on to HA configuration | `homeassistant_config` is mounted read-only; AppArmor grants read access to `/homeassistant/tesla_fleet.key` and legacy migration paths, not general HA config access. The HA private key is parsed in memory and never copied to add-on storage or internal backups. | HA and its own backups still own and may contain the HA key. AppArmor must be checked in enforcing mode on a real HA OS installation (#67). |
-| Add-on storage | Standalone private keys and backups are confined to `/config/keys`, with `0600` private files and a `0700` directory. Key source metadata stores public fingerprints, not HA private material. | Anyone with host or HA backup access to standalone storage can obtain the standalone key. |
+| App to HA configuration | `homeassistant_config` is mounted read-only; AppArmor grants read access to `/homeassistant/tesla_fleet.key` and legacy migration paths, not general HA config access. The HA private key is parsed in memory and never copied to app storage or internal backups. | HA and its own backups still own and may contain the HA key. AppArmor must be checked in enforcing mode on a real HA OS installation (#67). |
+| App storage | Standalone private keys and backups are confined to `/config/keys`, with `0600` private files and a `0700` directory. Key source metadata stores public fingerprints, not HA private material. | Anyone with host or HA backup access to standalone storage can obtain the standalone key. |
 
 ## Threats and responses
 
 | Threat | Response and remaining risk |
 | --- | --- |
 | Anonymous Internet client requests the dashboard, another URL, or an error | Exact proxy routing and a `404` fallback on a dedicated hostname; the public server has no admin route. A proxy mistake can bypass this routing, so test `/`, `/health` and `/api/status` from outside. |
-| LAN client or another add-on requests 8099 or 8100 | 8099 exposes the public PEM and health text to the LAN. 8100 is not host-published and rejects peers other than Ingress. Host-network compromise or address spoofing cannot be ruled out by an HTTP header check. |
+| LAN client or another app requests 8099 or 8100 | 8099 exposes the public PEM and health text to the LAN. 8100 is not host-published and rejects peers other than Ingress. Host-network compromise or address spoofing cannot be ruled out by an HTTP header check. |
 | Reverse proxy is configured with a broad path, an auth challenge, cache, or redirect | Tested Nginx, Caddy, Traefik and cloudflared examples route only the exact path; the smoke tests check other paths and the PEM bytes. A real proxy, CDN and external network still require the checks in #67. |
 | HA key is replaced or a different standalone key already exists | Public fingerprints are compared. A differing pair stops automatic publication until a choice is made; an HA key change updates the published PEM and marks prior validation as stale. A host or HA administrator who controls the key can still replace it. |
-| A private key or Tesla token enters a response, log, diagnostic, or backup | The HA key is never serialized or backed up by the add-on; generated private data stays on the standalone side. Error responses omit exception details; tests cover API, HTML, logs, diagnostics and public routes. Optional Tesla tokens are used for a single check and are not persisted. A compromised browser or HA administrator can still read data that they enter. |
-| HA backup or another add-on is compromised | HA backups may include HA's own key; secure and encrypt them according to HA policy. The add-on cannot protect secrets already accessible to a compromised HA host, Supervisor or privileged container. |
+| A private key or Tesla token enters a response, log, diagnostic, or backup | The HA key is never serialized or backed up by the app; generated private data stays on the standalone side. Error responses omit exception details; tests cover API, HTML, logs, diagnostics and public routes. Optional Tesla tokens are used for a single check and are not persisted. A compromised browser or HA administrator can still read data that they enter. |
+| HA backup or another app is compromised | HA backups may include HA's own key; secure and encrypt them according to HA policy. The app cannot protect secrets already accessible to a compromised HA host, Supervisor or privileged container. |
 | GitHub workflow, dependency or base image is compromised | CI uses read-only permissions, pinned Actions, a pinned Python dependency lock audited with `pip-audit`, a digest-pinned HA base image and separate release publishing permissions. Both architectures are smoke-tested before publication. Upstream, registry and maintainer compromise remain possible. Review dependency and base-image updates before installing. |
 
 ## Deployment checks
@@ -40,12 +40,12 @@ be extracted or sent over a network ([virtual key guide](https://developer.tesla
 3. Confirm the public fingerprint shown in the dashboard matches the HA key.
    After a key change, repeat the comparison before Tesla registration or
    vehicle pairing.
-4. Keep HA, add-ons, reverse proxy and backups updated and restrict access to
+4. Keep HA, apps, reverse proxy and backups updated and restrict access to
    HA administrators and the host. Follow the real HA OS checklist in #67 for
    AppArmor, migrations and network tests.
 
 Using the main Home Assistant hostname is supported when a dedicated one is
-unavailable. The exact Tesla path can be routed to the add-on there, but the
+unavailable. The exact Tesla path can be routed to the app there, but the
 other paths continue to expose whatever that hostname already serves, usually
 Home Assistant. That deployment has a wider public surface and does not meet
 the dedicated hostname isolation described above.

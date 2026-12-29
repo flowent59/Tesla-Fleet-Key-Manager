@@ -1,0 +1,21 @@
+# Libellés de l'onglet Configuration de l'app dans Home Assistant (textes du tableau de bord : app/translations/).
+configuration:
+  log_level:
+    name: Niveau de journalisation
+    description: Quantité de détails écrits dans le journal de l'app.
+  public_domain:
+    name: Domaine public
+    description: >-
+      Nom d'hôte qui sert la clé publique à Tesla, sans https:// ni chemin,
+      par exemple tesla-key.example.com. Un domaine enregistré dans le tableau de bord est prioritaire.
+  language:
+    name: Langue du tableau de bord
+    description: >-
+      « auto » suit le navigateur. Une langue choisie dans le tableau de bord est prioritaire.
+  debug:
+    name: Exposer le schéma de l'API
+    description: >-
+      Sert le schéma OpenAPI de l'API du tableau de bord, via Home Assistant uniquement.
+      Ne change pas le niveau de journalisation. À laisser désactivé.
+network:
+  8099/tcp: Clé publique pour Tesla (HTTP, derrière votre reverse proxy HTTPS)

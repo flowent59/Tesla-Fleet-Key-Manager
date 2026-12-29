@@ -33,7 +33,7 @@ La **clé privée** `config/tesla_fleet.key` appartient à Home Assistant et
 reste secrète. Le gestionnaire y accède en lecture seule pour dériver le
 **PEM public**, qui doit être accessible sur Internet à
 `https://<domaine>/.well-known/appspecific/com.tesla.3p.public-key.pem`.
-Le reverse proxy fournit HTTPS et le certificat ; le port 8099 de l'add-on
+Le reverse proxy fournit HTTPS et le certificat ; le port 8099 de l'app
 sert seulement le PEM et `/health` en HTTP. Le tableau de bord administratif
 est réservé à Ingress. Après publication, Home Assistant effectue
 l'enregistrement partenaire auprès de Tesla, puis l'utilisateur associe la
@@ -44,7 +44,7 @@ impose une clé P-256 et ce chemin exact.
 ## 1. Réunir les prérequis
 
 - Home Assistant OS avec la boutique **Apps** (anciennement « add-ons »),
-  version **2023.11 ou plus récente**. L'application est publiée pour
+  avec le **Supervisor 2026.07.1 ou plus récent**. L'application est publiée pour
   **amd64** et **aarch64**. Les autres types d'installation HA n'ont pas
   forcément accès à la boutique Apps.
 - Compte Tesla dont l'adresse e-mail est vérifiée et accès au
@@ -65,7 +65,7 @@ Choisissez de préférence un hôte dédié, par exemple
 `tesla-key.example.com`. Dans le DNS public, pointez ses enregistrements A
 et, si présent, AAAA vers l'entrée de votre proxy ou tunnel. Le certificat doit
 couvrir ce nom. Configurez le proxy pour que **seul** le chemin PEM soit
-transmis à l'add-on ; `/`, `/health`, `/api/status` et tous les autres
+transmis à l'app ; `/`, `/health`, `/api/status` et tous les autres
 chemins doivent renvoyer 404 sur cet hôte.
 
 L'`Allowed Origin URL` de l'application Tesla doit inclure l'origine HTTPS
@@ -127,7 +127,7 @@ consultez les [limites de sécurité](SECURITY.md).
    automatique, l'absence de clé Home Assistant est normale à ce stade. Ne
    générez pas une paire Standalone pour « corriger » cet état.
 4. Saisissez et enregistrez le domaine public choisi à l'étape 2. Si l'option
-   `public_domain` est déjà renseignée dans la configuration de l'add-on,
+   `public_domain` est déjà renseignée dans la configuration de l'app,
    elle sert de valeur par défaut ; un domaine enregistré dans l'interface
    prévaut.
 
@@ -152,8 +152,8 @@ consultez les [limites de sécurité](SECURITY.md).
    formulaire de reprise du flow ; il affiche le PEM et l'URL attendus.
 
 Le flow HA peut afficher le PEM public à copier vers un hébergement classique.
-Avec cet add-on, il est déjà dérivé et servi automatiquement : **n'importez
-pas** la clé privée HA dans l'add-on et ne copiez pas le PEM manuellement.
+Avec cette app, il est déjà dérivé et servi automatiquement : **n'importez
+pas** la clé privée HA dans l'app et ne copiez pas le PEM manuellement.
 
 ## 6. Vérifier la source de clé
 
@@ -175,7 +175,7 @@ publication, de l'enregistrement et de l'association.
 
 ## 7. Configurer le reverse proxy
 
-L'add-on ne termine pas TLS. Pour un hôte dédié, publiez un certificat HTTPS
+L'app ne termine pas TLS. Pour un hôte dédié, publiez un certificat HTTPS
 valide et faites suivre **uniquement**
 `/.well-known/appspecific/com.tesla.3p.public-key.pem` vers
 `http://192.168.1.10:8099`, sans modifier le chemin. Ne transmettez jamais
@@ -395,7 +395,7 @@ Réservé à une application Fleet API indépendante ou à un système de signat
 qui utilise **exactement la même clé privée** que le gestionnaire. Dans le
 tableau de bord, choisissez explicitement **Standalone (advanced)** pour
 générer ou importer une paire P-256. Sa clé privée est stockée dans
-`/addon_configs/<repository>_tesla_fleet_key_manager/keys/private.pem`
+`/app_configs/<repository>_tesla_fleet_key_manager/keys/private.pem`
 (`0600`), séparément de `config/tesla_fleet.key`. Home Assistant Tesla Fleet
 ne signe pas automatiquement avec cette paire : ne l'utilisez pas comme
 raccourci du parcours normal. Avant un import, comparez l'empreinte de la
@@ -413,7 +413,7 @@ détaillent les validations et les confirmations demandées.
 ## Sécurité
 
 La clé publique est destinée à être lue par Tesla et n'est pas un secret.
-La clé privée HA reste dans sa configuration ; l'add-on peut la **lire** mais
+La clé privée HA reste dans sa configuration ; l'app peut la **lire** mais
 ne l'écrit pas et ne la sert pas. Le port 8100 ne doit jamais être publié
 hors Ingress ; le domaine dédié et son 404 par défaut réduisent les routes
 exposées. Protégez les sauvegardes HA, l'accès administrateur, le proxy et le
@@ -425,7 +425,7 @@ compte Tesla. Le [modèle de sécurité](SECURITY.md) décrit les limites réell
   Une restauration HA doit conserver `tesla_fleet.key` **et** la configuration
   du proxy/domaine. Vérifiez l'empreinte avant de reprendre les commandes.
 - **Mise à jour :** suivez les [notes de version](tesla_fleet_key_manager/CHANGELOG.md),
-  sauvegardez puis mettez à jour l'add-on via la boutique. Contrôlez ensuite
+  sauvegardez puis mettez à jour l'app via la boutique. Contrôlez ensuite
   l'état de la clé et le PEM public.
 - **Changement de domaine :** modifiez Allowed Origin si nécessaire, le DNS,
   le certificat, le proxy et le domaine dans Key Manager/HA ; refaites la
@@ -434,10 +434,10 @@ compte Tesla. Le [modèle de sécurité](SECURITY.md) décrit les limites réell
   périmé. Vérifiez l'empreinte, la publication, l'enregistrement et la clé dans
   le véhicule avant toute commande.
 - **Désinstallation / retour arrière :** exportez une sauvegarde HA protégée
-  avant de retirer l'add-on. Lisez le
+  avant de retirer l'app. Lisez le
   [stockage et la migration](tesla_fleet_key_manager/DOCS.md#key-storage-and-integrity)
   pour identifier les données réellement conservées. L'intégration HA possède
-  toujours sa propre clé ; retirer l'add-on arrête la publication du PEM.
+  toujours sa propre clé ; retirer l'app arrête la publication du PEM.
   Pour revenir à une version précédente, restaurez un backup compatible et
   revérifiez l'empreinte avant d'ouvrir le proxy.
 
@@ -445,11 +445,11 @@ compte Tesla. Le [modèle de sécurité](SECURITY.md) décrit les limites réell
 
 | Symptôme | Contrôle | Cause probable et correction |
 | --- | --- | --- |
-| Clé HA absente | Avancez jusqu'à la validation de la région dans le flow HA ; vérifiez `config/tesla_fleet.key` et les logs de l'add-on | Le flow n'a pas encore créé la clé, ou la lecture est refusée. Redémarrez l'add-on après correction de l'accès. |
+| Clé HA absente | Avancez jusqu'à la validation de la région dans le flow HA ; vérifiez `config/tesla_fleet.key` et les logs de l'app | Le flow n'a pas encore créé la clé, ou la lecture est refusée. Redémarrez l'app après correction de l'accès. |
 | Conflit de sources | Comparez les deux empreintes et l'état de chaque paire | Une ancienne paire Standalone diffère. Sélectionnez la source qui signe réellement, sans remplacer la clé HA. |
 | HTTP 404 sur le PEM | Testez `http://HA_IP:8099/.well-known/appspecific/com.tesla.3p.public-key.pem` depuis le LAN et l'URL HTTPS publique | Pas de clé publiable, mauvais chemin ou route proxy absente. Corrigez la source puis le proxy. |
 | HTTP 403 / challenge | Inspectez Access List, Cloudflare Access, WAF, Bot Fight et filtres IP | Tesla ne peut pas s'authentifier. Exemptez exactement la route PEM. |
-| HTTP 502 / 504 | Depuis le proxy, joignez `HA_IP:8099` ; vérifiez l'état et les logs de l'add-on | Mauvaise IP/port, pare-feu ou add-on arrêté. |
+| HTTP 502 / 504 | Depuis le proxy, joignez `HA_IP:8099` ; vérifiez l'état et les logs de l'app | Mauvaise IP/port, pare-feu ou app arrêtée. |
 | Certificat / HTTPS | Testez le nom et la chaîne depuis l'extérieur avec `curl -v` | Certificat expiré, nom absent, chaîne incomplète ou entrée IPv6 incohérente. Corrigez avant registration. |
 | Test interne et externe différents | Comparez DNS A/AAAA interne et public, NAT et tunnel | Split DNS ou NAT loopback ; validez depuis un réseau mobile, puis avec Tesla. |
 | Public key mismatch | Comparez l'empreinte HA, le PEM servi et le domaine | Ancienne clé en cache/proxy, mauvaise instance ou source Standalone. Publiez la clé HA, désactivez le cache et relancez le flow. |

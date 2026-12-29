@@ -64,7 +64,7 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
     /data/ r,
     /data/options.json r,
 
-    # Key store: the add-on's own folder (addon_config mounted at /config)
+    # Key store: the add-on's own folder (app_config mounted at /config)
     /config/ rw,
     /config/** rwk,
 

@@ -1,0 +1,21 @@
+# Names shown on the app's Configuration tab in Home Assistant (dashboard texts: app/translations/).
+configuration:
+  log_level:
+    name: Log level
+    description: Amount of detail written to the app log.
+  public_domain:
+    name: Public domain
+    description: >-
+      Host name that serves the public key to Tesla, without https:// or a path,
+      for example tesla-key.example.com. A domain saved in the dashboard takes precedence.
+  language:
+    name: Dashboard language
+    description: >-
+      "auto" follows the browser. A language chosen in the dashboard takes precedence.
+  debug:
+    name: Expose the API schema
+    description: >-
+      Serves the OpenAPI schema of the dashboard API, through Home Assistant only.
+      It does not change the log level. Leave it off.
+network:
+  8099/tcp: Public key for Tesla (HTTP, behind your HTTPS reverse proxy)

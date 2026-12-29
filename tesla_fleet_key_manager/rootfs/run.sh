@@ -26,8 +26,8 @@ done
 trap '' USR1 USR2
 
 CONFIG_PATH="${TFKM_CONFIG_PATH:-/data/options.json}"
-# /config = this add-on's own folder (addon_config), i.e.
-# /addon_configs/<repository>_tesla_fleet_key_manager on the host.
+# /config = this add-on's own folder (app_config), i.e.
+# /app_configs/<repository>_tesla_fleet_key_manager on the host.
 DATA_DIR="${TFKM_DATA_DIR:-/config/keys}"
 # Keys created by 1.0.0 (Home Assistant config folder, mapped read-only).
 LEGACY_DATA_DIR="${TFKM_LEGACY_DATA_DIR:-/homeassistant/tesla_fleet}"

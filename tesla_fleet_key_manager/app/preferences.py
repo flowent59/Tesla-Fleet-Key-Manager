@@ -2,7 +2,7 @@
 
 The public domain typed in the dashboard and the language picked there are
 stored in ``preferences.json`` next to the key folder, i.e. in the add-on's
-own ``addon_config`` folder (``/config/preferences.json``). The add-on options
+own ``app_config`` folder (``/config/preferences.json``). The add-on options
 (``/data/options.json``) are never modified: they belong to the Supervisor.
 
 Precedence:
