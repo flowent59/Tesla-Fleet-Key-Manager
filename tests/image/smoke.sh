@@ -11,6 +11,9 @@ PLATFORM="${PLATFORM:-linux/amd64}"
 NAME="tfk-smoke-$$"
 HA_DIR=""
 HA_DATA_DIR=""
+# Capabilities the Supervisor no longer grants (new installations since 2026.12, all of
+# them by 2027.05): the app must start, serve, report healthy and stop without them.
+REDUCED_CAPS=(--cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SETFCAP)
 WELL_KNOWN="/.well-known/appspecific/com.tesla.3p.public-key.pem"
 
 cleanup() {
@@ -48,6 +51,7 @@ fi
 if [ -n "${EXPECTED_VERSION:-}" ]; then
     [ "$(label io.hass.version)" = "$EXPECTED_VERSION" ] || { echo "::error::io.hass.version=$(label io.hass.version), expected $EXPECTED_VERSION"; exit 1; }
 fi
+[ "$(label io.hass.type)" = "app" ] || { echo "::error::io.hass.type=$(label io.hass.type), expected app"; exit 1; }
 echo "io.hass.arch=$(label io.hass.arch) io.hass.version=$(label io.hass.version)"
 
 echo "== Python and dependency versions inside the image"
@@ -86,7 +90,7 @@ if [ -z "$expected" ] || [ "$migrated" != "ok $expected" ]; then
 fi
 
 echo "== Container start (run.sh) and public endpoint"
-docker run -d --name "$NAME" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
+docker run -d --name "$NAME" "${REDUCED_CAPS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
 for _ in $(seq 1 60); do
     if curl -fsS http://127.0.0.1:18099/health >/dev/null 2>&1; then
         ready=1
@@ -99,6 +103,9 @@ if [ "${ready:-0}" != 1 ]; then
     docker logs "$NAME"
     exit 1
 fi
+bounding=$(docker exec "$NAME" grep CapBnd /proc/self/status | awk '{print $2}')
+echo "capability bounding set: $bounding"
+[ "$bounding" = "00000000000405fb" ] || { echo "::error::unexpected capabilities $bounding"; exit 1; }
 status=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18099${WELL_KNOWN}")
 [ "$status" = "404" ] || { echo "::error::expected 404 before key generation, got $status"; exit 1; }
 status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18099/api/status)
@@ -143,7 +150,7 @@ HA_DIR=$(mktemp -d)
 HA_DATA_DIR=$(mktemp -d)
 openssl ecparam -name prime256v1 -genkey -noout -out "$HA_DIR/tesla_fleet.key"
 openssl pkey -in "$HA_DIR/tesla_fleet.key" -pubout -out "$HA_DIR/expected-public.pem"
-docker run -d --name "$NAME-ha" --platform "$PLATFORM" -p 127.0.0.1:18098:8099 \
+docker run -d --name "$NAME-ha" "${REDUCED_CAPS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18098:8099 \
     -v "$HA_DIR:/homeassistant:ro" -v "$HA_DATA_DIR:/config" "$IMAGE" >/dev/null
 ha_ready=0
 for _ in $(seq 1 60); do
@@ -158,11 +165,11 @@ curl -fsS "http://127.0.0.1:18098${WELL_KNOWN}" -o "$HA_DIR/served-public.pem"
 cmp "$HA_DIR/expected-public.pem" "$HA_DIR/served-public.pem" \
     || { echo "::error::HA public key differs from derived key"; exit 1; }
 [ ! -e "$HA_DATA_DIR/keys/private.pem" ] \
-    || { echo "::error::HA private key copied into addon_config"; exit 1; }
+    || { echo "::error::HA private key copied into app_config"; exit 1; }
 docker stop -t 10 "$NAME-ha" >/dev/null
 
 echo "== A crashed server stops the container with an error"
-docker run -d --name "$NAME-crash" --platform "$PLATFORM" "$IMAGE" >/dev/null
+docker run -d --name "$NAME-crash" "${REDUCED_CAPS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
 for _ in $(seq 1 90); do
     logs_contain "$NAME-crash" "\[info\] Ready:" && break
     sleep 1

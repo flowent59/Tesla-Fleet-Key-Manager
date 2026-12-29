@@ -897,7 +897,7 @@
     // Saved domain (preferences.json, see preferences.py)
     // -----------------------------------------------------------------
     let savedDomain = INITIAL.saved_domain || "";
-    // Domain the server uses (saved domain, else the add-on option).
+    // Domain the server uses (saved domain, else the app option).
     let effectiveDomain = INITIAL.public_domain || "";
 
     function normaliseDomain(value) {
@@ -917,7 +917,7 @@
             el.textContent = t("domain_state_empty", "Enter the public domain that serves the key.");
         } else if (domainIsSaved()) {
             el.textContent = savedDomain ? t("domain_state_saved", "Saved.")
-                : t("domain_state_option", "From the add-on configuration.");
+                : t("domain_state_option", "From the app configuration.");
         } else {
             el.textContent = t("domain_state_unsaved", "Not saved yet.");
         }

@@ -7,7 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - not released yet
+## [0.3.0] - not released yet
+
+Compatibility with current Home Assistant versions. Not validated on a real
+installation yet, like 0.2.0: see
+[TESTS_MANUELS.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/TESTS_MANUELS.md).
+
+### Changed
+- **Breaking:** Supervisor 2026.07.1 or later is required. The app's folder is
+  declared as `app_config`, which replaces the deprecated `addon_config`. The
+  Supervisor mounts the same folder: keys and preferences do not move. On the
+  host it is now `/app_configs/` (renamed by the Supervisor itself).
+- The app is marked *experimental* in the store until the manual tests pass.
+- "Add-on" is now "app" in the dashboard and the documentation, as in Home
+  Assistant; the Docker label `io.hass.type` is `app`.
+
+### Added
+- English and French names and descriptions for the options and the port on
+  Home Assistant's Configuration tab.
+- Weekly *Home Assistant compatibility* workflow, against the stable and
+  development code: key file name and public URL of the Tesla Fleet integration,
+  a key created with its `tesla-fleet-api` version, and validation of the
+  manifest by the Supervisor, where a deprecation warning is a failure.
+- Image smoke tests run without `NET_RAW`, `MKNOD`, `AUDIT_WRITE` and `SETFCAP`,
+  which the Supervisor stops granting by default (new installations since
+  2026.12, all installations by 2027.05).
+
+## [0.2.0] - never published
 
 > **Not validated on a real installation yet.** Automated tests only (CI,
 > containers, simulated Tesla API): nothing below has been checked on Home

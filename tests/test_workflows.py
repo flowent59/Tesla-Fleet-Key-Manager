@@ -50,6 +50,13 @@ def test_ci_workflow_never_publishes():
             assert "docker push" not in str(step.get("run", "")), name
 
 
+def test_compatibility_workflow_is_read_only_and_weekly():
+    compat = _load(REPO_ROOT / ".github" / "workflows" / "compat.yml")
+    assert compat["permissions"] == {"contents": "read"}
+    assert compat["on"]["schedule"]
+    assert not any("permissions" in job for job in compat["jobs"].values())
+
+
 def test_release_permissions_are_minimal():
     release = _load(REPO_ROOT / ".github" / "workflows" / "release.yml")
     assert release["permissions"] == {}

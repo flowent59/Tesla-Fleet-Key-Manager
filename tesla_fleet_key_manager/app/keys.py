@@ -54,7 +54,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 logger = logging.getLogger(__name__)
 
-# /config is the add-on's own `addon_config` folder (see config.yaml).
+# /config is the add-on's own `app_config` folder (see config.yaml).
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/config/keys"))
 PRIVATE_KEY_PATH = Path(os.environ.get("PRIVATE_KEY", DATA_DIR / "private.pem"))
 PUBLIC_KEY_PATH = Path(os.environ.get("PUBLIC_KEY", DATA_DIR / "public.pem"))
@@ -146,7 +146,7 @@ class KeyInfo:
     created_at: str | None = None
     fingerprint: str | None = None
     source: str = SOURCE_STANDALONE
-    source_path: str | None = "addon_config/keys/private.pem"
+    source_path: str | None = "app_config/keys/private.pem"
     source_mode: str = SOURCE_AUTO
     ha_state: str = STATE_MISSING
     ha_fingerprint: str | None = None

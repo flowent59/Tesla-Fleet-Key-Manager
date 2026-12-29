@@ -30,8 +30,8 @@ def test_no_global_home_assistant_config_write_access():
     maps = CONFIG["map"]
     assert all(isinstance(m, dict) for m in maps), "use the typed map syntax"
     by_type = {m["type"]: m for m in maps}
-    assert set(by_type) == {"addon_config", "homeassistant_config"}
-    assert by_type["addon_config"]["read_only"] is False
+    assert set(by_type) == {"app_config", "homeassistant_config"}
+    assert by_type["app_config"]["read_only"] is False
     assert by_type["homeassistant_config"]["read_only"] is True
 
 
@@ -42,9 +42,11 @@ def test_unused_privileges_are_not_requested():
     assert CONFIG.get("apparmor", True) is True
 
 
-def test_minimum_home_assistant_version_supports_addon_config():
-    major, minor = (int(x) for x in CONFIG["homeassistant"].split(".")[:2])
-    assert (major, minor) >= (2023, 11)
+def test_no_deprecated_map_type():
+    """Renamed in Supervisor 2026.07; compat.yml checks the current Supervisor."""
+    assert not {m["type"] for m in CONFIG["map"]} & {
+        "config", "addons", "addon_config", "all_addon_configs"
+    }
 
 
 def test_profile_name_matches_slug():

@@ -1,9 +1,9 @@
 # Releasing Tesla Fleet Key Manager
 
-## Where the add-on image comes from
+## Where the app image comes from
 
 Until a release has been published **and validated**, `config.yaml` declares
-no `image:`. The Home Assistant Supervisor then builds the add-on locally from
+no `image:`. The Home Assistant Supervisor then builds the app locally from
 `tesla_fleet_key_manager/Dockerfile`, whose `FROM` is a multi-arch Home
 Assistant base image (there is no `build.yaml`: the Supervisor no longer uses
 it since 2026.04).
@@ -18,7 +18,7 @@ ghcr.io/flowent59/tesla-fleet-key-manager:<version>
 with the per-architecture images also tagged `<version>-amd64` and
 `<version>-aarch64`. `<version>` is the `version` of
 `tesla_fleet_key_manager/config.yaml`: the Supervisor pulls exactly
-`<image>:<version>`, so the tag must always equal the add-on version.
+`<image>:<version>`, so the tag must always equal the app version.
 
 ## Workflows
 
@@ -37,7 +37,8 @@ published.
 
 ## Version numbers
 
-The first release will be **0.2.0**. Versions stay below 1.0.0 until the manual
+The first release will be **0.3.0** or a later 0.x version (0.2.0 was never
+published). Versions stay below 1.0.0 until the manual
 tests in [TESTS_MANUELS.md](TESTS_MANUELS.md) have passed on a real Home
 Assistant, a public domain and a vehicle; below 1.0.0, a minor version may
 contain breaking changes. The version is written in `config.yaml`,
@@ -52,7 +53,7 @@ create a `v1.0.0` tag for it.
    version. Merge to `main` with a green CI.
 2. **Test images:** Actions → *Release images* → *Run workflow* on `main`.
    It publishes `ghcr.io/flowent59/tesla-fleet-key-manager-test:X.Y.Z-test.<run>`.
-   To try it on a **test** Home Assistant instance, use a copy of the add-on
+   To try it on a **test** Home Assistant instance, use a copy of the app
    folder whose `config.yaml` has
    `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` and
    `version: "X.Y.Z-test.<run>"`. Then run the manual tests

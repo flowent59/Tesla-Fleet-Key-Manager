@@ -49,7 +49,7 @@ LABEL \
     io.hass.name="Tesla Fleet Key Manager" \
     io.hass.description="Tesla Fleet setup made simple" \
     io.hass.arch="${BUILD_ARCH}" \
-    io.hass.type="addon" \
+    io.hass.type="app" \
     io.hass.version="${BUILD_VERSION}" \
     maintainer="flowent59" \
     org.opencontainers.image.title="Tesla Fleet Key Manager" \
