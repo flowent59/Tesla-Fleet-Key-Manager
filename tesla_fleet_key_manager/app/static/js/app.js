@@ -242,6 +242,7 @@
             document.getElementById("diag-stale").hidden = !stale;
         }
         if (lastBackups) renderBackups(lastBackups);
+        if (lastMonitoring) renderMonitoring(lastMonitoring);
     }
 
     // -----------------------------------------------------------------
@@ -802,7 +803,8 @@
 
     function renderDiagnostic(data) {
         document.getElementById("diag-source").textContent =
-            t("diag_source_label") + " " + sourceName(currentKey.source);
+            t("diag_source_label") + " " + sourceName(currentKey.source) +
+            " · " + formatDate(data.checked_at);
         const list = document.getElementById("diag-steps");
         list.replaceChildren();
         data.steps.forEach(step => {
@@ -848,6 +850,17 @@
         renderSteps();
     }
 
+    function applyDiagnostic(domain, data) {
+        lastDiag = {
+            domain, fingerprint: data.fingerprint || null, public_ok: data.public_ok,
+            steps: Object.fromEntries(data.steps.map(step => [step.id, step.status])),
+        };
+        renderDiagnostic(data);
+        showResult("test-result", data.ok ? "ok" : "err", "diag_verdict_" + data.verdict);
+        setUrlStatus(data.public_ok ? "ok" : "err");
+        renderSteps();
+    }
+
     async function testUrl() {
         const domain = document.getElementById("domain-input").value.trim();
         const checkedFingerprint = currentKey.fingerprint;
@@ -876,14 +889,8 @@
                     : "test_fail_unreachable");
                 return;
             }
-            lastDiag = {
-                domain, fingerprint: data.fingerprint || null, public_ok: data.public_ok,
-                steps: Object.fromEntries(data.steps.map(step => [step.id, step.status])),
-            };
-            renderDiagnostic(data);
-            showResult("test-result", data.ok ? "ok" : "err", "diag_verdict_" + data.verdict);
-            setUrlStatus(data.public_ok ? "ok" : "err");
-            renderSteps();
+            applyDiagnostic(domain, data);
+            loadMonitoring();
         } catch (e) {
             showResult("test-result", "err", "test_fail_unreachable");
         } finally {
@@ -891,6 +898,116 @@
             // Label of the current language (it may have changed meanwhile).
             btn.textContent = t(btn.dataset.i18n, btn.textContent);
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Monitoring (GET api/monitoring, see monitoring.py)
+    // -----------------------------------------------------------------
+    let lastMonitoring = null;
+
+    // Text of a diagnostic step, e.g. the cause of an outage.
+    function stepText(id, code, params) {
+        return t("diag_step_" + id, id) + " — " + fmt(t("diag_" + code, code), params);
+    }
+
+    // Certificate expiry dates have no time: no time zone shift.
+    function formatDay(iso) {
+        const date = new Date(iso + "T00:00:00Z");
+        if (Number.isNaN(date.getTime())) return iso;
+        return new Intl.DateTimeFormat(currentLang, { dateStyle: "medium", timeZone: "UTC" })
+            .format(date);
+    }
+
+    function eventText(event) {
+        const p = event.params;
+        const shown = { ...p };
+        if (p.since) shown.since = formatDate(p.since);
+        if (p.expires) shown.expires = formatDay(p.expires);
+        if (event.type === "outage") shown.cause = stepText(p.step, p.code, p);
+        return fmt(t("mon_event_" + event.type, event.type), shown);
+    }
+
+    function monitoringStatus(data) {
+        if (data.reason) return ["", t("mon_status_" + data.reason)];
+        const since = { since: formatDate(data.since) };
+        if (data.status === "down") return ["err", fmt(t("mon_status_down"), since)];
+        if (data.failures) return ["warn", t("mon_status_suspect")];
+        if (data.status === "ok") return ["ok", fmt(t("mon_status_ok"), since)];
+        return ["", t(data.enabled ? "mon_status_unknown" : "mon_status_unknown_off")];
+    }
+
+    function renderMonitoring(data) {
+        lastMonitoring = data;
+        const [dot, text] = monitoringStatus(data);
+        document.getElementById("dot-mon").className = "tfk-dot" + (dot ? " tfk-dot--" + dot : "");
+        const status = document.getElementById("mon-status");
+        // Live region: only touched when the text changes.
+        if (status.textContent !== text) status.textContent = text;
+
+        const problem = document.getElementById("mon-problem");
+        problem.hidden = !data.problem || Boolean(data.reason);
+        problem.textContent = data.problem
+            ? stepText(data.problem.id, data.problem.code, data.problem.params) : "";
+
+        document.getElementById("mon-last").textContent = formatDate(data.last_check_at);
+        document.getElementById("mon-next").textContent = !data.enabled ? t("mon_off")
+            : !data.next_check_at ? "—"
+            : new Date(data.next_check_at) <= new Date() ? t("mon_next_soon")
+            : fmt(t("mon_next_every"), {
+                date: formatDate(data.next_check_at), hours: data.interval_hours });
+        const cert = data.certificate;
+        document.getElementById("mon-cert").textContent = !cert ? "—"
+            : fmt(t(cert.days_left < 0 ? "mon_cert_expired"
+                : cert.warning ? "mon_cert_warning" : "mon_cert_ok"),
+            { date: formatDay(cert.expires), days: cert.days_left });
+        document.getElementById("btn-mon-check").hidden = Boolean(data.reason);
+
+        document.getElementById("mon-count").textContent = String(data.events.length);
+        document.getElementById("mon-empty").hidden = data.events.length > 0;
+        const list = document.getElementById("mon-events");
+        list.replaceChildren(...data.events.map(event => {
+            const li = document.createElement("li");
+            const time = document.createElement("time");
+            time.dateTime = event.at;
+            time.textContent = formatDate(event.at);
+            const what = document.createElement("span");
+            what.textContent = eventText(event);
+            li.append(time, what);
+            return li;
+        }));
+    }
+
+    // The last automatic result also fills the diagnostic, unless a test of
+    // this page is already shown or another domain is being typed.
+    function adoptMonitoringResult(data) {
+        const result = data.last_result;
+        if (!result || !domainIsSaved() || document.getElementById("btn-test").disabled ||
+                (currentKey.fingerprint || null) !== (result.fingerprint || null)) return;
+        if (diagnosticIsCurrent() && lastDiagData &&
+                new Date(lastDiagData.checked_at) >= new Date(result.checked_at)) return;
+        applyDiagnostic(document.getElementById("domain-input").value.trim(), result);
+    }
+
+    async function loadMonitoring() {
+        try {
+            const data = await api("api/monitoring");
+            renderMonitoring(data);
+            adoptMonitoringResult(data);
+        } catch (e) {
+            console.error("Could not load the monitoring state", e);
+        }
+    }
+
+    async function checkMonitoring() {
+        await busy(document.getElementById("btn-mon-check"), async () => {
+            const data = await api("api/monitoring/check", { method: "POST" });
+            if (data.ok === false) {
+                toast(t(data.reason === "busy" ? "diag_busy" : "mon_status_" + data.reason));
+                return;
+            }
+            renderMonitoring(data);
+            adoptMonitoringResult(data);
+        });
     }
 
     // -----------------------------------------------------------------
@@ -941,6 +1058,7 @@
             markDiagnosticStale();
             renderDomainState();
             renderSteps();
+            loadMonitoring();
             toast(t("domain_saved", "Domain saved"));
         });
     }
@@ -1160,6 +1278,7 @@
         });
 
         document.getElementById("btn-test").addEventListener("click", testUrl);
+        document.getElementById("btn-mon-check").addEventListener("click", checkMonitoring);
 
         document.getElementById("btn-save-domain").addEventListener("click", saveDomain);
         document.getElementById("pair-vin").addEventListener("input", renderPairing);
@@ -1209,6 +1328,8 @@
         loadBackups();
         updatePublicUrlDisplay();
         applyTranslations();
+        loadMonitoring();
+        setInterval(loadMonitoring, 60000);
         setInterval(async () => {
             try {
                 const data = await api("api/status");

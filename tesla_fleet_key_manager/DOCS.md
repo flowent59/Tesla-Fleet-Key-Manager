@@ -67,8 +67,8 @@ registration check is folded under advanced tools; Home Assistant normally
 performs partner registration in its own config flow.
 
 A step is marked *done* only from what the app can actually see: the proxy
-and the check come from the last **Test public URL** run for the current key
-and domain (changing either resets them). Tesla registration can be confirmed
+and the check come from the last test for the current key and domain, run by you
+or by the [monitoring](#monitoring) (changing either resets them). Tesla registration can be confirmed
 through the optional advanced check; developer setup, HA config-flow completion,
 vehicle pairing and signed commands cannot be verified by this app.
 
@@ -82,6 +82,32 @@ are never modified. Which value is used:
   (clear the field and save to go back to the option);
 - language: the one picked in the dashboard, else the `language` option, else
   the browser language.
+
+### Monitoring
+
+The app runs the same check as **Test public URL** by itself and records what
+changes in the *Monitoring* card:
+
+- **When:** every `monitoring_interval` hours, starting about a minute after the
+  app. A new key or domain is noticed within a minute and checked at once.
+  Nothing runs until a domain and a first key exist.
+- **Outages:** one failed check is not an outage. A second one, 10 minutes later,
+  confirms it; checks then run at least every hour until the key is served
+  correctly again. Tests repeated within 5 minutes count as one.
+- **Certificate:** the expiry date of the HTTPS certificate seen by the last
+  check. A certificate with less than 14 days left is reported, since automatic
+  renewal should normally have replaced it by then.
+- **History:** the last 50 changes (outage with its cause, recovery, new key, new
+  domain, certificate about to expire or renewed).
+
+The checks leave from Home Assistant, through your own DNS and network: a success
+does not prove that Tesla can reach the URL, and an Internet outage at home is
+reported as an outage. The monitoring only observes. It never changes a key or
+what is published, and sends nothing to Tesla.
+
+The state is kept in `monitoring.json`, next to `preferences.json`: the domain,
+public key fingerprints and the last result, never key material. Deleting this
+file while the app is stopped clears the history.
 
 ### Languages and accessibility
 
@@ -127,6 +153,12 @@ Examples: `tesla-key.example.com`, `my.domain.fr`.
 ### `language`
 
 `auto` | `en` | `fr` — default: `auto`. When set to `auto`, the UI follows your browser's preferred languages (Accept-Language, by weight). A language picked in the dashboard takes precedence.
+
+### `monitoring_interval`
+
+Hours between two automatic checks of the public URL, from `0` to `168` — default:
+`6`. `0` turns automatic checks off; the tests you run are still recorded. See
+[Monitoring](#monitoring).
 
 ### `debug`
 

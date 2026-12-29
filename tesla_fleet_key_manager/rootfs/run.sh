@@ -48,15 +48,17 @@ if [ -f "${CONFIG_PATH}" ]; then
     LOG_LEVEL=$(jq -r '.log_level // "info"' "${CONFIG_PATH}")
     PUBLIC_DOMAIN=$(jq -r '.public_domain // ""' "${CONFIG_PATH}")
     LANGUAGE=$(jq -r '.language // "auto"' "${CONFIG_PATH}")
+    MONITORING_INTERVAL=$(jq -r '.monitoring_interval // 6' "${CONFIG_PATH}")
     DEBUG=$(jq -r '.debug // false' "${CONFIG_PATH}")
 else
     LOG_LEVEL="info"
     PUBLIC_DOMAIN=""
     LANGUAGE="auto"
+    MONITORING_INTERVAL="6"
     DEBUG="false"
 fi
 
-export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE DEBUG
+export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE MONITORING_INTERVAL DEBUG
 export DATA_DIR PRIVATE_KEY PUBLIC_KEY LEGACY_DATA_DIR HOME_ASSISTANT_KEY_PATH
 
 # Single source of truth for the Tesla path: app/constants.py
@@ -69,6 +71,7 @@ echo "╚═══════════════════════�
 echo "[info] Log level       : ${LOG_LEVEL}"
 echo "[info] Public domain   : ${PUBLIC_DOMAIN:-<not configured>}"
 echo "[info] Language        : ${LANGUAGE}"
+echo "[info] Monitoring      : every ${MONITORING_INTERVAL} h (0 = off)"
 echo "[info] Debug           : ${DEBUG}"
 echo "[info] Data directory  : ${DATA_DIR}"
 echo "[info] Public endpoint : :${PUBLIC_PORT}${WELL_KNOWN_PATH}"

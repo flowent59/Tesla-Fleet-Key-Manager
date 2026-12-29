@@ -12,6 +12,10 @@ configuration:
     name: Langue du tableau de bord
     description: >-
       « auto » suit le navigateur. Une langue choisie dans le tableau de bord est prioritaire.
+  monitoring_interval:
+    name: Intervalle du contrôle automatique (heures)
+    description: >-
+      Fréquence à laquelle l'app vérifie que votre URL publique sert bien la clé. 0 désactive les contrôles automatiques.
   debug:
     name: Exposer le schéma de l'API
     description: >-

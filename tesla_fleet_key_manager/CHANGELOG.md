@@ -7,7 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.3.0] - not released yet
+## [0.4.0] - not released yet
+
+Automatic monitoring. Not validated on a real installation yet: see
+[TESTS_MANUELS.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/TESTS_MANUELS.md).
+
+### Added
+- **Monitoring:** the app runs the publication check by itself, every 6 hours by
+  default (`monitoring_interval` option, 0 = off). A new *Monitoring* card shows
+  the current state and since when, the days left on the HTTPS certificate and
+  the next check, with a *Check now* button.
+- History of the last 50 changes: outage and its cause, recovery, new key, new
+  domain, certificate about to expire or renewed.
+- One failure is confirmed by a second check 10 minutes later before an outage is
+  reported; checks then run every hour until the recovery. A new key or domain is
+  noticed within a minute and checked at once.
+- The last check, automatic or not, is shown again when the dashboard is opened,
+  with its date.
+
+The monitoring only observes: it never changes a key or its publication, and it
+does not prove that Tesla can reach the URL. Its state is kept in
+`monitoring.json`, next to `preferences.json`, without key material.
+
+## [0.3.0] - never published
 
 Compatibility with current Home Assistant versions. Not validated on a real
 installation yet, like 0.2.0: see

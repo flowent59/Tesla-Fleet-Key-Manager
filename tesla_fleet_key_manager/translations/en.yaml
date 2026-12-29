@@ -12,6 +12,10 @@ configuration:
     name: Dashboard language
     description: >-
       "auto" follows the browser. A language chosen in the dashboard takes precedence.
+  monitoring_interval:
+    name: Automatic check interval (hours)
+    description: >-
+      How often the app checks that your public URL serves the key. 0 turns automatic checks off.
   debug:
     name: Expose the API schema
     description: >-

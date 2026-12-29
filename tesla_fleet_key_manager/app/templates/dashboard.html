@@ -182,6 +182,32 @@
         </div>
     </section>
 
+    <section class="tfk-card" id="monitoring-section">
+        <h2><span aria-hidden="true">📡</span> <span data-i18n="section_monitoring">{{ t.section_monitoring }}</span></h2>
+        <p class="tfk-text tfk-text--sm" data-i18n="mon_intro">{{ t.mon_intro }}</p>
+        {# Filled by app.js from api/monitoring (monitoring.py). #}
+        <div class="tfk-status__item" role="status" aria-live="polite">
+            <span class="tfk-dot" id="dot-mon" aria-hidden="true"></span>
+            <strong id="mon-status"></strong>
+        </div>
+        <p id="mon-problem" class="tfk-note" hidden></p>
+        <dl class="tfk-key-meta tfk-mon-meta">
+            <dt data-i18n="mon_last_check">{{ t.mon_last_check }}</dt><dd id="mon-last"></dd>
+            <dt data-i18n="mon_next_check">{{ t.mon_next_check }}</dt><dd id="mon-next"></dd>
+            <dt data-i18n="mon_certificate">{{ t.mon_certificate }}</dt><dd id="mon-cert"></dd>
+        </dl>
+        <div class="tfk-btn-row">
+            <button id="btn-mon-check" class="tfk-btn tfk-btn--secondary"
+                    data-i18n="btn_mon_check">{{ t.btn_mon_check }}</button>
+        </div>
+        <details id="mon-history">
+            <summary><span data-i18n="mon_history">{{ t.mon_history }}</span> (<span id="mon-count">0</span>)</summary>
+            <p id="mon-empty" class="tfk-note" data-i18n="mon_history_empty">{{ t.mon_history_empty }}</p>
+            <ol id="mon-events" class="tfk-mon-events"></ol>
+        </details>
+        <p class="tfk-note" data-i18n="mon_scope_note">{{ t.mon_scope_note }}</p>
+    </section>
+
     <section class="tfk-card" id="developer-section" data-ha-only>
         <h2 data-i18n="developer_title">{{ t.developer_title }}</h2>
         <p data-i18n="developer_intro">{{ t.developer_intro }}</p>

@@ -31,6 +31,7 @@ Start with the [complete setup guide](../CONFIGURATION.md). The
 log_level: info
 public_domain: ""
 language: auto
+monitoring_interval: 6
 debug: false
 ```
 

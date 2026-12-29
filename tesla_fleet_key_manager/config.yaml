@@ -1,6 +1,6 @@
 ---
 name: "Tesla Fleet Key Manager"
-version: "0.3.0"
+version: "0.4.0"
 slug: "tesla_fleet_key_manager"
 description: "Publish and verify Home Assistant's Tesla Fleet public key; advanced standalone mode available."
 url: "https://github.com/flowent59/Tesla-Fleet-Key-Manager"
@@ -37,11 +37,14 @@ options:
   log_level: "info"
   public_domain: ""
   language: "auto"
+  monitoring_interval: 6
   debug: false
 schema:
   log_level: "list(trace|debug|info|notice|warning|error|fatal)"
   public_domain: "str?"
   language: "list(auto|en|fr)"
+  # Hours, 0 = off. Optional: default in app/monitoring.py.
+  monitoring_interval: "int(0,168)?"
   debug: "bool"
 # No `image:` yet: the Supervisor builds the app locally from the Dockerfile.
 # Declaring the GHCR image before it is published would make every
