@@ -20,6 +20,8 @@ import os
 import re
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -34,8 +36,17 @@ def fail(message: str) -> None:
 
 
 def fetch(path: str) -> str:
-    with urllib.request.urlopen(f"{RAW}/{path}", timeout=30) as response:
-        return response.read().decode("utf-8")
+    """GitHub limits the requests of shared runners: wait, then try again (about 2 minutes)."""
+    for delay in (5, 15, 30, 60, None):
+        try:
+            with urllib.request.urlopen(f"{RAW}/{path}", timeout=30) as response:
+                return response.read().decode("utf-8")
+        except urllib.error.HTTPError as err:
+            if delay is None or (err.code != 429 and err.code < 500):
+                raise
+            print(f"HTTP {err.code} for {path}: new attempt in {delay} s", file=sys.stderr)
+        time.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 def resolve() -> None:
