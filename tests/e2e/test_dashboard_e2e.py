@@ -804,6 +804,23 @@ def test_monitoring_card_follows_the_publication(dashboard, page):
     assert page.errors == []
 
 
+def test_split_dns_without_loopback_is_not_shown_as_a_failure(dashboard, page):
+    """The domain leads to the proxy on the LAN, and the router has no NAT loopback."""
+    _open(page, dashboard.start())
+    _use_standalone(page)
+    page.click("#btn-generate")
+    page.fill("#domain-input", "split.example.com")
+    page.click("#btn-save-domain")
+    page.click("#btn-test")
+    wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'unverified'")
+    assert _states(page)["proxy"] == "manual"
+    assert "not a failure" in page.inner_text("#test-result")
+    steps = page.inner_text("#diag-steps")
+    assert "93.184.215.14 (public DNS)" in steps and "NAT loopback" in steps
+    wait_until(page, "document.getElementById('mon-status').textContent.includes('from outside')")
+    assert page.errors == []
+
+
 def test_setup_help_uses_the_saved_values(dashboard, page):
     _standalone_files(dashboard, ec.generate_private_key(ec.SECP256R1()))
     _open(page, dashboard.start())

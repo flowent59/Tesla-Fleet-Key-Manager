@@ -4,7 +4,6 @@
   "nav_dashboard": "Tableau de bord",
   "nav_proxy_guide": "Guide reverse proxy",
   "nav_about": "À propos",
-
   "section_status": "État de l'app",
   "summary_title": "Clé et configuration en bref",
   "summary_source": "Origine de la clé",
@@ -89,7 +88,6 @@
   "section_public_url": "URL publique",
   "section_actions": "Actions",
   "section_qr": "QR code de l'URL de la clé",
-
   "status_addon_running": "App en cours d'exécution",
   "status_key_ok": "Clé générée",
   "status_key_missing": "Pas encore de clé",
@@ -105,13 +103,11 @@
   "status_url_error": "Inaccessible",
   "status_url_unknown": "Pas encore testé",
   "status_domain_missing": "Domaine public non configuré",
-
   "label_fingerprint": "Empreinte",
   "label_created_at": "Créée le",
   "label_public_key": "Clé publique (PEM)",
   "label_public_url": "URL publique attendue",
   "label_domain": "Votre domaine public",
-
   "btn_generate": "Générer la clé",
   "btn_regenerate": "Régénérer la clé",
   "btn_copy": "Copier",
@@ -124,7 +120,6 @@
   "btn_copy_link": "Copier le lien",
   "btn_download_public": "Télécharger public.pem",
   "btn_save_domain": "Enregistrer le domaine",
-
   "confirm_regenerate_title": "Régénérer la clé ?",
   "confirm_regenerate_body": "Attention : les véhicules associés à cette clé standalone n'accepteront plus les commandes signées tant que la nouvelle clé n'aura pas été associée dans l'application Tesla et publiée. À ne faire que si la clé actuelle est perdue ou compromise.",
   "confirm_yes": "Oui, régénérer",
@@ -148,7 +143,6 @@
   "key_state_confirmation_mismatch": "La clé a changé depuis le chargement de la page. Rechargez la page et réessayez.",
   "key_state_backup_failed": "La sauvegarde n'a pas pu être écrite : rien n'a été modifié.",
   "key_state_backup_invalid": "Cette sauvegarde est endommagée et ne peut pas être restaurée.",
-
   "test_success": "✓ Votre endpoint public est accessible et renvoie la bonne clé.",
   "test_fail_unreachable": "✗ Impossible de joindre l'endpoint. Vérifiez votre reverse proxy.",
   "test_fail_wrong_content": "✗ Endpoint accessible, mais le contenu ne correspond pas à votre clé publique.",
@@ -158,7 +152,6 @@
   "test_fail_dns": "✗ Le domaine n'a pas pu être résolu (DNS).",
   "test_fail_redirect": "✗ Le point d'accès répond par une redirection. Tesla exige que la clé soit servie directement, sans redirection.",
   "test_fail_timeout": "✗ Le point d'accès n'a pas répondu à temps.",
-
   "proxy_intro": "Tesla exige que votre clé publique soit servie en HTTPS sur le chemin exact ci-dessous. Utilisez l'un des exemples pour configurer votre reverse proxy.",
   "proxy_path_label": "Chemin public requis",
   "proxy_nginx": "Nginx / NPMPlus",
@@ -170,11 +163,9 @@
   "proxy_note_direct": "Aucune redirection, authentification, liste d'accès, challenge WAF/anti-bot ni règle de cache sur ce chemin : Tesla doit recevoir la clé directement.",
   "proxy_note_admin": "Ne transférez jamais le port 8100 ni aucun autre chemin vers cette app : le tableau de bord n'est accessible que via Home Assistant.",
   "proxy_note_placeholders": "Les valeurs encore affichées tesla-key.example.com ou 192.168.1.10 sont des exemples : remplacez-les par votre domaine et l'adresse IP de votre hôte Home Assistant.",
-
   "about_title": "À propos de cette app",
   "about_body": "Tesla Fleet Key Manager lit en lecture seule la clé Tesla Fleet de Home Assistant et ne sert que sa clé publique dérivée sur le port 8099. Le mode standalone avancé conserve sa propre clé dans app_configs. N'exposez en HTTPS que le chemin exact de la clé publique.",
   "about_open_source": "Open source sur GitHub",
-
   "btn_import": "Importer une clé existante",
   "import_title": "Importer une paire de clés existante",
   "import_body": "À utiliser si votre application Tesla est déjà enregistrée, ou votre véhicule déjà associé, avec une clé créée ailleurs : la conserver évite un nouvel enregistrement et une nouvelle association. La clé privée reste dans le dossier de cette app sur Home Assistant ; elle n'est jamais affichée ni envoyée ailleurs.",
@@ -199,7 +190,6 @@
   "import_err_public_not_ec": "La clé publique n'est pas une clé à courbe elliptique.",
   "import_err_public_wrong_curve": "La clé publique n'est pas sur la courbe P-256.",
   "import_err_mismatch": "La clé publique ne correspond pas à cette clé privée : rien n'a été modifié.",
-
   "diag_step_local_key": "Source de la clé",
   "diag_source_label": "Source vérifiée :",
   "diag_step_local_endpoint": "Endpoint public de l'app (port 8099)",
@@ -217,7 +207,7 @@
   "diag_via_cloudflare": "(via Cloudflare)",
   "diag_busy": "Un test est déjà en cours, réessayez dans quelques secondes.",
   "diag_not_run": "Non exécuté.",
-  "diag_timeout": "Trop long (plus de 20 s) : arrêté.",
+  "diag_timeout": "Trop long (plus de 30 s) : arrêté.",
   "diag_key_ok": "Paire P-256 saine, empreinte {fingerprint}.",
   "diag_key_missing": "Aucune clé disponible : démarrez Tesla Fleet dans Home Assistant, ou choisissez le mode standalone avancé.",
   "diag_key_public_missing": "public.pem est absent : reconstruisez-le depuis la clé privée.",
@@ -234,7 +224,7 @@
   "diag_domain_blocked": "Nom local (localhost, .local, .lan…) : Tesla a besoin d'un domaine public.",
   "diag_dns_ok": "{addresses}",
   "diag_dns_error": "Le domaine ne se résout pas (DNS) : vérifiez son enregistrement DNS.",
-  "diag_dns_non_public": "Depuis Home Assistant, le domaine pointe vers une adresse locale (DNS split, surcharge locale ou protection contre le DNS rebinding). Le test refuse les cibles internes : vérifiez depuis l'extérieur, le DNS public doit pointer vers une adresse publique.",
+  "diag_dns_non_public": "Le domaine ne pointe pas vers une adresse publique : Home Assistant voit une adresse locale et le DNS public n'en donne aucune qui soit publique. Créez un enregistrement A (ou AAAA) avec votre adresse publique, ou un CNAME.",
   "diag_tls_ok": "Valide jusqu'au {expires} ({days_left} jours), émis par {issuer}.",
   "diag_tls_expiring_soon": "Expire le {expires}, dans {days_left} jours : renouvelez-le (émis par {issuer}).",
   "diag_tls_expired": "Le certificat a expiré (ou n'est pas encore valide) : renouvelez-le.",
@@ -262,7 +252,6 @@
   "diag_content_not_pem": "La réponse n'est pas une clé publique PEM.",
   "diag_content_not_p256": "La clé publiée n'est pas une clé P-256.",
   "diag_content_too_large": "La réponse est trop volumineuse pour être une clé.",
-
   "section_tesla": "Enregistrement Tesla",
   "tesla_standard_intro": "Home Assistant enregistre le domaine et vérifie sa clé pendant la configuration Tesla Fleet. Aucun jeton partenaire n'est nécessaire dans Key Manager. Sans contrôle avancé facultatif, Key Manager peut seulement confirmer que la clé publiée est prête pour l'assistant Home Assistant.",
   "tesla_standalone_intro": "Pour une configuration Fleet API standalone, enregistrez votre domaine chez Tesla après avoir publié la clé. Le diagnostic avancé peut ensuite vérifier la clé enregistrée ; son jeton temporaire reste facultatif pour ce tableau de bord.",
@@ -301,7 +290,6 @@
   "tesla_reg_no_key": "Sélectionnez une clé valide avant ce contrôle.",
   "tesla_reg_busy": "Une vérification est déjà en cours, réessayez dans quelques secondes.",
   "tesla_reg_unknown": "La vérification a échoué.",
-
   "section_steps": "Mise en service, étape par étape",
   "step_key_title": "Clé Home Assistant détectée",
   "step_key_hint": "Cette app lit config/tesla_fleet.key sans copier la clé privée.",
@@ -338,7 +326,6 @@
   "domain_err_invalid_domain": "Domaine invalide : saisissez seulement un nom d'hôte public, par ex. ha.example.com.",
   "domain_err_forbidden_address": "Nom local (localhost, .local, .lan…) : Tesla a besoin d'un domaine public.",
   "error_generic": "Une erreur est survenue, réessayez.",
-
   "section_pair": "Associer un véhicule",
   "pair_intro": "Ouvert sur le téléphone qui a l'application Tesla, ce lien demande d'ajouter au véhicule la clé de votre domaine (clé virtuelle). Il ne fonctionne que si toutes ces conditions sont remplies :",
   "pair_prereq_registration": "votre application est enregistrée chez Tesla pour ce domaine, avec cette clé (carte Enregistrement Tesla) ;",
@@ -432,5 +419,13 @@
   "report_intro": "Prépare un rapport sans clé, empreinte, jeton, VIN, domaine ni adresse. Relisez-le, puis collez-le dans une issue GitHub, qui est publique.",
   "btn_report": "Préparer le rapport",
   "btn_copy_report": "Copier le rapport",
-  "report_issue": "Ouvrir une issue sur GitHub"
+  "report_issue": "Ouvrir une issue sur GitHub",
+  "diag_verdict_inconclusive": "⚠ L'URL n'est pas vérifiable depuis votre réseau. Ce n'est pas une panne : ouvrez-la depuis l'extérieur, par exemple avec un téléphone en 4G/5G.",
+  "diag_dns_split": "{addresses} (DNS public). Votre DNS local donne une adresse locale : le contrôle utilise l'adresse publique, comme Tesla.",
+  "diag_dns_split_unknown": "Votre DNS local donne une adresse locale, et les DNS publics (1.1.1.1, 8.8.8.8) n'ont pas répondu : l'adresse publique est inconnue.",
+  "diag_split_unreachable": "Votre DNS local donne une adresse locale, et Home Assistant n'arrive pas à joindre votre adresse publique depuis votre réseau (box ou routeur sans NAT loopback). Tesla peut quand même y accéder : vérifiez depuis l'extérieur.",
+  "mon_status_inconclusive": "Non vérifiable depuis votre réseau : ouvrez l'URL depuis l'extérieur pour en être sûr",
+  "tesla_says_redirect_uri": "Page Tesla : redirect_uri is not registered",
+  "ha_error_redirect": "Dans votre application Tesla Developer, Allowed Redirect URI doit être exactement https://my.home-assistant.io/redirect/oauth, sans espace ni barre oblique finale. Vérifiez que le Client ID saisi dans Home Assistant est bien celui de cette application. Après une modification, attendez quelques minutes, puis recommencez depuis Home Assistant dans une fenêtre privée.",
+  "diag_tls_valid": "Le certificat est valide."
 }

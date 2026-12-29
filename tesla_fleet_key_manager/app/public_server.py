@@ -36,8 +36,9 @@ app = FastAPI(
 security.harden(app, security.PUBLIC_HEADERS, json_errors=False)
 
 
+# Plain `def`: it may wait for the key-store lock, which must not block /health.
 @app.get(WELL_KNOWN_PATH)
-async def serve_public_key() -> Response:
+def serve_public_key() -> Response:
     data = keys_module.read_public_pem_bytes()
     if not data:
         raise HTTPException(status_code=404, detail="Public key not generated yet")

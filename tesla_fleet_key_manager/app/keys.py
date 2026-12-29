@@ -364,6 +364,15 @@ def _read_optional(path: Path) -> bytes | None:
         return None
 
 
+def _read_or_problem(path: Path) -> tuple[bytes | None, str | None]:
+    """Content of a file, or why an existing one cannot be read."""
+    try:
+        return _read_optional(path), None
+    except OSError as exc:
+        logger.warning("Cannot read %s (%s)", path.name, type(exc).__name__)
+        return None, "unreadable"
+
+
 def _read_meta() -> dict:
     try:
         meta = json.loads(_meta_path().read_text(encoding="utf-8"))
@@ -377,9 +386,12 @@ def _inspect() -> KeyInfo:
     info = KeyInfo(
         exists=False, private_path=str(PRIVATE_KEY_PATH), public_path=str(PUBLIC_KEY_PATH)
     )
-    private_bytes = _read_optional(PRIVATE_KEY_PATH)
-    public_bytes = _read_optional(PUBLIC_KEY_PATH)
+    private_bytes, private_problem = _read_or_problem(PRIVATE_KEY_PATH)
+    public_bytes, public_problem = _read_or_problem(PUBLIC_KEY_PATH)
 
+    if private_problem:
+        info.state, info.problem = STATE_INVALID_PRIVATE, private_problem
+        return info
     if private_bytes is None:
         info.state = STATE_MISSING if public_bytes is None else STATE_PRIVATE_MISSING
         return info
@@ -391,6 +403,10 @@ def _inspect() -> KeyInfo:
         return info
 
     derived = _public_pem_of(private_key).decode("ascii")
+    if public_problem:
+        info.state, info.repairable, info.problem = STATE_INVALID_PUBLIC, True, public_problem
+        info.fingerprint = _fingerprint(derived)
+        return info
     if public_bytes is None:
         info.state, info.repairable = STATE_PUBLIC_MISSING, True
         info.fingerprint = _fingerprint(derived)
@@ -500,7 +516,11 @@ def _active_info_locked() -> KeyInfo:
             config["ha_changed"] = True
             logger.warning("Home Assistant public key fingerprint changed")
         config["ha_fingerprint"] = ha.fingerprint
-        _write_source_config_locked(config)
+        try:
+            _write_source_config_locked(config)
+        except OSError as exc:
+            # Full or read-only disk: remembering the change can wait, publishing cannot.
+            logger.error("Cannot save %s (%s)", SOURCE_CONFIG_FILENAME, type(exc).__name__)
 
     if mode == SOURCE_HOME_ASSISTANT:
         active = ha
@@ -810,15 +830,23 @@ def startup_check() -> KeyInfo:
         if PRIVATE_KEY_PATH.exists():
             mode = PRIVATE_KEY_PATH.stat().st_mode & 0o777
             if mode != PRIVATE_MODE:
-                os.chmod(PRIVATE_KEY_PATH, PRIVATE_MODE)
-                logger.warning("Private key permissions were %o, reset to %o", mode, PRIVATE_MODE)
+                try:
+                    os.chmod(PRIVATE_KEY_PATH, PRIVATE_MODE)
+                    logger.warning(
+                        "Private key permissions were %o, reset to %o", mode, PRIVATE_MODE)
+                except OSError as exc:
+                    logger.error("Private key permissions are %o and cannot be reset (%s)",
+                                 mode, type(exc).__name__)
         info = _inspect()
         if info.state == STATE_OK and info.created_at is None:
             # Installation created before key_meta.json existed: record the
             # best available creation date once, durably.
             meta = _meta_bytes(info.fingerprint, _file_time(PRIVATE_KEY_PATH), "file_mtime")
-            _commit({_meta_path(): (meta, META_MODE)})
-            info = _inspect()
+            try:
+                _commit({_meta_path(): (meta, META_MODE)})
+                info = _inspect()
+            except OSError as exc:
+                logger.error("Cannot save %s (%s)", META_FILENAME, type(exc).__name__)
         if info.state not in (STATE_OK, STATE_MISSING):
             logger.warning(
                 "Key store is not healthy: state=%s problem=%s", info.state, info.problem
@@ -861,10 +889,14 @@ def _create_backup_locked(reason: str) -> BackupInfo | None:
     Returns None when there is nothing to back up. Raises BackupError (and
     leaves no partial backup) if the copy cannot be written and verified.
     """
-    sources = {
-        "private.pem": _read_optional(PRIVATE_KEY_PATH),
-        "public.pem": _read_optional(PUBLIC_KEY_PATH),
-    }
+    try:
+        sources = {
+            "private.pem": _read_optional(PRIVATE_KEY_PATH),
+            "public.pem": _read_optional(PUBLIC_KEY_PATH),
+        }
+    except OSError as exc:
+        logger.error("Key backup failed (%s): the key was not changed", type(exc).__name__)
+        raise BackupError("backup_failed") from None
     if all(data is None for data in sources.values()):
         return None
     current = _inspect()

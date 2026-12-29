@@ -37,7 +37,7 @@ published.
 
 ## Version numbers
 
-The first release will be **0.6.0** or a later 0.x version (0.2.0 to 0.5.0
+The first release will be **0.7.0** or a later 0.x version (0.2.0 to 0.6.1
 were never published). Versions stay below 1.0.0 until the manual
 tests in [TESTS_MANUELS.md](TESTS_MANUELS.md) have passed on a real Home
 Assistant, a public domain and a vehicle; below 1.0.0, a minor version may

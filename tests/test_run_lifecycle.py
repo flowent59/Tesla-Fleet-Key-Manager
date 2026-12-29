@@ -275,8 +275,8 @@ def test_server_ignoring_sigterm_is_killed_after_the_grace_period(addon, tmp_pat
 # Failures
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize(("victim", "label"), [(0, "public server"), (1, "dashboard")])
-def test_crash_of_one_server_stops_the_addon_with_an_error(addon, victim, label):
-    a = addon().start().wait_ready()
+def test_repeated_crashes_stop_the_addon_with_an_error(addon, victim, label):
+    a = addon(TFKM_MAX_RESTARTS="0").start().wait_ready()
     pids = a.server_pids()
     os.kill(pids[victim], signal.SIGKILL)
     code = a.wait_exit()
@@ -286,9 +286,52 @@ def test_crash_of_one_server_stops_the_addon_with_an_error(addon, victim, label)
     assert "exited unexpectedly" in a.log
 
 
+@pytest.mark.parametrize(("victim", "label"), [(0, "public server"), (1, "dashboard")])
+def test_crashed_server_is_restarted_while_the_other_keeps_running(addon, generated_key,
+                                                                   victim, label):
+    a = addon(TFKM_MAX_RESTARTS="1").start().wait_ready()
+    pids = a.server_pids()
+    os.kill(pids[victim], signal.SIGKILL)
+    a.wait_for(rf"The {label} \(port \d+\) exited unexpectedly \(code=137\); restarted")
+    new = int(re.search(r"restarted, PID: (\d+)", a.log).group(1))
+    assert not _gone(pids[1 - victim])  # untouched
+    deadline = time.monotonic() + 30
+    while subprocess.run([str(HEALTHCHECK_SH)], env=a.env, capture_output=True).returncode:
+        assert time.monotonic() < deadline, a.log
+        time.sleep(0.2)
+    assert a.get(a.public_port, constants.WELL_KNOWN_PATH).status_code == 200
+    # One more than allowed within the window: the failure is made visible.
+    os.kill(new, signal.SIGKILL)
+    assert a.wait_exit() != 0
+    _assert_no_leftover((*pids, new))
+    assert "stopping the add-on" in a.log
+
+
+def test_restarts_are_forgotten_after_the_window(addon):
+    a = addon(TFKM_MAX_RESTARTS="1", TFKM_RESTART_WINDOW="1").start().wait_ready()
+    pid = a.server_pids()[0]
+    for count in (1, 2):
+        time.sleep(1.2)
+        os.kill(pid, signal.SIGKILL)
+        a.wait_for(rf"(?s)(restarted, PID.*){{{count}}}")
+        pid = int(re.findall(r"restarted, PID: (\d+)", a.log)[-1])
+    a.signal(signal.SIGTERM)
+    assert a.wait_exit() == 0, a.log
+    _assert_no_leftover((pid,))
+
+
+def test_restarted_public_server_does_not_get_the_supervisor_token(addon):
+    a = addon(SUPERVISOR_TOKEN="test-token").start().wait_ready()
+    os.kill(a.server_pids()[0], signal.SIGKILL)
+    a.wait_for("restarted, PID")
+    pid = int(re.search(r"restarted, PID: (\d+)", a.log).group(1))
+    a.wait_for(r"(?s)restarted, PID.*Application startup complete")
+    assert b"test-token" not in Path(f"/proc/{pid}/environ").read_bytes()
+
+
 def test_clean_exit_of_one_server_is_still_a_failure(addon):
     """A server shutting down gracefully without a stop request is not a clean stop."""
-    a = addon().start().wait_ready()
+    a = addon(TFKM_MAX_RESTARTS="0").start().wait_ready()
     pids = a.server_pids()
     os.kill(pids[0], signal.SIGTERM)
     assert a.wait_exit() != 0

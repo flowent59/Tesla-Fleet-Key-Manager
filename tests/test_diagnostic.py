@@ -247,12 +247,102 @@ def test_dns_failure(local, dns, web):
 
 
 @pytest.mark.parametrize("answers", [["192.168.1.10"], [PUBLIC_V4, "10.0.0.2"], ["fd00::5"]])
-def test_split_horizon_dns_is_explained_and_never_contacted(local, dns, web, answers):
+def test_split_horizon_dns_checks_the_public_address(local, dns, web, public_dns, answers):
     dns[HOST] = answers
-    steps = _steps(_diag())
-    assert steps["dns"]["code"] == "dns_non_public"
-    assert "10.0.0.2" not in json.dumps(steps["dns"])
-    assert web[1] == []
+    result = _diag()
+    steps = _steps(result)
+    assert (steps["dns"]["status"], steps["dns"]["code"]) == ("ok", "dns_split")
+    assert steps["dns"]["params"] == {"addresses": PUBLIC_V4, "count": 1}
+    assert result["ok"] and result["public_ok"] and not result["inconclusive"]
+    # The local addresses are never contacted.
+    assert {r.url.host for r in web[1]} == {"1.1.1.1", PUBLIC_V4}
+
+
+@pytest.fixture
+def public_dns(web, pem):
+    """Answers of the public DNS resolvers, by resolver and record type."""
+    state = {"1.1.1.1": {"A": [PUBLIC_V4]}, "8.8.8.8": None, "fetch": web[0]["response"]}
+
+    def response(request):
+        if request.url.host not in ("1.1.1.1", "8.8.8.8"):
+            return state["fetch"](request)
+        assert request.url.params["name"] == HOST
+        records = state[request.url.host]
+        if records is None:
+            raise httpx.ConnectError("blocked")
+        kind = request.url.params["type"]
+        number = {"A": 1, "AAAA": 28}[kind]
+        return httpx.Response(200, json={"Status": 0, "Answer": [
+            {"type": 5, "data": "proxy.example.com."},  # a CNAME comes first
+            *({"type": number, "data": a} for a in records.get(kind, []))]})
+
+    web[0]["response"] = response
+    return state
+
+
+def test_second_public_resolver_is_used(local, dns, web, public_dns):
+    dns[HOST] = ["192.168.1.10"]
+    public_dns["1.1.1.1"], public_dns["8.8.8.8"] = None, {"A": [PUBLIC_V4]}
+    assert _diag()["ok"]
+
+
+@pytest.mark.parametrize("records", [{}, {"A": ["192.168.1.10"]}])
+def test_domain_without_public_address_is_a_failure(local, dns, web, public_dns, records):
+    dns[HOST] = ["192.168.1.10"]
+    public_dns["1.1.1.1"] = records
+    result = _diag()
+    step = _steps(result)["dns"]
+    assert (step["status"], step["code"]) == ("fail", "dns_non_public")
+    assert result["verdict"] == "failed" and not result["inconclusive"]
+
+
+def test_split_dns_without_public_resolver_is_inconclusive(local, dns, web, public_dns):
+    dns[HOST] = ["192.168.1.10"]
+    public_dns["1.1.1.1"] = None
+    result = _diag()
+    assert _steps(result)["dns"]["code"] == "dns_split_unknown"
+    assert result["verdict"] == "inconclusive" and result["inconclusive"]
+    assert not result["ok"] and not result["public_ok"]
+
+
+@pytest.mark.parametrize("cert_code", [None, 18, 62])
+def test_split_dns_without_nat_loopback_is_inconclusive(local, dns, web, public_dns, cert_code):
+    dns[HOST] = ["192.168.1.10"]
+    error = _cert_error(cert_code) if cert_code else httpx.ConnectTimeout("x")
+    public_dns["fetch"] = _raise(error)
+    result = _diag()
+    step = _steps(result)["tls"]
+    assert (step["status"], step["code"]) == ("warn", "split_unreachable")
+    assert result["verdict"] == "inconclusive" and not result["public_ok"]
+
+
+def test_split_dns_still_reports_real_failures(local, dns, web, public_dns):
+    dns[HOST] = ["192.168.1.10"]
+    public_dns["fetch"] = lambda r: httpx.Response(502)
+    result = _diag()
+    assert _steps(result)["http"]["code"] == "http_bad_gateway"
+    assert result["verdict"] == "failed" and not result["inconclusive"]
+
+
+def test_other_address_is_tried_when_the_first_does_not_answer(local, dns, web, pem):
+    v6 = "2606:4700::1111"
+    dns[HOST] = [v6, PUBLIC_V4]
+    ok = web[0]["response"]
+
+    def response(request):
+        if ":" in request.url.host:
+            raise httpx.ConnectError("no route")
+        return ok(request)
+    web[0]["response"] = response
+    assert _diag()["ok"]
+    assert [r.url.host for r in web[1]] == [v6, PUBLIC_V4, PUBLIC_V4]
+
+
+def test_certificate_problem_is_not_hidden_by_another_address(local, dns, web):
+    dns[HOST] = ["2606:4700::1111", PUBLIC_V4]
+    web[0]["response"] = _raise(_cert_error(10))
+    assert _steps(_diag())["tls"]["code"] == "tls_expired"
+    assert len(web[1]) == 1
 
 
 # ---------------------------------------------------------------------------

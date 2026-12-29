@@ -856,11 +856,13 @@
     function applyDiagnostic(domain, data) {
         lastDiag = {
             domain, fingerprint: data.fingerprint || null, public_ok: data.public_ok,
+            inconclusive: data.inconclusive === true,
             steps: Object.fromEntries(data.steps.map(step => [step.id, step.status])),
         };
         renderDiagnostic(data);
-        showResult("test-result", data.ok ? "ok" : "err", "diag_verdict_" + data.verdict);
-        setUrlStatus(data.public_ok ? "ok" : "err");
+        showResult("test-result", data.ok ? "ok" : data.inconclusive ? "warn" : "err",
+            "diag_verdict_" + data.verdict);
+        setUrlStatus(data.public_ok ? "ok" : data.inconclusive ? "warn" : "err");
         renderSteps();
     }
 
@@ -936,6 +938,7 @@
         if (data.status === "down") return ["err", fmt(t("mon_status_down"), since)];
         if (data.failures) return ["warn", t("mon_status_suspect")];
         if (data.status === "ok") return ["ok", fmt(t("mon_status_ok"), since)];
+        if (data.inconclusive) return ["warn", t("mon_status_inconclusive")];
         return ["", t(data.enabled ? "mon_status_unknown" : "mon_status_unknown_off")];
     }
 
@@ -1089,8 +1092,10 @@
             developer: "manual",
             integration: "manual",
             // Only the diagnostic tells whether the proxy forwards the path.
-            proxy: !diag ? "manual" : (reached("http") ? "done" : "problem"),
-            verify: !diag ? "todo" : (diag.public_ok ? "done" : "problem"),
+            proxy: !diag ? "manual" : (reached("http") ? "done"
+                : diag.inconclusive ? "manual" : "problem"),
+            verify: !diag ? "todo" : (diag.public_ok ? "done"
+                : diag.inconclusive ? "unverified" : "problem"),
             register: { confirmed: "done", mismatch: "problem" }[currentTeslaRegistration()] ||
                 (advancedJourney() ? "unverified" : "manual"),
             pair: "manual",
@@ -1272,11 +1277,12 @@
             precondition_failed: "ha_error_precondition",
             invalid_response: "ha_error_region",
             invalid_domain: "ha_error_origin",
+            redirect_uri: "ha_error_redirect",
         }[error] || "ha_error_other");
         const live = document.getElementById("ha-error-live");
         if (error !== "public_key_not_found" && error !== "public_key_mismatch") {
             live.textContent = "";
-        } else if (!diagnosticIsCurrent() || !lastDiagData) {
+        } else if (!diagnosticIsCurrent() || !lastDiagData || lastDiag.inconclusive) {
             live.textContent = t("ha_live_unknown");
         } else {
             const failed = lastDiagData.steps.find(s => s.status === "fail");

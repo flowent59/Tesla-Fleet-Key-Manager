@@ -24,9 +24,15 @@ so it goes through the local DNS and network. With split-horizon DNS, NAT
 loopback or a tunnel, it can succeed while Tesla cannot reach the URL, or the
 reverse. It never proves visibility from the Internet on its own.
 
-Destinations are bounded: 127.0.0.1 on the public port, and the public
-address validated by ``domain_check`` on port 443 (SSRF protections of #4);
-time and response size are bounded, and one diagnostic runs at a time.
+When the local DNS answers a private address (split-horizon DNS), the domain is
+looked up again with a public DNS and the check goes to the public address. If the
+router does not let Home Assistant reach its own public address (no NAT loopback),
+the result is ``inconclusive``: neither a success nor a failure.
+
+Destinations are bounded: 127.0.0.1 on the public port, the two public DNS
+resolvers of ``domain_check`` when needed, and the public address validated by
+``domain_check`` on port 443 (SSRF protections of #4); time and response
+size are bounded, and one diagnostic runs at a time.
 """
 from __future__ import annotations
 
@@ -59,9 +65,10 @@ CODES = frozenset({
     "local_endpoint_ok", "local_endpoint_unreachable", "local_endpoint_status",
     "local_endpoint_mismatch",
     "domain_ok", "domain_invalid", "domain_blocked",
-    "dns_ok", "dns_error", "dns_non_public",
-    "tls_ok", "tls_expiring_soon", "tls_expired", "tls_hostname_mismatch", "tls_untrusted",
-    "tls_invalid", "tls_error", "connect_failed", "connect_timeout", "connect_refused",
+    "dns_ok", "dns_error", "dns_non_public", "dns_split", "dns_split_unknown",
+    "tls_ok", "tls_valid", "tls_expiring_soon", "tls_expired", "tls_hostname_mismatch",
+    "tls_untrusted", "tls_invalid", "tls_error", "connect_failed", "connect_timeout",
+    "connect_refused", "split_unreachable",
     "http_ok", "http_timeout", "http_protocol_error", "http_redirect", "http_not_found",
     "http_forbidden", "http_bad_gateway", "http_status",
     "content_type_ok", "content_type_unexpected",
@@ -70,10 +77,16 @@ CODES = frozenset({
     "exposure_ok", "exposure_whole_port",
 })
 LOCAL_TIMEOUT = httpx.Timeout(3.0)
-TOTAL_TIMEOUT = 20.0
+TOTAL_TIMEOUT = 30.0
 EXPOSURE_TIMEOUT = 5.0
 CERT_WARNING_DAYS = 14
 MAX_ADDRESSES_SHOWN = 4
+# Codes of a check that could not reach a conclusion (always with status "warn").
+INCONCLUSIVE_CODES = frozenset({"dns_split_unknown", "split_unreachable"})
+# Reaching one's own public address without NAT loopback: no answer, or the router's
+# own page with its own certificate.
+_NO_LOOPBACK_ERRORS = domain_check.CONNECT_ERRORS | {
+    "tls_hostname_mismatch", "tls_untrusted", "tls_invalid", "tls_error"}
 PEM_CONTENT_TYPES = (
     "application/x-pem-file",
     "application/x-x509-ca-cert",
@@ -119,11 +132,11 @@ async def run(raw_domain: str, key_info: keys_module.KeyInfo,
     async with _lock:
         steps = {step_id: Step(step_id) for step_id in STEP_IDS}
         url = ""
-        host = ""
+        host = address = ""
         if _check_local_key(steps["local_key"], key_info, public_pem):
             await _check_local_endpoint(steps["local_endpoint"], public_pem)
             try:
-                host, url = await asyncio.wait_for(
+                host, url, address = await asyncio.wait_for(
                     _check_public(steps, raw_domain, public_pem), TOTAL_TIMEOUT
                 )
             except TimeoutError:
@@ -131,15 +144,18 @@ async def run(raw_domain: str, key_info: keys_module.KeyInfo,
                                steps["http"])
                 running.set("fail", "timeout")
             if steps["key_match"].status == "ok":
-                await _check_exposure(steps["exposure"], host)
+                await _check_exposure(steps["exposure"], host, address)
         failed = [s for s in steps.values() if s.status == "fail"]
+        inconclusive = not failed and any(
+            s.code in INCONCLUSIVE_CODES for s in steps.values())
         public_ok = all(steps[s].status in ("ok", "warn") for s in PUBLIC_STEPS)
         result = {
-            "ok": not failed,
-            "verdict": "published_from_ha" if not failed else (
-                "local_problem" if steps["local_key"].status == "fail" else "failed"
-            ),
+            "ok": not failed and not inconclusive,
+            "verdict": "inconclusive" if inconclusive
+            else "published_from_ha" if not failed
+            else "local_problem" if steps["local_key"].status == "fail" else "failed",
             "public_ok": public_ok,
+            "inconclusive": inconclusive,
             "scope": "from_home_assistant",
             "domain": host,
             "url": url,
@@ -182,7 +198,8 @@ async def _check_local_endpoint(step: Step, public_pem: bytes) -> None:
 
 
 async def _check_public(steps: dict[str, Step], raw_domain: str,
-                        public_pem: bytes) -> tuple[str, str]:
+                        public_pem: bytes) -> tuple[str, str, str]:
+    """Steps 3 to 8. Returns the host, the URL and the address that answered."""
     # 3. Domain
     step = steps["domain"]
     try:
@@ -190,52 +207,64 @@ async def _check_public(steps: dict[str, Step], raw_domain: str,
     except domain_check.DomainCheckError as err:
         step.set("fail", "domain_blocked" if err.reason == "forbidden_address" else
                  "domain_invalid")
-        return "", ""
+        return "", "", ""
     step.set("ok", "domain_ok", host=host)
     url = f"https://{host}{WELL_KNOWN_PATH}"
 
     # 4. DNS: one lookup, every answer must be public (the connection is pinned).
     step = steps["dns"].set("fail", "running")
+    split = False
     try:
         addresses = await domain_check.resolve_public_addresses(host)
     except domain_check.DomainCheckError as err:
-        if err.reason == "forbidden_address":
-            # Typical of split-horizon DNS: Home Assistant sees a local address.
-            step.set("fail", "dns_non_public")
-        else:
+        if err.reason != "forbidden_address":
             step.set("fail", "dns_error")
-        return host, url
-    step.set("ok", "dns_ok", addresses=", ".join(addresses[:MAX_ADDRESSES_SHOWN]),
-             count=len(addresses))
+            return host, url, ""
+        # Split-horizon DNS: Home Assistant sees a local address, never contacted.
+        # What matters is what the Internet sees.
+        split = True
+        try:
+            addresses = await domain_check.resolve_with_public_dns(host)
+        except domain_check.DomainCheckError as public_err:
+            if public_err.reason == "dns_unavailable":
+                step.set("warn", "dns_split_unknown")
+            else:
+                step.set("fail", "dns_non_public")
+            return host, url, ""
+    step.set("ok", "dns_split" if split else "dns_ok",
+             addresses=", ".join(addresses[:MAX_ADDRESSES_SHOWN]), count=len(addresses))
 
     # 5-6. TLS and HTTP, on the same connection.
     tls, http = steps["tls"], steps["http"]
     tls.set("fail", "running")
     try:
-        fetched = await domain_check.fetch_public_key(host, addresses[0])
+        fetched, address = await domain_check.fetch_from_any(host, addresses)
     except domain_check.DomainCheckError:  # too_large: TLS and HTTP were fine
-        tls.set("ok", "tls_ok")
+        tls.set("ok", "tls_valid")
         http.set("ok", "http_ok", status=200)
         steps["key_match"].set("fail", "content_too_large")
-        return host, url
+        return host, url, ""
     except (httpx.HTTPError, OSError, TimeoutError) as exc:
         code = domain_check.classify_transport_error(exc)
+        if split and code in _NO_LOOPBACK_ERRORS:
+            tls.set("warn", "split_unreachable")
+            return host, url, ""
         logger.info("Publication diagnostic for %s: %s", host, code)
         target = http if code in ("http_timeout", "http_protocol_error") else tls
         if target is http:
-            tls.set("ok", "tls_ok")
+            tls.set("ok", "tls_valid")
         target.set("fail", code)
-        return host, url
+        return host, url, ""
 
     _record_tls(tls, fetched.tls)
     via = "cloudflare" if fetched.via_cloudflare else None
     if 300 <= fetched.status < 400:
         http.set("fail", "http_redirect", status=fetched.status, location=fetched.location,
                  via=via)
-        return host, url
+        return host, url, ""
     if fetched.status != 200:
         http.set("fail", _http_error_code(fetched.status), status=fetched.status, via=via)
-        return host, url
+        return host, url, ""
     http.set("ok", "http_ok", status=200, via=via)
 
     # 7. Content type (a warning only: Tesla reads the body).
@@ -248,15 +277,14 @@ async def _check_public(steps: dict[str, Step], raw_domain: str,
 
     # 8. Cryptographic comparison with the local key.
     _compare(steps["key_match"], fetched.body or b"", public_pem)
-    return host, url
+    return host, url, address
 
 
-async def _check_exposure(step: Step, host: str) -> None:
+async def _check_exposure(step: Step, host: str, address: str) -> None:
     """Is /health, the other path of port 8099, public too? Unknown: stays "skipped"."""
     try:
         async with asyncio.timeout(EXPOSURE_TIMEOUT):
-            addresses = await domain_check.resolve_public_addresses(host)
-            fetched = await domain_check.fetch_public_key(host, addresses[0], "/health")
+            fetched = await domain_check.fetch_public_key(host, address, "/health")
     except (domain_check.DomainCheckError, httpx.HTTPError, OSError, TimeoutError):
         return
     if fetched.status == 200 and (fetched.body or b"").strip() == b"ok":
@@ -266,11 +294,12 @@ async def _check_exposure(step: Step, host: str) -> None:
 
 
 def _record_tls(step: Step, info: domain_check.TlsInfo | None) -> None:
-    params = {}
-    if info is not None:
-        params = {"expires": info.not_after, "days_left": info.days_left,
-                  "issuer": info.issuer, "version": info.version}
-    if info is not None and info.days_left is not None and info.days_left < CERT_WARNING_DAYS:
+    if info is None or info.not_after is None or info.days_left is None:
+        step.set("ok", "tls_valid")  # verified, but its details are not known
+        return
+    params = {"expires": info.not_after, "days_left": info.days_left,
+              "issuer": info.issuer or "?", "version": info.version}
+    if info.days_left < CERT_WARNING_DAYS:
         step.set("warn", "tls_expiring_soon", **params)
     else:
         step.set("ok", "tls_ok", **params)

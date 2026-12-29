@@ -180,12 +180,23 @@ cmp "$HA_DIR/expected-public.pem" "$HA_DIR/served-public.pem" \
     || { echo "::error::HA private key copied into app_config"; exit 1; }
 docker stop -t 10 "$NAME-ha" >/dev/null
 
-echo "== A crashed server stops the container with an error"
-docker run -d --name "$NAME-crash" "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
+echo "== A crashed server is restarted, then repeated crashes stop the container"
+docker run -d --name "$NAME-crash" -e TFKM_MAX_RESTARTS=1 -p 127.0.0.1:18097:8099 "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
 for _ in $(seq 1 90); do
     logs_contain "$NAME-crash" "\[info\] Ready:" && break
     sleep 1
 done
+docker exec "$NAME-crash" pkill -9 -f "uvicorn public_server:app"
+restarted=0
+for _ in $(seq 1 60); do
+    if logs_contain "$NAME-crash" "exited unexpectedly (code=137); restarted" \
+            && curl -fsS http://127.0.0.1:18097/health >/dev/null 2>&1; then
+        restarted=1
+        break
+    fi
+    sleep 1
+done
+[ "$restarted" = 1 ] || { echo "::error::crashed server not restarted"; docker logs "$NAME-crash"; exit 1; }
 docker exec "$NAME-crash" pkill -9 -f "uvicorn public_server:app"
 timeout 30 docker wait "$NAME-crash" >/dev/null || { echo "::error::container still running"; exit 1; }
 code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME-crash")

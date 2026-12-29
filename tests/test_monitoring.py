@@ -35,6 +35,7 @@ class World:
         self.expires = "2027-04-01"
         self.cert_code = "tls_ok"
         self.busy = False
+        self.inconclusive = False
         self.checks: list[datetime] = []
         self.monitor = monitoring.Monitor(lambda: self.domain, hours, lambda: self.now)
 
@@ -50,9 +51,11 @@ class World:
             by_id["local_key"].set("fail", f"key_{info.state}")
         elif self.fail:
             by_id[self.fail[0]].set("fail", self.fail[1], status=502)
-        failed = self.fail or not key_ok
+        elif self.inconclusive:
+            by_id["tls"].set("warn", "split_unreachable")
+        failed = self.fail or not key_ok or self.inconclusive
         return {
-            "ok": not failed, "public_ok": not failed,
+            "ok": not failed, "public_ok": not failed, "inconclusive": self.inconclusive,
             "verdict": "published_from_ha" if not failed
             else "failed" if key_ok else "local_problem",
             "domain": domain, "fingerprint": info.fingerprint,
@@ -369,3 +372,35 @@ def test_every_event_and_reason_is_translated(lang):
     assert set(re.findall(r'_event\("(\w+)"', source)) == monitoring.EVENT_TYPES
     for reason in ("no_domain", "no_key"):
         assert f"mon_status_{reason}" in texts
+
+
+# ---------------------------------------------------------------------------
+# Checks that cannot conclude (split DNS without NAT loopback)
+# ---------------------------------------------------------------------------
+def test_inconclusive_checks_are_not_an_outage(world, generated_key):
+    world.inconclusive = True
+    world.advance(hours=13)
+    snap = world.snapshot()
+    assert (snap["status"], snap["failures"], snap["problem"]) == ("unknown", 0, None)
+    assert snap["inconclusive"] and world.events() == []
+    assert len(world.checks) == 3  # normal interval
+
+
+def test_false_outage_of_an_older_version_is_cleared(world, generated_key):
+    world.fail = ("dns", "dns_non_public")
+    world.advance(minutes=15)
+    assert world.snapshot()["status"] == "down"
+    world.fail, world.inconclusive = None, True
+    world.advance(hours=1)
+    assert world.snapshot()["status"] == "unknown"
+
+
+def test_inconclusive_after_a_success_is_an_outage(world, generated_key):
+    """The public address could be reached before: now it cannot."""
+    world.advance(minutes=1)
+    world.inconclusive = True
+    world.advance(hours=7)
+    snap = world.snapshot()
+    assert snap["status"] == "down" and not snap["inconclusive"]
+    assert snap["problem"]["code"] == "split_unreachable"
+    assert world.events() == ["published", "outage"]

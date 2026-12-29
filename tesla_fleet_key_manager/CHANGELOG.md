@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - not released yet
+
+Reliability, after the first successful real installation.
+
+### Fixed
+- **False outage with split DNS:** when the local DNS gives the private address of the
+  proxy, the check always failed. It now looks the domain up with a public DNS
+  (`1.1.1.1`, else `8.8.8.8`) and checks the public address, like Tesla. Without NAT
+  loopback the result is "cannot be checked from your network", which is neither an
+  outage nor a notification.
+- The check tries another address when the first one does not answer, for example an
+  IPv6 address that is announced but not routed.
+- A full or read-only disk, or an unreadable standalone key file, no longer prevents Home
+  Assistant's key from being published nor the dashboard from opening.
+- A wait for the key store no longer blocks the health check of the public server.
+- The certificate step could show `{expires}` instead of a date.
+
+### Changed
+- **A crashed server is started again by the app itself**, without the *Watchdog* and
+  without stopping the other one. After 3 restarts within 10 minutes the app stops with
+  an error, as before.
+
+### Added
+- Help for Tesla's `redirect_uri is not registered` error, in the dashboard and the guide.
+- Setup guide: summary with the expected result of each step, meaning of each answer of
+  the public URL, split DNS, day-to-day operation, screenshots. The *Documentation* tab
+  starts with a quick start, and its links work inside Home Assistant.
+
 ## [0.6.1] - not released yet
 
 ### Fixed

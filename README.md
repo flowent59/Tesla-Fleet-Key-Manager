@@ -58,9 +58,12 @@ in Home Assistant, never in this app.
 ## Project status
 
 The code is covered by unit, HTTP, browser and reverse-proxy tests in CI.
-Physical Home Assistant OS, Tesla Developer and vehicle checks are tracked in
-[the real Home Assistant OS validation issue](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/67).
-Consult those issues before treating this as hardware-validated. The app
+The complete path, up to controlling a vehicle from Home Assistant, worked on a first
+real installation on 29 December 2026 (0.6.1, NPMplus, dedicated hostname). The remaining
+checks (backup and restore, AppArmor details, other setups) are listed in
+[TESTS_MANUELS.md](TESTS_MANUELS.md) and tracked in
+[this issue](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/67), so the app
+stays marked as experimental. The app
 currently builds locally on installation; see [release status](RELEASING.md).
 
 ## More information

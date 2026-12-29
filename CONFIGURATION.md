@@ -6,11 +6,41 @@ l'intégration, ni l'authentification Tesla, ni la signature des commandes.
 Les libellés et l'ordre du parcours ont été vérifiés sur la
 [documentation Tesla Fleet de Home Assistant](https://www.home-assistant.io/integrations/tesla_fleet/)
 et son [config flow](https://github.com/home-assistant/core/blob/dev/homeassistant/components/tesla_fleet/config_flow.py)
-le 21 octobre 2026. Les écrans Tesla peuvent évoluer.
+le 21 octobre 2026. Les écrans Tesla peuvent évoluer. Un premier parcours complet,
+jusqu'à la commande du véhicule, a réussi le 29 décembre 2026 sur un vrai Home
+Assistant, avec NPMplus et un sous-domaine dédié.
 
 Dans les exemples, remplacez `tesla-key.example.com` par votre domaine public
 et `192.168.1.10` par l'adresse LAN du serveur Home Assistant. Gardez **le même
 domaine** dans le Developer Dashboard, l'intégration et le gestionnaire.
+
+## En bref
+
+| # | Où | Action | Ce que vous devez voir ensuite |
+| --- | --- | --- | --- |
+| 1 | DNS et proxy | Créer un sous-domaine dédié avec un certificat HTTPS ([étape 2](#2-choisir-le-domaine)) | Le nom pointe vers votre adresse publique |
+| 2 | Home Assistant | Installer et démarrer l'app ([étape 4](#4-installer-et-lancer-le-gestionnaire)) | `http://HA_IP:8099/health` affiche `ok` |
+| 3 | Proxy | Transmettre le seul chemin Tesla vers le port 8099 ([étape 7](#7-configurer-le-reverse-proxy)) | L'URL publique de la clé répond **404** : normal, il n'y a pas encore de clé |
+| 4 | Tesla Developer | Créer l'application ([étape 3](#3-créer-lapplication-tesla-developer)) | Un Client ID et un Client Secret |
+| 5 | Home Assistant | Ajouter l'intégration Tesla Fleet, valider la région, **puis s'arrêter à l'écran du domaine** ([étape 5](#5-commencer-lintégration-tesla-fleet-de-home-assistant)) | L'app affiche *Clé Home Assistant détectée* |
+| 6 | Navigateur, en 4G/5G | Ouvrir l'URL publique ([étape 8](#8-vérifier-la-publication)) | `-----BEGIN PUBLIC KEY-----` |
+| 7 | Home Assistant | Valider le domaine ([étape 9](#9-terminer-lintégration-tesla-fleet)) | L'intégration affiche un lien et un QR code |
+| 8 | Téléphone | Associer la clé au véhicule ([étape 10](#10-associer-la-clé-au-véhicule)) | La clé apparaît dans l'écran **Verrous** du véhicule |
+
+L'ordre des lignes 2 à 4 est libre. En revanche, ne validez jamais le domaine
+(ligne 7) avant d'avoir vu la clé depuis l'extérieur (ligne 6).
+
+L'URL de la clé est toujours
+`https://<domaine>/.well-known/appspecific/com.tesla.3p.public-key.pem`. Sa réponse
+indique où vous en êtes :
+
+| Réponse | Signification |
+| --- | --- |
+| `-----BEGIN PUBLIC KEY-----` | Tout est prêt, validez le domaine dans Home Assistant |
+| 404 `Public key not generated yet` | Le proxy et l'app fonctionnent, il manque la clé (ligne 5) |
+| 404, autre texte | Le proxy ne transmet pas ce chemin (ligne 3) |
+| 502 ou 504 | Le proxy ne joint pas l'app : voir [Erreur 502 ou 504](#erreur-502-ou-504) |
+| 401, 403 ou page de connexion | Une protection bloque ce chemin : Access List, WAF, CrowdSec, filtre par pays |
 
 ## 0. Comprendre le parcours
 
@@ -45,10 +75,11 @@ impose une clé P-256 et ce chemin exact.
 
 Vous n'avez **rien à générer** : Home Assistant crée la clé, l'app la publie.
 
-1. Créez l'application Tesla Developer ([étape 3](#3-creer-lapplication-tesla-developer)).
+1. Créez l'application Tesla Developer ([étape 3](#3-créer-lapplication-tesla-developer)).
+   Elle donne des identifiants, **pas de clé** : l'archiver ou la recréer ne change rien.
 2. Dans Home Assistant, ajoutez l'intégration **Tesla Fleet**, connectez-vous à
    Tesla et validez la région. La clé est créée à ce moment-là
-   ([étape 5](#5-commencer-lintegration-tesla-fleet-de-home-assistant)).
+   ([étape 5](#5-commencer-lintégration-tesla-fleet-de-home-assistant)).
 3. L'app la détecte et la publie sur le port 8099. Configurez le proxy, puis
    testez l'URL publique (étapes 7 et 8).
 4. Revenez dans Home Assistant pour valider le domaine.
@@ -108,8 +139,9 @@ consultez les [limites de sécurité](SECURITY.md).
    **Machine-to-Machine**.
 4. Dans **Allowed Origin URL(s)**, indiquez
    `https://tesla-key.example.com/` avec votre vrai domaine.
-5. Dans **Allowed Redirect URI**, saisissez
-   `https://my.home-assistant.io/redirect/oauth` si *My Home Assistant* est
+5. Dans **Allowed Redirect URI**, copiez exactement
+   `https://my.home-assistant.io/redirect/oauth`, sans espace ni barre oblique
+   finale, si *My Home Assistant* est
    actif (cas par défaut). Sinon, utilisez
    `<URL_DE_HOME_ASSISTANT>/auth/external/callback`. Laissez
    **Allowed Returned URL(s)** vide.
@@ -145,6 +177,8 @@ consultez les [limites de sécurité](SECURITY.md).
 4. Ouvrez **l'interface Web** (Ingress) en tant qu'administrateur. En source
    automatique, l'absence de clé Home Assistant est normale à ce stade. Ne
    générez pas une paire Standalone pour « corriger » cet état.
+
+   ![Étapes du tableau de bord avant la création de la clé](docs/images/etapes-avant-la-cle.png)
 5. Saisissez et enregistrez le domaine public choisi à l'étape 2. Si l'option
    `public_domain` est déjà renseignée dans la configuration de l'app,
    elle sert de valeur par défaut ; un domaine enregistré dans l'interface
@@ -153,7 +187,10 @@ consultez les [limites de sécurité](SECURITY.md).
 ## 5. Commencer l'intégration Tesla Fleet de Home Assistant
 
 1. Ouvrez **Paramètres → Appareils et services → Ajouter une intégration →
-   Tesla Fleet**.
+   Tesla Fleet**, ou utilisez ce
+   [lien direct](https://my.home-assistant.io/redirect/config_flow_start?domain=tesla_fleet).
+   Si Tesla affiche `redirect_uri is not registered`, voir
+   [Erreur redirect_uri](#erreur-redirect_uri).
 2. Saisissez le **Client ID** et le **Client Secret** de l'étape 3 dans les
    identifiants d'application HA. Suivez la connexion OAuth Tesla, autorisez
    les scopes choisis et confirmez le retour vers Home Assistant.
@@ -356,12 +393,26 @@ couvrent aussi le domaine partagé et le split DNS.
 3. Vérifiez aussi les réponses pour `/health` et `/api/status` sur l'hôte
    public : **404**. N'exposez pas le tableau de bord.
 
-Un test lancé **depuis HA** peut suivre un DNS local différent de celui de
-Tesla. Le split DNS, le NAT loopback, une entrée AAAA IPv6 non routée ou un
-tunnel Cloudflare mal configuré peuvent expliquer une différence entre les
-résultats internes et externes. Le diagnostic refuse les résolutions vers des
-IP privées ; vérifiez depuis un réseau extérieur. Le test du tableau de bord
-seul ne prouve pas que Tesla voit le PEM.
+Une fois la clé publiée, le tableau de bord ressemble à ceci :
+
+![Étapes du tableau de bord quand la clé est publiée](docs/images/etapes-cle-publiee.png)
+
+Un test lancé **depuis HA** peut suivre un chemin différent de celui de Tesla. Une
+entrée AAAA IPv6 non routée ou un tunnel mal configuré peuvent expliquer un écart.
+Le test du tableau de bord seul ne prouve pas que Tesla voit le PEM.
+
+### Domaine qui pointe vers le proxy en local
+
+Beaucoup d'installations ont un DNS local (Pi-hole, AdGuard, box, contrôleur de
+domaine) qui donne l'IP **privée** du proxy pour ce nom : c'est le *split DNS*. Dans ce
+cas, l'app demande l'adresse publique à un DNS public (`1.1.1.1`, puis `8.8.8.8`) et
+contrôle cette adresse, comme le ferait Tesla. Elle ne contacte jamais l'adresse privée.
+
+| Résultat | Signification | Que faire |
+| --- | --- | --- |
+| ✓ avec la mention *DNS public* | Votre routeur accepte le NAT loopback : le contrôle est complet | Rien |
+| ⚠ *non vérifiable depuis votre réseau* | Le routeur ne permet pas de joindre votre propre IP publique depuis le LAN | Ce n'est **pas une panne**. Contrôlez l'URL en 4G/5G. Activez le NAT loopback si vous voulez une surveillance automatique |
+| ✗ *ne pointe pas vers une adresse publique* | Le DNS public ne connaît pas ce nom, ou y met une IP privée | Créez l'enregistrement chez votre fournisseur DNS |
 
 ## 9. Terminer l'intégration Tesla Fleet
 
@@ -444,6 +495,29 @@ hors Ingress ; le domaine dédié et son 404 par défaut réduisent les routes
 exposées. Protégez les sauvegardes HA, l'accès administrateur, le proxy et le
 compte Tesla. Le [modèle de sécurité](SECURITY.md) décrit les limites réelles.
 
+## Au quotidien
+
+Une fois la voiture associée, il n'y a rien à faire. L'app doit rester démarrée :
+Tesla relit la clé lors d'un enregistrement ou d'une association.
+
+- **Conseillé :** activez **Démarrage automatique** et **Watchdog** sur la page de l'app.
+- **Voyant de la carte *Surveillance* :** vert, tout va bien. Orange, un contrôle est à
+  confirmer ou l'URL n'est pas vérifiable depuis votre réseau. Rouge, la panne est
+  confirmée et sa cause est affichée.
+- **Si un des deux serveurs de l'app plante,** elle le relance seule, sans couper
+  l'autre. Après 3 relances en 10 minutes elle s'arrête en erreur, et le Watchdog
+  prend le relais.
+- **Après une mise à jour,** vérifiez que l'empreinte affichée n'a pas changé. Si elle
+  est identique, il n'y a rien à réenregistrer ni à réassocier.
+
+| Événement | Conséquence | À faire |
+| --- | --- | --- |
+| Redémarrage de l'app ou de Home Assistant | Aucune, même clé | Rien |
+| Changement d'IP publique | L'URL ne répond plus | Mettre à jour le DNS (ou utiliser un DNS dynamique) |
+| Changement d'IP de Home Assistant | Erreur 502 | Corriger l'IP dans le proxy ; préférer un bail DHCP réservé |
+| Certificat expiré | Tesla refuse l'URL | Réparer le renouvellement automatique du proxy |
+| `config/tesla_fleet.key` supprimé ou remplacé | Nouvelle empreinte, commandes refusées | Restaurer le fichier depuis une sauvegarde, ou réenregistrer le domaine et réassocier chaque véhicule |
+
 ## Maintenance
 
 - **Sauvegarde/restauration :** sauvegardez HA avant mise à jour ou rotation.
@@ -485,6 +559,8 @@ propose une aide pour chaque message d'erreur de l'intégration Tesla Fleet, et
 | --- | --- | --- |
 | Clé HA absente | Avancez jusqu'à la validation de la région dans le flow HA ; vérifiez `config/tesla_fleet.key` et les logs de l'app | Le flow n'a pas encore créé la clé, ou la lecture est refusée. Redémarrez l'app après correction de l'accès. |
 | Conflit de sources | Comparez les deux empreintes et l'état de chaque paire | Une ancienne paire Standalone diffère. Sélectionnez la source qui signe réellement, sans remplacer la clé HA. |
+| `redirect_uri is not registered` sur la page Tesla | Suivez [Erreur redirect_uri](#erreur-redirect_uri) | L'adresse de retour n'est pas celle de l'application dont le Client ID est utilisé. |
+| ⚠ « non vérifiable depuis votre réseau » | Ouvrez l'URL en 4G/5G | Votre domaine a une adresse locale chez vous : voir [ce cas](#domaine-qui-pointe-vers-le-proxy-en-local). Ce n'est pas une panne. |
 | HTTP 404 sur le PEM | Testez `http://HA_IP:8099/.well-known/appspecific/com.tesla.3p.public-key.pem` depuis le LAN et l'URL HTTPS publique | Pas de clé publiable, mauvais chemin ou route proxy absente. Corrigez la source puis le proxy. |
 | HTTP 403 / challenge | Inspectez Access List, Cloudflare Access, WAF, Bot Fight et filtres IP | Tesla ne peut pas s'authentifier. Exemptez exactement la route PEM. |
 | HTTP 502 / 504 | Suivez [Erreur 502 ou 504](#erreur-502-ou-504) | Le proxy fonctionne, mais l'app ne lui répond pas : app arrêtée, mauvaise IP/port ou pare-feu. |
@@ -502,7 +578,7 @@ cet ordre :
 
 1. **L'app tourne-t-elle ?** Sa page dans Home Assistant doit la montrer démarrée.
    Si elle est en erreur, lisez son **Journal**. `Segmentation fault` au
-   démarrage est un défaut de la version 0.6.0 : installez la 0.6.1.
+   démarrage est un défaut de la version 0.6.0 : installez la dernière version.
 2. **Le port répond-il ?** Ouvrez `http://HA_IP:8099/health` depuis le réseau
    local. Sans réponse, vérifiez que le port 8099 est activé dans la
    configuration réseau de l'app.
@@ -515,6 +591,27 @@ cet ordre :
    Si l'étape 2 fonctionne mais pas celle-ci, un pare-feu ou le réseau bloque.
    Si les deux fonctionnent, corrigez l'IP, le port ou le schéma (`http`, pas
    `https`) dans le proxy.
+
+### Erreur redirect_uri
+
+La page de connexion Tesla affiche `redirect_uri is not registered`. Vérifiez, dans
+votre application [Tesla Developer](https://developer.tesla.com/) :
+
+1. **Allowed Redirect URI** contient exactement
+   `https://my.home-assistant.io/redirect/oauth` : ni espace, ni `/` final, ni votre
+   propre domaine. Si vous avez désactivé *My Home Assistant*, c'est
+   `<URL_DE_HOME_ASSISTANT>/auth/external/callback`.
+2. L'adresse n'est pas dans le mauvais champ : **Allowed Origin URL** reçoit
+   `https://tesla-key.example.com/`, **Allowed Returned URL** reste vide.
+3. Le **Client ID** enregistré dans Home Assistant est celui de **cette** application.
+   Pour le corriger : **Paramètres → Appareils et services → ⋮ → Identifiants
+   d'application**, supprimez l'entrée Tesla Fleet, puis relancez l'intégration.
+4. Enregistrez, attendez quelques minutes et recommencez depuis Home Assistant, de
+   préférence dans une fenêtre privée.
+
+Lors d'un essai réel, l'erreur a persisté un moment alors que l'adresse affichée était
+correcte, puis a disparu. Sa cause exacte n'est pas connue : si tout est juste,
+réessayez plus tard avant de recréer l'application.
 
 Pour les états internes, journaux et diagnostics avancés, consultez la
 [documentation technique](tesla_fleet_key_manager/DOCS.md#troubleshooting).
