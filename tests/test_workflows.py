@@ -1,7 +1,9 @@
 """GitHub Actions hygiene: PR builds never publish, release is least-privilege (#11)."""
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 
 import pytest
 import yaml
@@ -43,11 +45,56 @@ def test_ci_workflow_never_publishes():
     ci = _load(REPO_ROOT / ".github" / "workflows" / "build.yml")
     assert ci["permissions"] == {"contents": "read"}
     for name, job in ci["jobs"].items():
-        assert "permissions" not in job, name
+        # Only the lookup of earlier runs has its own, read-only, permission.
+        assert job.get("permissions") == ({"actions": "read"} if name == "changes" else None), name
         for step in job.get("steps", []):
             assert "login-action" not in str(step.get("uses", "")), name
             assert step.get("with", {}).get("push") in (None, False), name
             assert "docker push" not in str(step.get("run", "")), name
+
+
+def test_only_files_already_tested_by_a_pull_request_skip_ci():
+    jobs = _load(REPO_ROOT / ".github" / "workflows" / "build.yml")["jobs"]
+    # Pull requests, weekly and manual runs never look anything up: all jobs run.
+    assert jobs["changes"]["steps"][0]["if"] == "github.event_name == 'push'"
+    for name, job in jobs.items():
+        if name == "changes":
+            continue
+        if job["needs"] == ["changes"]:
+            assert job["if"] == "needs.changes.outputs.tested != 'true'", name
+        else:
+            # Skipped along with the jobs it needs.
+            assert "if" not in job and set(job["needs"]) <= {"lint", "test"}, name
+
+
+@pytest.mark.parametrize(
+    ("gh", "expected"),
+    [
+        ("echo https://example.test/1; echo https://example.test/2", "tested=true\n"),
+        ("true", ""),
+        ("echo '{\"message\": \"Forbidden\"}'; exit 1", ""),
+    ],
+    ids=["found", "not-found", "api-error"],
+)
+def test_lookup_of_tested_files(tmp_path, gh, expected):
+    jobs = _load(REPO_ROOT / ".github" / "workflows" / "build.yml")["jobs"]
+    fake = tmp_path / "gh"
+    fake.write_text(f"#!/bin/sh\n{gh}\n", encoding="utf-8")
+    fake.chmod(0o755)
+    output, summary = tmp_path / "output", tmp_path / "summary"
+    output.touch()
+    subprocess.run(
+        ["bash", "-e", "-c", jobs["changes"]["steps"][0]["run"]],
+        check=True,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "REPO": "owner/repo",
+            "TREE": "0" * 40,
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_STEP_SUMMARY": str(summary),
+        },
+    )
+    assert output.read_text(encoding="utf-8") == expected
 
 
 def test_compatibility_workflow_is_read_only_and_weekly():

@@ -2,6 +2,8 @@ name: CI
 
 # Pull requests and pushes: lint, tests, audit, proxy and image smoke tests.
 # This workflow never pushes anything; images are published by release.yml.
+# A push to main whose files were already tested by a pull request is not tested
+# again (job `changes`). Weekly and manual runs always test everything.
 on:
   push:
     branches: [main]
@@ -20,8 +22,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Already tested?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      tested: ${{ steps.lookup.outputs.tested }}
+    steps:
+      # The Git tree identifies the exact content of every file. If main moved
+      # since the pull request ran, the trees differ and everything runs. Any
+      # lookup error also means "not tested".
+      - name: Look for a successful pull request run on the same files
+        id: lookup
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TREE: ${{ github.event.head_commit.tree_id }}
+        run: |
+          run=$(gh api "repos/$REPO/actions/workflows/build.yml/runs?event=pull_request&status=success&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_commit.tree_id == env.TREE) | .html_url') || run=""
+          if [ -n "$run" ]; then
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+            echo "Same files already tested by ${run%%$'\n'*}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   lint:
     name: Lint (ruff, compileall, shell)
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -52,6 +83,8 @@ jobs:
 
   test:
     name: Tests (pytest)
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -111,6 +144,8 @@ jobs:
 
   audit:
     name: Dependency audit (pip-audit)
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
