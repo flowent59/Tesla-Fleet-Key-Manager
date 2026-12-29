@@ -328,6 +328,7 @@ couvrent aussi le domaine partagé et le split DNS.
    **404** sur un hôte dédié. Le diagnostic du tableau de bord compare la
    clé publique téléchargée à la clé dérivée localement et affiche son
    empreinte.
+   Le diagnostic avertit aussi si le proxy transmet tout le port 8099.
 3. Vérifiez aussi les réponses pour `/health` et `/api/status` sur l'hôte
    public : **404**. N'exposez pas le tableau de bord.
 
@@ -451,6 +452,10 @@ compte Tesla. Le [modèle de sécurité](SECURITY.md) décrit les limites réell
   revérifiez l'empreinte avant d'ouvrir le proxy.
 
 ## Dépannage
+
+Dans le tableau de bord, la section **Terminer la configuration Home Assistant**
+propose une aide pour chaque message d'erreur de l'intégration Tesla Fleet, et
+**Signaler un problème** prépare un rapport anonyme à coller dans une issue.
 
 | Symptôme | Contrôle | Cause probable et correction |
 | --- | --- | --- |

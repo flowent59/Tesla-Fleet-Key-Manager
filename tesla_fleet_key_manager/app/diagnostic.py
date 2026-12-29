@@ -15,7 +15,9 @@ Steps:
 5. ``tls``: HTTPS on 443 with a certificate valid for the domain;
 6. ``http``: ``GET`` of the official Tesla path answers 200, without redirect;
 7. ``content_type``: a type suitable for a PEM file (warning only);
-8. ``key_match``: the body is a P-256 public key equal to the local one.
+8. ``key_match``: the body is a P-256 public key equal to the local one;
+9. ``exposure``: the proxy does not forward the rest of port 8099 (warning only:
+   nothing sensitive is there, but only the Tesla path should be public).
 
 Limits, also shown in the dashboard: the request leaves from Home Assistant,
 so it goes through the local DNS and network. With split-horizon DNS, NAT
@@ -46,8 +48,9 @@ logger = logging.getLogger(__name__)
 
 STEP_IDS = (
     "local_key", "local_endpoint", "domain", "dns", "tls", "http", "content_type", "key_match",
+    "exposure",
 )
-PUBLIC_STEPS = STEP_IDS[2:]
+PUBLIC_STEPS = STEP_IDS[2:-1]  # what Tesla needs
 # Every code a step can report (translated as diag_<code> by the dashboard).
 CODES = frozenset({
     "not_run", "timeout",
@@ -64,9 +67,11 @@ CODES = frozenset({
     "content_type_ok", "content_type_unexpected",
     "key_match", "served_key_mismatch", "content_empty", "content_html", "content_not_pem",
     "content_not_p256", "content_too_large",
+    "exposure_ok", "exposure_whole_port",
 })
 LOCAL_TIMEOUT = httpx.Timeout(3.0)
 TOTAL_TIMEOUT = 20.0
+EXPOSURE_TIMEOUT = 5.0
 CERT_WARNING_DAYS = 14
 MAX_ADDRESSES_SHOWN = 4
 PEM_CONTENT_TYPES = (
@@ -125,6 +130,8 @@ async def run(raw_domain: str, key_info: keys_module.KeyInfo,
                 running = next((s for s in steps.values() if s.code == "running"),
                                steps["http"])
                 running.set("fail", "timeout")
+            if steps["key_match"].status == "ok":
+                await _check_exposure(steps["exposure"], host)
         failed = [s for s in steps.values() if s.status == "fail"]
         public_ok = all(steps[s].status in ("ok", "warn") for s in PUBLIC_STEPS)
         result = {
@@ -242,6 +249,20 @@ async def _check_public(steps: dict[str, Step], raw_domain: str,
     # 8. Cryptographic comparison with the local key.
     _compare(steps["key_match"], fetched.body or b"", public_pem)
     return host, url
+
+
+async def _check_exposure(step: Step, host: str) -> None:
+    """Is /health, the other path of port 8099, public too? Unknown: stays "skipped"."""
+    try:
+        async with asyncio.timeout(EXPOSURE_TIMEOUT):
+            addresses = await domain_check.resolve_public_addresses(host)
+            fetched = await domain_check.fetch_public_key(host, addresses[0], "/health")
+    except (domain_check.DomainCheckError, httpx.HTTPError, OSError, TimeoutError):
+        return
+    if fetched.status == 200 and (fetched.body or b"").strip() == b"ok":
+        step.set("warn", "exposure_whole_port")
+    else:
+        step.set("ok", "exposure_ok")
 
 
 def _record_tls(step: Step, info: domain_check.TlsInfo | None) -> None:

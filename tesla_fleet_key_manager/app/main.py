@@ -36,6 +36,7 @@ import monitoring
 import mqtt
 import pairing
 import preferences
+import report
 import security
 import tesla_registration
 from constants import VERSION, WELL_KNOWN_PATH
@@ -378,6 +379,18 @@ async def api_monitoring_check() -> JSONResponse:
     if reason:
         return JSONResponse({"ok": False, "reason": reason}, status_code=409)
     return JSONResponse({"ok": True, **await monitor.snapshot(), "mqtt": bridge.status})
+
+
+@app.get("/api/report")
+async def api_report() -> PlainTextResponse:
+    """Anonymous report for a GitHub issue (see report.py for what it leaves out)."""
+    prefs = await asyncio.to_thread(preferences.load)
+    info, _pem = await asyncio.to_thread(keys_module.read_key_snapshot)
+    return PlainTextResponse(report.build(
+        info, await monitor.snapshot(), mqtt=bridge.status,
+        domain_source="saved in the dashboard" if prefs.domain
+        else "app option" if PUBLIC_DOMAIN else "none",
+        language=prefs.language or LANGUAGE))
 
 
 class RegistrationCheck(BaseModel):

@@ -342,13 +342,21 @@
         <p data-i18n="ha_finish_intro">{{ t.ha_finish_intro }}</p>
         <details id="ha-registration-help">
             <summary data-i18n="ha_errors_summary">{{ t.ha_errors_summary }}</summary>
-            <ul>
-                <li data-i18n="ha_error_precondition">{{ t.ha_error_precondition }}</li>
-                <li data-i18n="ha_error_mismatch">{{ t.ha_error_mismatch }}</li>
-                <li data-i18n="ha_error_origin">{{ t.ha_error_origin }}</li>
-                <li data-i18n="ha_error_pem">{{ t.ha_error_pem }}</li>
-                <li data-i18n="ha_error_region">{{ t.ha_error_region }}</li>
-            </ul>
+            <label class="tfk-label tfk-label--url" for="ha-error-select"
+                   data-i18n="ha_error_label">{{ t.ha_error_label }}</label>
+            {# Values: error keys of Home Assistant's config flow (checked by tests/compat). #}
+            <select id="ha-error-select" class="tfk-input">
+                <option value="public_key_not_found" data-i18n="ha_says_public_key_not_found">{{ t.ha_says_public_key_not_found }}</option>
+                <option value="public_key_mismatch" data-i18n="ha_says_public_key_mismatch">{{ t.ha_says_public_key_mismatch }}</option>
+                <option value="precondition_failed" data-i18n="ha_says_precondition_failed">{{ t.ha_says_precondition_failed }}</option>
+                <option value="invalid_response" data-i18n="ha_says_invalid_response">{{ t.ha_says_invalid_response }}</option>
+                <option value="invalid_domain" data-i18n="ha_says_invalid_domain">{{ t.ha_says_invalid_domain }}</option>
+                <option value="unknown_error" data-i18n="ha_says_unknown_error">{{ t.ha_says_unknown_error }}</option>
+            </select>
+            <div aria-live="polite">
+                <p id="ha-error-help" class="tfk-text"></p>
+                <p id="ha-error-live" class="tfk-note"></p>
+            </div>
         </details>
         <p data-i18n="ha_finish_command">{{ t.ha_finish_command }}</p>
     </section>
@@ -425,6 +433,12 @@
            data-i18n="proxy_path_label">{{ t.proxy_path_label }}</p>
         <div class="tfk-url"><code>{{ well_known_path }}</code></div>
 
+        <label class="tfk-label tfk-label--url" for="proxy-host"
+               data-i18n="proxy_host_label">{{ t.proxy_host_label }}</label>
+        <input id="proxy-host" class="tfk-input" placeholder="192.168.1.10"
+               autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="proxy-state">
+        <p id="proxy-state" class="tfk-note" aria-live="polite"></p>
+
         <div class="tfk-tabs tfk-tabs--spaced">
             <button class="tfk-tab active" data-tab="nginx" data-i18n="proxy_nginx">{{ t.proxy_nginx }}</button>
             <button class="tfk-tab" data-tab="caddy" data-i18n="proxy_caddy">{{ t.proxy_caddy }}</button>
@@ -447,7 +461,10 @@
 <pre class="tfk-code">{{ proxy_examples.cloudflared }}</pre>
         </div>
         <div id="tab-test" class="tfk-tab-panel">
-<pre class="tfk-code">curl -fsS https://ha.example.com{{ well_known_path }}</pre>
+<pre class="tfk-code">curl -fsS https://tesla-key.example.com{{ well_known_path }}</pre>
+        </div>
+        <div class="tfk-btn-row">
+            <button id="btn-copy-proxy" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy_proxy">{{ t.btn_copy_proxy }}</button>
         </div>
 
         <ul class="tfk-proxy-notes tfk-proxy-notes--spaced">
@@ -466,6 +483,19 @@
             <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener"
                class="tfk-btn tfk-btn--ghost" data-i18n="about_open_source">{{ t.about_open_source }}</a>
         </p>
+        <h3 class="tfk-subtitle" data-i18n="report_title">{{ t.report_title }}</h3>
+        <p class="tfk-text tfk-text--sm" data-i18n="report_intro">{{ t.report_intro }}</p>
+        <div class="tfk-btn-row">
+            <button id="btn-report" class="tfk-btn tfk-btn--secondary" data-i18n="btn_report">{{ t.btn_report }}</button>
+        </div>
+        <div id="report" hidden>
+            <pre id="report-text" class="tfk-code tfk-code--wrap"></pre>
+            <div class="tfk-btn-row">
+                <button id="btn-copy-report" class="tfk-btn tfk-btn--primary" data-i18n="btn_copy_report">{{ t.btn_copy_report }}</button>
+                <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/new" target="_blank" rel="noopener"
+                   class="tfk-btn tfk-btn--ghost" data-i18n="report_issue">{{ t.report_issue }}</a>
+            </div>
+        </div>
     </section>
     <div class="tfk-toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </main>

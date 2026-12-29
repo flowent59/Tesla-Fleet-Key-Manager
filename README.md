@@ -43,7 +43,9 @@ documented separately.
 - A verified Tesla account, a Tesla Developer application, a public domain, a
   valid HTTPS certificate and a reverse proxy that can route one exact path.
 - On Home Assistant: **Settings → Apps → Install app → ⋮ → Repositories**.
-  Add `https://github.com/flowent59/Tesla-Fleet-Key-Manager`.
+  Add `https://github.com/flowent59/Tesla-Fleet-Key-Manager`, or use this button:
+
+  [![Add app repository to my Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fflowent59%2FTesla-Fleet-Key-Manager)
 - Open **Tesla Fleet Key Manager**, select **Install**, then **Start** and
   **Open Web UI**. The first-run “Home Assistant key missing” state is expected
   until the Tesla Fleet integration creates its key.

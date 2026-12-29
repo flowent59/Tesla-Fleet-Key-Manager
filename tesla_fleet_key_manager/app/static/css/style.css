@@ -542,3 +542,9 @@ body {
     font-size: 0.88rem; overflow-wrap: anywhere;
 }
 .tfk-mon-events time { display: block; color: var(--tfk-gray-500); font-size: 0.8rem; }
+
+/* Proxy guide with the user's values, diagnostic report */
+#proxy-host { display: block; max-width: 320px; margin-top: 6px; }
+.tfk-subtitle { margin: 22px 0 8px; font-size: 1rem; }
+.tfk-code--wrap { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; }
+#ha-error-select { max-width: 100%; }

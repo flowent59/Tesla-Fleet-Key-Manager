@@ -804,6 +804,50 @@ def test_monitoring_card_follows_the_publication(dashboard, page):
     assert page.errors == []
 
 
+def test_setup_help_uses_the_saved_values(dashboard, page):
+    _standalone_files(dashboard, ec.generate_private_key(ec.SECP256R1()))
+    _open(page, dashboard.start())
+    nginx = "#tab-nginx .tfk-code"
+    original = page.inner_text(nginx)
+    assert "192.168.1.10:8099" in original
+    page.fill("#proxy-host", "10.0.0.5; evil")
+    assert page.inner_text(nginx) == original
+    page.fill("#proxy-host", "10.0.0.5")
+    assert "proxy_pass http://10.0.0.5:8099;" in page.inner_text(nginx)
+    page.fill("#domain-input", "open.example.com")
+    page.click("#btn-save-domain")
+    wait_until(page, "document.querySelector('#tab-caddy .tfk-code')"
+                     ".textContent.includes('open.example.com {')")
+    page.click(".tfk-tab[data-tab=traefik]")
+    traefik = page.inner_text("#tab-traefik .tfk-code")
+    assert "Host(`open.example.com`)" in traefik and "http://10.0.0.5:8099" in traefik
+    for text in ("192.168.1.10", "tesla-key.example.com", "# Replace"):
+        assert text not in page.inner_text("#proxy-section .tfk-tab-panel.active")
+
+    # This proxy also answers on /health: a warning, the key is still published.
+    page.click("#btn-test")
+    wait_until(page, "document.querySelectorAll('#diag-steps li.is-warn').length === 1")
+    assert "whole port 8099" in page.inner_text("#diag-steps")
+    assert _states(page)["verify"] == "done"
+
+    # The help for Home Assistant's errors knows the result.
+    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
+    page.evaluate("document.getElementById('ha-finish-section').hidden = false")
+    page.select_option("#ha-error-select", "public_key_mismatch")
+    assert "found your key" in page.inner_text("#ha-error-live")
+    page.select_option("#ha-error-select", "invalid_domain")
+    assert page.inner_text("#ha-error-live") == ""
+
+    page.click("#btn-report")
+    wait_until(page, "!document.getElementById('report').hidden")
+    text = page.inner_text("#report-text")
+    assert "exposure_whole_port" in text and "open.example.com" not in text
+    page.click("#lang-switch button[data-lang=fr]")
+    wait_until(page, "document.getElementById('proxy-state').textContent.includes('prêts')")
+    assert "10.0.0.5" in page.inner_text("#tab-traefik .tfk-code")
+    assert page.errors == []
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_axe_audit_has_no_violations(dashboard, page, scheme):
     page.emulate_media(color_scheme=scheme)
@@ -818,6 +862,8 @@ def test_axe_audit_has_no_violations(dashboard, page, scheme):
     page.click("#btn-test")
     wait_until(page, "document.querySelectorAll('#diag-steps li').length > 0")
     page.fill("#pair-vin", "BAD")
+    page.click("#btn-report")
+    wait_until(page, "!document.getElementById('report').hidden")
     assert _axe_violations(page) == []  # results, warnings and errors shown
 
     for button in ("#btn-regenerate", "#btn-import", "#btn-qr-large"):

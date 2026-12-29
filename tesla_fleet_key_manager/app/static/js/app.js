@@ -243,6 +243,7 @@
         }
         if (lastBackups) renderBackups(lastBackups);
         if (lastMonitoring) renderMonitoring(lastMonitoring);
+        renderProxyGuide();
     }
 
     // -----------------------------------------------------------------
@@ -1060,6 +1061,7 @@
             renderDomainState();
             renderSteps();
             loadMonitoring();
+            renderProxyGuide();
             toast(t("domain_saved", "Domain saved"));
         });
     }
@@ -1126,6 +1128,7 @@
         });
         renderSummary();
         renderPairing();
+        renderHaError();
     }
 
     // -----------------------------------------------------------------
@@ -1216,6 +1219,85 @@
     }
 
     // -----------------------------------------------------------------
+    // Proxy guide with the user's own values (the examples stay the tested files)
+    // -----------------------------------------------------------------
+    const PROXY_HOST = "192.168.1.10";
+    const PROXY_DOMAIN = "tesla-key.example.com";
+    const proxyExamples = new Map();
+
+    // Opened through its local address, Home Assistant tells its own IP.
+    function guessProxyHost() {
+        const host = window.location.hostname;
+        return /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3})+$/.test(host) ? host : "";
+    }
+
+    function setupProxyGuide() {
+        document.querySelectorAll("#proxy-section .tfk-code").forEach(pre =>
+            proxyExamples.set(pre, pre.textContent));
+        document.getElementById("proxy-host").value = guessProxyHost();
+        renderProxyGuide();
+    }
+
+    function renderProxyGuide() {
+        const typed = document.getElementById("proxy-host").value.trim();
+        // Host name or IPv4 address: nothing that could change the configuration.
+        const host = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(typed) ? typed : "";
+        const saved = normaliseDomain(effectiveDomain);
+        const domain = /^[a-z0-9.-]+$/.test(saved) ? saved : "";
+        proxyExamples.forEach((example, pre) => {
+            pre.textContent = example.split("\n")
+                // "Replace…" comments whose values are all filled in.
+                .filter(line => !line.startsWith("# Replace ") ||
+                    (line.includes(PROXY_HOST) && !host) || (line.includes(PROXY_DOMAIN) && !domain))
+                .join("\n")
+                .replaceAll(PROXY_HOST, host || PROXY_HOST)
+                .replaceAll(PROXY_DOMAIN, domain || PROXY_DOMAIN);
+        });
+        document.getElementById("proxy-state").textContent =
+            typed && !host ? t("proxy_state_invalid")
+                : host && domain ? t("proxy_state_ready")
+                : !domain ? t("proxy_state_no_domain") : t("proxy_state_no_host");
+    }
+
+    // -----------------------------------------------------------------
+    // Help with the errors of Home Assistant's config flow
+    // -----------------------------------------------------------------
+    function renderHaError() {
+        const error = document.getElementById("ha-error-select").value;
+        document.getElementById("ha-error-help").textContent = t({
+            public_key_not_found: "ha_error_pem",
+            public_key_mismatch: "ha_error_mismatch",
+            precondition_failed: "ha_error_precondition",
+            invalid_response: "ha_error_region",
+            invalid_domain: "ha_error_origin",
+        }[error] || "ha_error_other");
+        const live = document.getElementById("ha-error-live");
+        if (error !== "public_key_not_found" && error !== "public_key_mismatch") {
+            live.textContent = "";
+        } else if (!diagnosticIsCurrent() || !lastDiagData) {
+            live.textContent = t("ha_live_unknown");
+        } else {
+            const failed = lastDiagData.steps.find(s => s.status === "fail");
+            live.textContent = lastDiag.public_ok
+                ? fmt(t("ha_live_ok"), { date: formatDate(lastDiagData.checked_at) })
+                : fmt(t("ha_live_failed"), {
+                    cause: failed ? stepText(failed.id, failed.code, failed.params) : "" });
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Anonymous report (report.py)
+    // -----------------------------------------------------------------
+    async function showReport() {
+        await busy(document.getElementById("btn-report"), async () => {
+            const resp = await fetch(apiBase() + "api/report");
+            if (!resp.ok) throw new Error("API " + resp.status);
+            document.getElementById("report-text").textContent = await resp.text();
+            document.getElementById("report").hidden = false;
+        });
+    }
+
+    // -----------------------------------------------------------------
     // Tabs
     // -----------------------------------------------------------------
     function setupTabs() {
@@ -1280,6 +1362,15 @@
 
         document.getElementById("btn-test").addEventListener("click", testUrl);
         document.getElementById("btn-mon-check").addEventListener("click", checkMonitoring);
+        document.getElementById("proxy-host").addEventListener("input", renderProxyGuide);
+        document.getElementById("btn-copy-proxy").addEventListener("click", () => {
+            copyToClipboard(document.querySelector(".tfk-tab-panel.active .tfk-code").textContent);
+        });
+        document.getElementById("ha-error-select").addEventListener("change", renderHaError);
+        document.getElementById("btn-report").addEventListener("click", showReport);
+        document.getElementById("btn-copy-report").addEventListener("click", () => {
+            copyToClipboard(document.getElementById("report-text").textContent);
+        });
 
         document.getElementById("btn-save-domain").addEventListener("click", saveDomain);
         document.getElementById("pair-vin").addEventListener("input", renderPairing);
@@ -1329,6 +1420,7 @@
         loadBackups();
         updatePublicUrlDisplay();
         applyTranslations();
+        setupProxyGuide();
         loadMonitoring();
         setInterval(loadMonitoring, 60000);
         setInterval(async () => {

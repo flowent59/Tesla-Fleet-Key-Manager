@@ -270,13 +270,14 @@ def _tls_info(response: httpx.Response) -> TlsInfo | None:
     return info
 
 
-async def fetch_public_key(host: str, address: str) -> FetchResult:
-    """GET the well-known path on the *validated* address, with SNI/Host = ``host``.
+async def fetch_public_key(host: str, address: str,
+                           path: str = WELL_KNOWN_PATH) -> FetchResult:
+    """GET ``path`` (the well-known one) on the *validated* address, with SNI/Host = ``host``.
 
     The body is read (at most ``MAX_BODY_BYTES``) only for a 200 response.
     Transport errors propagate; ``classify_transport_error`` names them.
     """
-    url = httpx.URL(scheme="https", host=address, port=HTTPS_PORT, path=WELL_KNOWN_PATH)
+    url = httpx.URL(scheme="https", host=address, port=HTTPS_PORT, path=path)
     async with make_client() as client:
         async with client.stream(
             "GET",

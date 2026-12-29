@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.0] - not released yet
+## [0.6.0] - not released yet
+
+Setup help. Not validated on a real installation yet: see
+[TESTS_MANUELS.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/TESTS_MANUELS.md).
+
+### Added
+- **Proxy examples filled in** with your saved domain and the IP address of Home
+  Assistant (guessed when the dashboard is opened through it), with a copy button.
+- **Help with Home Assistant's error messages:** pick the message shown by the Tesla
+  Fleet integration to get what to check, combined with the last test result.
+- **Anonymous report** to paste in a GitHub issue: versions, states and codes, without
+  any key, fingerprint, token, VIN, domain or address.
+- The diagnostic warns when the proxy forwards the whole port 8099 instead of the
+  Tesla path only.
+- *Add app repository* button in the README.
+- The weekly compatibility workflow checks that these error messages still exist in
+  Home Assistant, and that no new one is missing.
+
+## [0.5.0] - never published
 
 Home Assistant entities. Not validated on a real installation yet: see
 [TESTS_MANUELS.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/TESTS_MANUELS.md).

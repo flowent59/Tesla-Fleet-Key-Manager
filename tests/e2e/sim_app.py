@@ -33,6 +33,8 @@ async def _resolve(host, port):
 def _web(request):
     if request.headers["host"].startswith("missing."):
         return httpx.Response(404, content=b"not found")
+    if request.url.path == "/health" and not request.headers["host"].startswith("open."):
+        return httpx.Response(404)  # /health of the proxy itself, used to wait for its start
     with httpx.Client(verify=ssl.create_default_context(cafile=PROXY_CERT),
                       trust_env=False) as client:
         response = client.get(PROXY_URL + request.url.path, timeout=5)

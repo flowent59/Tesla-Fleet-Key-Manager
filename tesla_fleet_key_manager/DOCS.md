@@ -216,6 +216,9 @@ change the log verbosity: use `log_level` for that. Leave it off.
 
 ## Reverse proxy
 
+The dashboard shows the examples below filled in with your saved domain and the IP
+address of your Home Assistant host.
+
 The app does not terminate TLS. Prefer a **dedicated hostname** for Tesla's
 public key, separate from the Home Assistant hostname. On that hostname, the
 reverse proxy must publish **one path only**:
@@ -393,6 +396,7 @@ You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY--
 | HTTP response | `GET` of the Tesla path answers `200`, without redirect | 404 (proxy path), 401/403 (authentication, WAF, Cloudflare bot protection), 502/504 (proxy cannot reach the app), redirect |
 | Content type | a PEM-compatible type (warning only) | HTML page |
 | Published key | the body is a P-256 public key **identical** (cryptographically) to yours | old key, another instance, HTML |
+| Other paths | `/health` does not answer publicly: the proxy forwards the Tesla path only (warning only) | the whole port 8099 is forwarded |
 
 Each result is tied to the key and domain it was run with: changing either
 marks it as outdated.
@@ -827,6 +831,13 @@ Log levels: `trace` and `debug` are the same for the servers (`debug`),
 | App stops with "did not answer within 60s" | the servers started but never answered (very slow storage or CPU) | Restart the app; report the log if it persists |
 | *Unhealthy* in the app info | a server no longer answers `/health` | Restart the app (automatic with the *Watchdog*); report the log |
 | AppArmor denial in the host log | a path the profile does not allow | Report it with the `journalctl _TRANSPORT="audit" -g apparmor` line |
+
+### Anonymous report
+
+**Report a problem**, at the bottom of the dashboard, prepares a text for a GitHub
+issue: versions, states, stable error codes and dates. It is built from an allow list
+and contains no key, fingerprint, token, VIN, domain or address. Nothing is sent: you
+read it, then copy it yourself.
 
 ## Changelog
 

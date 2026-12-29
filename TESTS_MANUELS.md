@@ -1,4 +1,4 @@
-# Tests manuels avant la première release (0.5.0)
+# Tests manuels avant la première release (0.6.0)
 
 Liste à dérouler sur un Home Assistant **de test**. Elle regroupe les issues
 [#40](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/40) à
@@ -56,16 +56,16 @@ printf %s "$(openssl pkey -in /config/tesla_fleet.key -pubout)" | sha256sum | cu
 Déjà fait le 23 octobre 2026 pour `1.0.0-test.1` (commit `cf69b80`), d'après
 l'issue. **À refaire** : la version et les dépendances ont changé depuis.
 
-- [ ] Fusionner les mises à jour de dépendances et la PR 0.5.0, CI verte sur `main`.
-- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.5.0-test.<run>`.
+- [ ] Fusionner les mises à jour de dépendances et la PR 0.6.0, CI verte sur `main`.
+- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.6.0-test.<run>`.
 - [ ] Rendre le package `tesla-fleet-key-manager-test` public, puis vérifier que
-      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.5.0-test.<run>`
+      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.6.0-test.<run>`
       liste `linux/amd64` et `linux/arm64` sans être connecté à GHCR.
 - [ ] Copier le dossier `tesla_fleet_key_manager` dans le dossier des apps locales du HA de test (`/addons` ou `/local_apps` selon l'outil d'accès), avec
       `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` et
-      `version: "0.5.0-test.<run>"` dans cette copie, puis installer l'app locale.
+      `version: "0.6.0-test.<run>"` dans cette copie, puis installer l'app locale.
       L'image est téléchargée, pas construite sur place.
-- [ ] Le tableau de bord affiche `v0.5.0`.
+- [ ] Le tableau de bord affiche `v0.6.0`.
 - [ ] L'app est signalée comme expérimentale ; l'onglet Configuration affiche les options en français.
 - [ ] Journal du Supervisor : aucun avertissement citant `Tesla Fleet Key Manager` (`ha supervisor logs`).
 
@@ -157,7 +157,7 @@ docker exec -e BASH_ENV=/tmp/aa.sh $C /healthcheck.sh; docker exec $C rm -f /tmp
 - [ ] Standalone existant, puis clé HA **différente** : état de conflit, 404 sur 8099, les deux empreintes affichées, aucune clé modifiée.
 - [ ] Choisir la source HA, puis revenir à *Automatique* : la publication reprend, puis s'arrête de nouveau. Le choix survit à un redémarrage.
 - [ ] Standalone et HA avec la **même** clé (import de la clé HA de test) : pas de conflit.
-- [ ] Mise à jour d'une image `0.5.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
+- [ ] Mise à jour d'une image `0.6.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
 
 Optionnel, proposé comme **non bloquant** : la migration depuis l'ancien code
 « 1.0.0 ». Il n'a jamais été publié et son image n'existe pas sur GHCR. La
@@ -219,6 +219,12 @@ tests automatiques en conteneur.
 - [ ] L'appareil *Tesla Fleet Key Manager* apparaît dans Home Assistant avec six entités ; le bouton lance un contrôle.
 - [ ] Blueprint importé depuis la documentation, automatisation créée : en arrêtant le proxy, la notification de panne arrive, puis celle du retour à la normale.
 - [ ] App arrêtée : entités indisponibles. Option désactivée puis app redémarrée : l'appareil disparaît.
+
+### Aide à l'installation
+
+- [ ] Dashboard ouvert par l'adresse IP locale de Home Assistant : elle est déjà renseignée dans le guide du proxy ; les exemples contiennent le domaine enregistré.
+- [ ] L'exemple copié fonctionne tel quel dans le proxy.
+- [ ] Rapport : aucune donnée personnelle dans le texte.
 
 ## 7. Parcours Tesla complet (#46)
 
