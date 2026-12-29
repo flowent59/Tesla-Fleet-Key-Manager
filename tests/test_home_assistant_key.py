@@ -169,3 +169,42 @@ def test_disappearing_ha_key_does_not_silently_publish_standalone(generated_key,
     assert info.source == "home_assistant"
     assert info.state == "missing"
     assert public_client.get(public_server.WELL_KNOWN_PATH).status_code == 404
+
+
+def test_full_disk_does_not_stop_the_publication(key_dir, public_client, monkeypatch, caplog):
+    def full(*_args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(keys, "_write_durable", full)
+    _, public = _ha_key(keys.HOME_ASSISTANT_KEY_PATH)
+    assert keys.startup_check().state == keys.STATE_OK
+    assert public_client.get(public_server.WELL_KNOWN_PATH).content == public
+    assert "Cannot save key_source.json (OSError)" in caplog.text
+
+
+@pytest.mark.parametrize("name", ["private.pem", "public.pem"])
+def test_unreadable_standalone_file_is_a_state_not_a_crash(
+    key_dir, generated_key, admin_client, public_client, name
+):
+    # A folder in place of the file: unreadable even for root, like a file refused
+    # by its owner or by AppArmor.
+    (key_dir / name).unlink()
+    (key_dir / name).mkdir()
+    info = keys.startup_check()
+    assert (info.state, info.problem) == (
+        "invalid_private" if name == "private.pem" else "invalid_public", "unreadable")
+    assert public_client.get(public_server.WELL_KNOWN_PATH).status_code == 404
+    status = admin_client.get("/api/status")
+    assert status.status_code == 200 and status.json()["key"]["state"] == info.state
+    # No backup possible: the key material is not replaced.
+    with pytest.raises(keys.BackupError):
+        keys.rotate_keypair(keys.confirmation_token(info))
+    assert (key_dir / name).is_dir()
+
+
+def test_unreadable_standalone_file_does_not_stop_a_selected_ha_key(key_dir, generated_key):
+    _, public = _ha_key(keys.HOME_ASSISTANT_KEY_PATH)
+    (key_dir / "private.pem").unlink()
+    (key_dir / "private.pem").mkdir()
+    keys.set_source_mode(keys.SOURCE_HOME_ASSISTANT)
+    assert keys.read_public_pem_bytes() == public

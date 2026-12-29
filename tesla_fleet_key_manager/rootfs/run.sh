@@ -5,9 +5,10 @@
 # Runs as the image CMD under s6-overlay (/init). With S6_CMD_RECEIVE_SIGNALS=1
 # (Dockerfile) `docker stop` sends SIGTERM to this script first; it stops both
 # servers and exits 0, which the Supervisor expects from a clean stop.
-# If either server dies on its own, the other one is stopped too and the script
-# exits non-zero, so the container (and the add-on state) shows the failure
-# and the Supervisor watchdog, when enabled, restarts the add-on.
+# If a server dies on its own once ready, it is started again while the other one
+# keeps running. After MAX_RESTARTS within RESTART_WINDOW seconds, both are stopped
+# and the script exits non-zero, so the container (and the add-on state) shows the
+# failure and the Supervisor watchdog, when enabled, restarts the add-on.
 #
 # The TFKM_* variables only exist for the lifecycle tests (tests/test_run_lifecycle.py);
 # Home Assistant never sets them.
@@ -25,6 +26,16 @@ for sig in TERM INT QUIT HUP PWR; do
 done
 trap '' USR1 USR2
 
+# s6-overlay starts the CMD with an empty environment and keeps the container's one
+# (SUPERVISOR_TOKEN, PYTHONUNBUFFERED...) as files, one per variable.
+for file in "${TFKM_CONTAINER_ENV:-/run/s6/container_environment}"/*; do
+    name="${file##*/}"
+    if [ -r "${file}" ] && [[ "${name}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && [ -z "${!name+x}" ]; then
+        export "${name}=$(<"${file}")"
+    fi
+done
+unset file name
+
 CONFIG_PATH="${TFKM_CONFIG_PATH:-/data/options.json}"
 # /config = this add-on's own folder (app_config), i.e.
 # /app_configs/<repository>_tesla_fleet_key_manager on the host.
@@ -41,6 +52,8 @@ UI_PORT="${TFKM_UI_PORT:-8100}"
 # after SIGTERM before SIGKILL (the Supervisor's own stop timeout is 10 s).
 READY_TIMEOUT="${TFKM_READY_TIMEOUT:-60}"
 STOP_GRACE="${TFKM_STOP_GRACE:-5}"
+MAX_RESTARTS="${TFKM_MAX_RESTARTS:-3}"
+RESTART_WINDOW="${TFKM_RESTART_WINDOW:-600}"
 HEALTHCHECK="${TFKM_HEALTHCHECK:-/healthcheck.sh}"
 
 # Read options (fallbacks if jq/options.json unavailable)
@@ -72,6 +85,7 @@ echo "[info] Log level       : ${LOG_LEVEL}"
 echo "[info] Public domain   : ${PUBLIC_DOMAIN:-<not configured>}"
 echo "[info] Language        : ${LANGUAGE}"
 echo "[info] Monitoring      : every ${MONITORING_INTERVAL} h (0 = off)"
+echo "[info] Supervisor API  : $([ -n "${SUPERVISOR_TOKEN}" ] && echo available || echo "not available")"
 echo "[info] Debug           : ${DEBUG}"
 echo "[info] Data directory  : ${DATA_DIR}"
 echo "[info] Public endpoint : :${PUBLIC_PORT}${WELL_KNOWN_PATH}"
@@ -110,27 +124,34 @@ UVICORN_LOG_LEVEL="${LOG_LEVEL}"
 
 # Start PUBLIC server (Tesla well-known). It answers the Internet: the Supervisor
 # token is only given to the dashboard (MQTT broker credentials, app/mqtt.py).
-env -u SUPERVISOR_TOKEN -u HASSIO_TOKEN python3 -m uvicorn public_server:app \
-    --host 0.0.0.0 \
-    --port "${PUBLIC_PORT}" \
-    --log-level "${UVICORN_LOG_LEVEL}" \
-    --timeout-graceful-shutdown 3 \
-    --no-access-log &
-PUBLIC_PID=$!
+start_public() {
+    env -u SUPERVISOR_TOKEN -u HASSIO_TOKEN python3 -m uvicorn public_server:app \
+        --host 0.0.0.0 \
+        --port "${PUBLIC_PORT}" \
+        --log-level "${UVICORN_LOG_LEVEL}" \
+        --timeout-graceful-shutdown 3 \
+        --no-access-log &
+    PUBLIC_PID=$!
+}
 
 # Start INGRESS dashboard.
 # Not published on the host (see config.yaml); it only accepts connections from
 # the Supervisor Ingress proxy (172.30.32.2, enforced in app/ingress.py).
 # --no-proxy-headers: the client address is always the TCP peer, never a value
 # taken from X-Forwarded-For.
-python3 -m uvicorn main:app \
-    --host 0.0.0.0 \
-    --port "${UI_PORT}" \
-    --no-proxy-headers \
-    --log-level "${UVICORN_LOG_LEVEL}" \
-    --timeout-graceful-shutdown 3 \
-    --no-access-log &
-UI_PID=$!
+start_dashboard() {
+    python3 -m uvicorn main:app \
+        --host 0.0.0.0 \
+        --port "${UI_PORT}" \
+        --no-proxy-headers \
+        --log-level "${UVICORN_LOG_LEVEL}" \
+        --timeout-graceful-shutdown 3 \
+        --no-access-log &
+    UI_PID=$!
+}
+
+start_public
+start_dashboard
 
 echo "[info] Public server PID: ${PUBLIC_PID}"
 echo "[info] Dashboard  PID   : ${UI_PID}"
@@ -183,6 +204,29 @@ server_died() {
     exit "${code}"
 }
 
+# Start again the server(s) that died. Fails once there were too many restarts
+# within the window: the cause is then not a passing one.
+RESTARTS=()
+restart_dead_servers() {
+    local code=$1 at recent=()
+    for at in "${RESTARTS[@]}"; do
+        [ $((SECONDS - at)) -lt "${RESTART_WINDOW}" ] && recent+=("${at}")
+    done
+    RESTARTS=("${recent[@]}")
+    [ "${#RESTARTS[@]}" -lt "${MAX_RESTARTS}" ] || return 1
+    RESTARTS+=("${SECONDS}")
+    sleep 0.5  # a stop request may arrive together with the exit, see server_died
+    stop_requested && clean_stop
+    if ! alive "${PUBLIC_PID}"; then
+        start_public
+        echo "[warn] The public server (port ${PUBLIC_PORT}) exited unexpectedly (code=${code}); restarted, PID: ${PUBLIC_PID}"
+    fi
+    if ! alive "${UI_PID}"; then
+        start_dashboard
+        echo "[warn] The dashboard (port ${UI_PORT}) exited unexpectedly (code=${code}); restarted, PID: ${UI_PID}"
+    fi
+}
+
 # From here on, exit codes are handled explicitly.
 set +e
 
@@ -221,5 +265,6 @@ while true; do
     if alive "${PUBLIC_PID}" && alive "${UI_PID}"; then
         continue
     fi
+    restart_dead_servers "${code}" && continue
     server_died "${code}"
 done

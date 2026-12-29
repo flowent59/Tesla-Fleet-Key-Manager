@@ -23,10 +23,16 @@ HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.M)
 
 
 def _slug(label: str) -> str:
-    label = unicodedata.normalize("NFKD", label)
-    label = "".join(char for char in label if not unicodedata.combining(char))
-    label = re.sub(r"[^\w -]", "", label.lower()).strip()
-    return re.sub(r"[ -]+", "-", label)
+    """Anchor made by GitHub: accents are kept, each space becomes a hyphen."""
+    label = unicodedata.normalize("NFC", label)
+    return re.sub(r"[^\w -]", "", label.lower()).strip().replace(" ", "-")
+
+
+@pytest.mark.parametrize("name", ["DOCS.md", "README.md"])
+def test_files_shown_by_home_assistant_have_no_relative_link(name):
+    """Home Assistant renders them itself: a relative link would lead nowhere."""
+    for target in LINK.findall((ADDON_DIR / name).read_text(encoding="utf-8")):
+        assert target.startswith(("https://", "#")), target
 
 
 @pytest.mark.parametrize("document", DOCS, ids=lambda path: path.name)

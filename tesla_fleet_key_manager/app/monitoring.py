@@ -10,6 +10,8 @@ about to expire is noticed without opening the dashboard.
   ``MIN_FAILURE_GAP`` later. The second check comes after ``RETRY_DELAY``.
 * During an outage, checks run at least every hour to notice the recovery.
 * A new key or domain is noticed within a minute and checked at once.
+* A check that cannot conclude (split DNS without NAT loopback, see
+  ``diagnostic.py``) is no failure, unless a previous one did succeed.
 * Nothing is checked without a domain, or before a first key exists.
 
 The monitoring only observes: it never changes a key, nor what is published.
@@ -317,6 +319,11 @@ class Monitor:
             state.last_ok_at = now
             state.failures, state.first_failure_at, state.last_failure_at = 0, "", ""
             return
+        if result.get("inconclusive") and not state.last_ok_at:
+            if state.status != STATUS_UNKNOWN:
+                state.status, state.since = STATUS_UNKNOWN, now
+            state.failures, state.first_failure_at, state.last_failure_at = 0, "", ""
+            return
         last_failure = _parse_time(state.last_failure_at)
         if not state.failures or last_failure is None:
             state.failures, state.first_failure_at, state.last_failure_at = 1, now, now
@@ -381,6 +388,8 @@ class Monitor:
             "status": state.status,
             "since": state.since,
             "failures": state.failures,
+            "inconclusive": bool(result and result.get("inconclusive")
+                                 and state.status == STATUS_UNKNOWN),
             "last_check_at": state.last_check_at,
             "last_ok_at": state.last_ok_at,
             "next_check_at": next_check.isoformat(timespec="seconds") if next_check else "",
@@ -403,4 +412,6 @@ def failed_step(result: dict) -> dict | None:
     """First failed step that explains why the key is not served publicly."""
     failed = [s for s in result["steps"] if s["status"] == "fail"]
     public = [s for s in failed if s["id"] != "local_endpoint"]
+    if not failed:
+        failed = [s for s in result["steps"] if s["code"] in diagnostic.INCONCLUSIVE_CODES]
     return next(iter(public or failed), None)

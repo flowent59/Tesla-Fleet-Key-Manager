@@ -55,6 +55,10 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
     /usr/bin/curl mrix,
     /usr/local/bin/python3* mrix,
 
+    # Container environment kept by s6-overlay, read by run.sh
+    /run/s6/container_environment/ r,
+    /run/s6/container_environment/* r,
+
     # Runtime libraries (musl, OpenSSL, CPython and site-packages)
     /lib/** mr,
     /usr/lib/** mr,

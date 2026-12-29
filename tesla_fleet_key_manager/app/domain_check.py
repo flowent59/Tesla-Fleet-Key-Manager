@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -196,6 +197,53 @@ async def resolve_public_addresses(host: str) -> list[str]:
     return addresses
 
 
+# Public resolvers (DNS over HTTPS, JSON), contacted by address. Used only when the
+# local DNS answers a private address: they see the domain, which is public anyway.
+PUBLIC_RESOLVERS = ("https://1.1.1.1/dns-query", "https://8.8.8.8/resolve")
+PUBLIC_DNS_TIMEOUT = 4.0
+_DNS_TYPES = {"A": 1, "AAAA": 28}
+
+
+async def resolve_with_public_dns(host: str) -> list[str]:
+    """Addresses that the Internet sees for ``host``, IPv4 first.
+
+    ``DomainCheckError``: ``dns_unavailable`` (no resolver answered), ``dns_error``
+    (no such record) or ``forbidden_address`` (not public there either).
+    """
+    for url in PUBLIC_RESOLVERS:
+        try:
+            async with asyncio.timeout(PUBLIC_DNS_TIMEOUT), make_client() as client:
+                answers = [a for name in _DNS_TYPES for a in await _query(client, url, host, name)]
+        except (httpx.HTTPError, OSError, TimeoutError, ValueError) as exc:
+            logger.debug("Public DNS lookup failed (%s)", type(exc).__name__)
+            continue
+        if not answers:
+            raise DomainCheckError("dns_error")
+        if not all(is_public_ip(a) for a in answers):
+            raise DomainCheckError("forbidden_address")
+        return answers
+    raise DomainCheckError("dns_unavailable")
+
+
+async def _query(client: httpx.AsyncClient, url: str, host: str, record: str) -> list[str]:
+    async with client.stream("GET", url, params={"name": host, "type": record},
+                             headers={"Accept": "application/dns-json"}) as resp:
+        body = bytearray()
+        async for chunk in resp.aiter_bytes():
+            body.extend(chunk)
+            if len(body) > MAX_BODY_BYTES:
+                raise ValueError("answer too large")
+    data = json.loads(bytes(body)) if resp.status_code == 200 else None
+    # 0 = NOERROR, 3 = NXDOMAIN; anything else is not an answer about the domain.
+    if not isinstance(data, dict) or data.get("Status") not in (0, 3):
+        raise ValueError("unexpected answer")
+    records = data.get("Answer") or []
+    if not isinstance(records, list):
+        raise ValueError("unexpected answer")
+    return [str(r.get("data")) for r in records
+            if isinstance(r, dict) and r.get("type") == _DNS_TYPES[record]]
+
+
 # ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
@@ -306,6 +354,29 @@ async def fetch_public_key(host: str, address: str,
             return result
 
 
+MAX_ADDRESSES_TRIED = 2
+
+
+def addresses_to_try(addresses: list[str]) -> list[str]:
+    """First address, then one of the other family (e.g. IPv6 announced but not routed)."""
+    first = addresses[0]
+    other = [a for a in addresses[1:] if (":" in a) != (":" in first)]
+    return [first, *other, *(a for a in addresses[1:] if a not in other)][:MAX_ADDRESSES_TRIED]
+
+
+async def fetch_from_any(host: str, addresses: list[str]) -> tuple[FetchResult, str]:
+    """``fetch_public_key`` on the first address that accepts a connection."""
+    candidates = addresses_to_try(addresses)
+    for address in candidates[:-1]:
+        try:
+            return await fetch_public_key(host, address), address
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            if classify_transport_error(exc) not in CONNECT_ERRORS:
+                raise  # a certificate problem: the server did answer
+            logger.info("%s does not answer on one of its addresses, trying another", host)
+    return await fetch_public_key(host, candidates[-1]), candidates[-1]
+
+
 async def _fetch(host: str, address: str) -> tuple[int, bytes | None]:
     result = await fetch_public_key(host, address)
     return result.status, result.body
@@ -315,6 +386,7 @@ async def _fetch(host: str, address: str) -> tuple[int, bytes | None]:
 _CERT_EXPIRED = {9, 10}  # not yet valid, expired
 _CERT_HOSTNAME = {62}
 _CERT_UNTRUSTED = {2, 18, 19, 20, 21}
+CONNECT_ERRORS = frozenset({"connect_failed", "connect_timeout", "connect_refused"})
 
 
 def classify_transport_error(exc: BaseException) -> str:

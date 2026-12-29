@@ -25,12 +25,19 @@ PROXY_CERT = os.environ["TFKM_E2E_PROXY_CERT"]
 
 
 async def _resolve(host, port):
+    if host.startswith("split."):
+        return ["192.168.1.10"]  # local DNS override; no NAT loopback, see _web
     if host.endswith(".example.com"):
         return [PUBLIC_IP]
     raise OSError("unknown host")
 
 
 def _web(request):
+    if request.url.host == "1.1.1.1":  # public DNS, asked for split.example.com only
+        records = [{"type": 1, "data": PUBLIC_IP}] if request.url.params["type"] == "A" else []
+        return httpx.Response(200, json={"Status": 0, "Answer": records})
+    if request.headers["host"].startswith("split."):
+        raise httpx.ConnectTimeout("no NAT loopback")
     if request.headers["host"].startswith("missing."):
         return httpx.Response(404, content=b"not found")
     if request.url.path == "/health" and not request.headers["host"].startswith("open."):

@@ -1,5 +1,22 @@
 # Tesla Fleet Key Manager — Documentation
 
+## Quick start
+
+You have **no key to generate**: Home Assistant creates it, this app publishes it.
+
+1. Start the app and open its Web UI. "No key yet" is expected.
+2. Save your public domain, then route the Tesla path of that domain to port 8099 in
+   your [reverse proxy](#reverse-proxy).
+3. Create a Tesla Developer application, then add the **Tesla Fleet** integration to
+   Home Assistant. The key is created when you confirm the region.
+4. **Stop at the domain screen.** Open the public URL from a phone on mobile data: it
+   must show `-----BEGIN PUBLIC KEY-----`.
+5. Confirm the domain in Home Assistant, then pair each vehicle with the link it shows.
+
+The [complete guide](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/CONFIGURATION.md) (in French) details every step, with
+what you should see after each one. Something is wrong? See
+[Troubleshooting](#troubleshooting).
+
 ## Overview
 
 This app provides everything needed to satisfy Tesla's Fleet API **public key hosting** requirement:
@@ -95,6 +112,9 @@ changes in the *Monitoring* card:
 - **Outages:** one failed check is not an outage. A second one, 10 minutes later,
   confirms it; checks then run at least every hour until the key is served
   correctly again. Tests repeated within 5 minutes count as one.
+- **Split DNS:** see [Split-horizon DNS](#split-horizon-dns). A check that cannot
+  conclude is shown as such; it is not an outage and sends no notification. If the
+  public address could be reached before, it counts as a failure.
 - **Certificate:** the expiry date of the HTTPS certificate seen by the last
   check. A certificate with less than 14 days left is reported, since automatic
   renewal should normally have replaced it by then.
@@ -235,7 +255,7 @@ Rules that apply to every proxy:
 - **Default deny.** Every other path on the dedicated hostname returns `404`;
   it must not fall through to Home Assistant, the app's `/health`, or another
   proxy router. This does not prevent direct LAN access to host port 8099; see
-  [Security](../SECURITY.md).
+  [Security](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/SECURITY.md).
 - **HTTPS with a valid public certificate** (Let's Encrypt or similar) on the
   domain you register with Tesla.
 - **No redirect, authentication, access list, geo/IP filter, WAF or bot
@@ -247,7 +267,7 @@ Rules that apply to every proxy:
   the Home Assistant internal network.
 
 The snippets below are the files in
-[`app/proxy_examples/`](app/proxy_examples), also shown in the dashboard. The CI
+[`app/proxy_examples/`](https://github.com/flowent59/Tesla-Fleet-Key-Manager/tree/main/tesla_fleet_key_manager/app/proxy_examples), also shown in the dashboard. The CI
 runs each of them through the real proxy and checks that the official path
 returns the exact PEM and that every other tested path (app API, health,
 traversal, legacy path…) returns `404`.
@@ -370,12 +390,18 @@ the existing Home Assistant proxy host. Its other paths continue to serve Home
 Assistant, so this has a wider public surface. Do not use the dedicated-host
 `404` fallback snippets verbatim on a shared host, or they will block Home
 Assistant. Test the exact path and the existing HA routes separately. The
-[security model](../SECURITY.md) explains the different trust boundary.
+[security model](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/SECURITY.md) explains the different trust boundary.
 
 ### Split-horizon DNS
 
 If `tesla-key.example.com` resolves to a LAN address inside your network, your local
-tests hit a different route than Tesla does. Always confirm from outside (for
+tests hit a different route than Tesla does. The app then looks the domain up with a
+public DNS (Cloudflare `1.1.1.1`, else Google `8.8.8.8`, over HTTPS) and checks the public
+address. These servers receive the domain name and nothing else, and only in this case.
+
+Your router must let Home Assistant reach your own public address (*NAT loopback*, or
+hairpin NAT). Otherwise the result is "cannot be checked from your network": not a
+failure, but not a proof either. Always confirm from outside (for
 example a phone on mobile data) with the `curl` command below.
 
 ## Testing
@@ -397,7 +423,7 @@ You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY--
 | Local key pair | the key is a healthy P-256 pair | no key, damaged file |
 | App public endpoint | the app's own server (port 8099) serves that key | app not started properly |
 | Domain | a public host name | port, path, IP address, `.local` name |
-| DNS resolution | the domain resolves, only to public addresses | no record, split DNS |
+| DNS resolution | the domain resolves to public addresses; with split DNS, the answer of a public DNS is used | no record, no public address |
 | HTTPS certificate | valid for the domain, trusted, not expired (warning under 14 days) | expired, wrong name, self-signed or incomplete chain |
 | HTTP response | `GET` of the Tesla path answers `200`, without redirect | 404 (proxy path), 401/403 (authentication, WAF, Cloudflare bot protection), 502/504 (proxy cannot reach the app), redirect |
 | Content type | a PEM-compatible type (warning only) | HTML page |
@@ -421,18 +447,13 @@ internal network (SSRF):
 
 - a public host name only (`tesla-key.example.com` or `https://tesla-key.example.com`):
   HTTPS, port 443, no path, query, credentials or IP address;
-- every DNS answer must be a **public** address — domains resolving to
-  `127.0.0.1`, `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, link-local, CGNAT,
-  ULA IPv6… are refused (see *split-horizon DNS* below);
+- only **public** addresses are contacted, never `127.0.0.1`, `192.168.x.x`,
+  `10.x.x.x`, `172.16-31.x.x`, link-local, CGNAT, ULA IPv6… (see
+  [Split-horizon DNS](#split-horizon-dns)). When the first address does not answer,
+  one other is tried (e.g. IPv6 announced but not routed);
 - the connection goes to the address that was checked, redirects are **not**
   followed (Tesla does not follow them either), environment proxies are
   ignored, and time/size are bounded.
-
-**Split-horizon DNS:** if your domain resolves to a LAN address *inside* your
-network, the in-dashboard test stops at the DNS step ("resolves to a local
-address") and contacts nothing. That does
-not mean Tesla cannot reach you: run the `curl` above from outside your network
-(e.g. a phone on mobile data) instead.
 
 ## Registering with Tesla
 
@@ -457,8 +478,9 @@ token in Key Manager is never a setup error.
 - **Allowed origin(s)**: `https://<your-domain>` — the domain that serves the
   key (for example `https://tesla-key.example.com`). Registration fails with
   `412 Precondition Failed` if the domain is not in the allowed origins.
-- **Redirect URI**: the one required by the client that will use the account
-  (for Home Assistant's integration, the one it tells you).
+- **Redirect URI**: for Home Assistant, exactly
+  `https://my.home-assistant.io/redirect/oauth` (or `<your HA URL>/auth/external/callback`
+  when *My Home Assistant* is disabled); otherwise, the one your client requires.
 - **Scopes**: those your client needs (vehicle data, commands…).
 - Keep the **client ID** and **client secret**. The client secret is a
   password: never paste it in this app, a ticket or a log.
@@ -484,6 +506,7 @@ partner registration. If the flow reports an error:
 | Public key mismatch | Compare the PEM shown by Home Assistant with the public URL and Key Manager's selected fingerprint; resolve a wrong key source or stale proxy file. |
 | Domain / Allowed Origin mismatch | Use the intended public hostname, HTTPS and a valid certificate; enter the hostname without the scheme in Home Assistant. |
 | PEM inaccessible | Run **Test public URL**, then check the exact URL from outside the local network; inspect proxy path, redirects, auth and filtering. |
+| Tesla page: `redirect_uri is not registered` | **Allowed Redirect URI** must be exactly `https://my.home-assistant.io/redirect/oauth`, and the Client ID saved in Home Assistant must be the one of this application. After a change, wait a few minutes and retry in a private window. |
 | Wrong region | Choose the region for the Tesla account in Home Assistant and retry. |
 
 ### Advanced diagnostic and standalone registration
@@ -785,7 +808,7 @@ Every response carries them, including errors (`403`, `404`, `413`, `500`).
 
 ### Threat model
 
-The [security model](../SECURITY.md) covers Internet and LAN clients, other
+The [security model](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/SECURITY.md) covers Internet and LAN clients, other
 apps, a compromised HA administrator or host, proxy mistakes, backups,
 key substitution and the software supply chain. In particular, `/health`
 remains available on direct port 8099 for the Docker health check and must
@@ -809,16 +832,18 @@ What happens when the app runs, and what to look for in its log:
    make the app unhealthy. The dashboard answers `/api/health` to the
    container itself (loopback) only; every other page stays reserved to Ingress.
 3. **Failure.** If one server stops on its own (crash, killed…), the log
-   names it (`The public server (port 8099) exited unexpectedly`), the other
-   one is stopped and the app exits with an error code: Home Assistant
-   shows it as failed rather than silently half-running.
+   names it (`The public server (port 8099) exited unexpectedly`) and it is
+   started again; the other one keeps running. After 3 restarts within 10
+   minutes, both are stopped and the app exits with an error code: Home
+   Assistant shows it as failed rather than silently half-running.
+   A full or read-only disk does not stop the publication of Home Assistant's key.
 4. **Stop.** On *Stop*, *Restart*, an update or a Home Assistant shutdown,
    both servers are stopped (log: `Stop requested (SIGTERM)` then `Stopped`)
    and the app exits with code `0`. A server that does not stop within
    5 seconds is killed.
 
 **Watchdog.** Enable the *Watchdog* toggle on the app's *Info* page to let
-the Supervisor restart the app automatically when it fails (step 3) or
+the Supervisor restart the app automatically when it exits with an error (step 3) or
 stays unhealthy (step 2). Tesla fetches the public key when you register or
 pair, so an app that silently stopped would break those steps.
 
@@ -831,11 +856,13 @@ Log levels: `trace` and `debug` are the same for the servers (`debug`),
 |---------|--------------|-----|
 | `Test public URL` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
 | `502` / `504` on the public URL | The proxy cannot reach the app: app stopped, wrong address or port, firewall | Check that the app is started, then open `http://HA_IP:8099/health` from the LAN, then from the proxy machine; use scheme `http` in the proxy |
-| `Segmentation fault` in the log, app in error | 0.6.0 only: its AppArmor profile blocked the app | Update to 0.6.1 |
+| `Segmentation fault` in the log, app in error | 0.6.0 only: its AppArmor profile blocked the app | Update the app |
+| Check: "cannot be checked from your network" | Your local DNS gives a local address and the router has no NAT loopback | Not a failure: open the URL from outside; see [Split-horizon DNS](#split-horizon-dns) |
+| "exited unexpectedly…; restarted" in the log | A server crashed and was started again | Nothing if it is rare; report the lines above it otherwise |
 | `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
 | `404 Public key not generated yet` on the public URL | The Home Assistant flow has not created `config/tesla_fleet.key` yet, or no source is publishable | Complete the HA flow through region selection, then inspect the source panel; generate a pair only in explicit Standalone mode |
 | App stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |
-| App stops with "exited unexpectedly" | one of the two servers crashed | Read the lines above it in the log; enable the *Watchdog* to restart automatically |
+| App stops with "exited unexpectedly" | one of the two servers crashed more than 3 times in 10 minutes | Read the lines above it in the log; enable the *Watchdog* to restart automatically |
 | App stops with "did not answer within 60s" | the servers started but never answered (very slow storage or CPU) | Restart the app; report the log if it persists |
 | *Unhealthy* in the app info | a server no longer answers `/health` | Restart the app (automatic with the *Watchdog*); report the log |
 | AppArmor denial in the host log | a path the profile does not allow | Report it with the `journalctl _TRANSPORT="audit" -g apparmor` line |
@@ -849,4 +876,4 @@ read it, then copy it yourself.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md).
+See [CHANGELOG.md](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/tesla_fleet_key_manager/CHANGELOG.md).

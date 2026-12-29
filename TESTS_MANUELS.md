@@ -1,4 +1,4 @@
-# Tests manuels avant la première release (0.6.0)
+# Tests manuels avant la première release (0.7.0)
 
 Liste à dérouler sur un Home Assistant **de test**. Elle regroupe les issues
 [#40](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/40) à
@@ -8,8 +8,12 @@ doublons [#21](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/21) e
 l'ordre fixé par la roadmap
 [#39](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/39).
 
-**État au 29 décembre 2026 : aucun test sur un vrai Home Assistant n'a été fait.**
-Seule la publication d'une image de test (partie 1) a été exécutée, sur une
+**État au 29 décembre 2026 : un premier parcours réel a réussi avec la 0.6.1**
+(Home Assistant à jour, NPMplus, sous-domaine dédié) : app installée et démarrée sous
+AppArmor, clé créée par l'intégration Tesla Fleet, publiée, véhicule pilotable depuis
+Home Assistant. Il a révélé le plantage AppArmor de la 0.6.0, corrigé depuis. Les cases
+ci-dessous n'ont pas été contrôlées une à une et restent donc à cocher.
+Côté image, seule la publication d'une image de test (partie 1) a été exécutée, sur une
 version antérieure. Les commandes ci-dessous n'ont pas été essayées sur HA OS :
 si l'une ne convient pas, corriger ce fichier.
 
@@ -56,16 +60,16 @@ printf %s "$(openssl pkey -in /config/tesla_fleet.key -pubout)" | sha256sum | cu
 Déjà fait le 23 octobre 2026 pour `1.0.0-test.1` (commit `cf69b80`), d'après
 l'issue. **À refaire** : la version et les dépendances ont changé depuis.
 
-- [ ] Fusionner les mises à jour de dépendances et la PR 0.6.0, CI verte sur `main`.
-- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.6.0-test.<run>`.
+- [ ] Fusionner les mises à jour de dépendances et la PR 0.7.0, CI verte sur `main`.
+- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.7.0-test.<run>`.
 - [ ] Rendre le package `tesla-fleet-key-manager-test` public, puis vérifier que
-      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.6.0-test.<run>`
+      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.7.0-test.<run>`
       liste `linux/amd64` et `linux/arm64` sans être connecté à GHCR.
 - [ ] Copier le dossier `tesla_fleet_key_manager` dans le dossier des apps locales du HA de test (`/addons` ou `/local_apps` selon l'outil d'accès), avec
       `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` et
-      `version: "0.6.0-test.<run>"` dans cette copie, puis installer l'app locale.
+      `version: "0.7.0-test.<run>"` dans cette copie, puis installer l'app locale.
       L'image est téléchargée, pas construite sur place.
-- [ ] Le tableau de bord affiche `v0.6.0`.
+- [ ] Le tableau de bord affiche `v0.7.0`.
 - [ ] L'app est signalée comme expérimentale ; l'onglet Configuration affiche les options en français.
 - [ ] Journal du Supervisor : aucun avertissement citant `Tesla Fleet Key Manager` (`ha supervisor logs`).
 
@@ -100,7 +104,7 @@ Ne pas activer `image:` dans le dépôt à ce stade.
 - [ ] `docker inspect -f '{{.State.Health.Status}}' $C` : `healthy`, avec et sans clé.
 - [ ] Arrêt depuis l'interface : le journal se termine par `Stop requested (SIGTERM)` puis `Stopped`, sans erreur côté Supervisor.
 - [ ] Redémarrage de l'app, puis de l'hôte : même source, même empreinte.
-- [ ] Watchdog activé, `docker exec $C pkill -f public_server` : le journal indique `The public server (port 8099) exited unexpectedly`, puis l'app redémarre.
+- [ ] `docker exec $C pkill -9 -f public_server` : le journal indique `exited unexpectedly … restarted` et l'URL répond de nouveau, sans redémarrage de l'app. Au 4e plantage en 10 minutes, l'app s'arrête ; avec le Watchdog, elle redémarre.
 
 - [ ] Capacités réduites : `docker exec $C grep CapBnd /proc/1/status` affiche `00000000000405fb`. C'est le cas par défaut sur une installation neuve depuis le Supervisor 2026.12 ; sinon, activer les options puis redémarrer l'app :
 
@@ -157,7 +161,7 @@ docker exec -e BASH_ENV=/tmp/aa.sh $C /healthcheck.sh; docker exec $C rm -f /tmp
 - [ ] Standalone existant, puis clé HA **différente** : état de conflit, 404 sur 8099, les deux empreintes affichées, aucune clé modifiée.
 - [ ] Choisir la source HA, puis revenir à *Automatique* : la publication reprend, puis s'arrête de nouveau. Le choix survit à un redémarrage.
 - [ ] Standalone et HA avec la **même** clé (import de la clé HA de test) : pas de conflit.
-- [ ] Mise à jour d'une image `0.6.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
+- [ ] Mise à jour d'une image `0.7.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
 
 Optionnel, proposé comme **non bloquant** : la migration depuis l'ancien code
 « 1.0.0 ». Il n'a jamais été publié et son image n'existe pas sur GHCR. La
@@ -201,7 +205,7 @@ done
 - [ ] Mêmes résultats en IPv4 et en IPv6 (`curl -4`, `curl -6`) si un AAAA existe.
 - [ ] *Tester l'URL publique* : toutes les étapes sont correctes, même empreinte.
 - [ ] Proxy arrêté ou mauvais port : le diagnostic explique l'erreur 502/504. Access List activée : 401/403. Domaine local ou IP : refusé.
-- [ ] Split DNS, si utilisé : le diagnostic s'arrête à l'étape DNS avec une explication.
+- [ ] Split DNS, si utilisé : l'étape DNS mentionne le DNS public ; le contrôle réussit avec NAT loopback, sinon il indique « non vérifiable » sans annoncer de panne.
 
 Seul le proxy réellement utilisé est nécessaire ; les autres sont couverts par des
 tests automatiques en conteneur.
