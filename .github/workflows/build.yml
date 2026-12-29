@@ -197,3 +197,19 @@ jobs:
           EXPECTED_ARCH: ${{ matrix.arch }}
           EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
         run: bash tests/image/smoke.sh
+      # Same test under the app's AppArmor profile, as the Supervisor runs it
+      # (native architecture only: QEMU itself would need extra rules).
+      - name: Smoke test under the AppArmor profile
+        if: matrix.arch == 'amd64'
+        env:
+          IMAGE: tesla-fleet-key-manager:ci-${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+          APPARMOR_PROFILE: ci_tesla_fleet_key_manager
+        run: |
+          sed "s/^profile tesla_fleet_key_manager /profile ${APPARMOR_PROFILE} /" \
+            tesla_fleet_key_manager/apparmor.txt > "$RUNNER_TEMP/profile"
+          sudo apparmor_parser -r -W "$RUNNER_TEMP/profile"
+          bash tests/image/smoke.sh
+      - name: AppArmor denials
+        if: failure() && matrix.arch == 'amd64'
+        run: sudo dmesg | grep -i apparmor | grep -i denied | tail -n 40 || true
