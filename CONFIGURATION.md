@@ -41,6 +41,21 @@ clé virtuelle à chaque véhicule avec l'application Tesla. La
 [spécification Tesla](https://developer.tesla.com/docs/fleet-api/virtual-keys/developer-guide)
 impose une clé P-256 et ce chemin exact.
 
+### D'où vient la clé ?
+
+Vous n'avez **rien à générer** : Home Assistant crée la clé, l'app la publie.
+
+1. Créez l'application Tesla Developer ([étape 3](#3-creer-lapplication-tesla-developer)).
+2. Dans Home Assistant, ajoutez l'intégration **Tesla Fleet**, connectez-vous à
+   Tesla et validez la région. La clé est créée à ce moment-là
+   ([étape 5](#5-commencer-lintegration-tesla-fleet-de-home-assistant)).
+3. L'app la détecte et la publie sur le port 8099. Configurez le proxy, puis
+   testez l'URL publique (étapes 7 et 8).
+4. Revenez dans Home Assistant pour valider le domaine.
+
+Tant que l'étape 2 n'est pas faite, l'URL répond **404** : c'est normal. Un
+**502** signifie autre chose, voir [Erreur 502 ou 504](#erreur-502-ou-504).
+
 ## 1. Réunir les prérequis
 
 - Home Assistant OS avec la boutique **Apps** (anciennement « add-ons »),
@@ -123,10 +138,14 @@ consultez les [limites de sécurité](SECURITY.md).
    la boutique. Ouvrez **Tesla Fleet Key Manager**, cliquez sur **Installer**,
    puis **Démarrer**. La première installation construit actuellement l'image
    localement, ce qui peut prendre quelques minutes.
-3. Ouvrez **l'interface Web** (Ingress) en tant qu'administrateur. En source
+3. Vérifiez que l'app répond **avant** de configurer le proxy. Depuis un
+   ordinateur du réseau local, ouvrez `http://192.168.1.10:8099/health` : une
+   réponse doit s'afficher. Sinon, consultez l'onglet **Journal** de l'app ;
+   un démarrage réussi s'y termine par `Ready: public endpoint on :8099`.
+4. Ouvrez **l'interface Web** (Ingress) en tant qu'administrateur. En source
    automatique, l'absence de clé Home Assistant est normale à ce stade. Ne
    générez pas une paire Standalone pour « corriger » cet état.
-4. Saisissez et enregistrez le domaine public choisi à l'étape 2. Si l'option
+5. Saisissez et enregistrez le domaine public choisi à l'étape 2. Si l'option
    `public_domain` est déjà renseignée dans la configuration de l'app,
    elle sert de valeur par défaut ; un domaine enregistré dans l'interface
    prévaut.
@@ -189,13 +208,18 @@ Remplacez l'hôte et l'IP dans la copie déployée, pas dans les fichiers du dé
 
 ### NPMPlus / Nginx Proxy Manager et Nginx
 
-Dans NPMPlus/NPM, créez un **Proxy Host séparé** pour le domaine, activez un
-certificat valide, et configurez le `location /` généré pour qu'il renvoie
-`404` (dans son option *Details*). Dans *Advanced*, collez seulement le
-bloc `location = ... { ... }` ci-dessous : n'ajoutez pas un second
-`location /`. N'activez pas d'Access List sur la route PEM. Si votre version
-ne permet pas de faire à la fois un 404 par défaut et cette route exacte,
-utilisez Nginx classique ou un autre proxy testé.
+Dans NPMPlus/NPM :
+
+1. Créez un **Proxy Host** réservé à ce domaine : schéma `http`, l'IP de Home
+   Assistant, port `8099`, sans Access List.
+2. Activez un certificat valide pour le domaine.
+3. Dans l'option *Details* de l'emplacement `/`, mettez `return 404;`.
+4. Dans *Advanced*, collez **seulement** le bloc `location = ... { ... }`
+   ci-dessous, avec l'IP de Home Assistant. Ne collez pas le `location /` :
+   NPMPlus en génère déjà un.
+
+Si votre version ne permet pas ce 404 par défaut, utilisez Nginx classique ou
+un autre proxy testé.
 
 Avec Nginx classique, créez un `server` pour le domaine, son certificat TLS
 et placez le **bloc complet** dans ce `server`. Validez avec
@@ -463,13 +487,34 @@ propose une aide pour chaque message d'erreur de l'intégration Tesla Fleet, et
 | Conflit de sources | Comparez les deux empreintes et l'état de chaque paire | Une ancienne paire Standalone diffère. Sélectionnez la source qui signe réellement, sans remplacer la clé HA. |
 | HTTP 404 sur le PEM | Testez `http://HA_IP:8099/.well-known/appspecific/com.tesla.3p.public-key.pem` depuis le LAN et l'URL HTTPS publique | Pas de clé publiable, mauvais chemin ou route proxy absente. Corrigez la source puis le proxy. |
 | HTTP 403 / challenge | Inspectez Access List, Cloudflare Access, WAF, Bot Fight et filtres IP | Tesla ne peut pas s'authentifier. Exemptez exactement la route PEM. |
-| HTTP 502 / 504 | Depuis le proxy, joignez `HA_IP:8099` ; vérifiez l'état et les logs de l'app | Mauvaise IP/port, pare-feu ou app arrêtée. |
+| HTTP 502 / 504 | Suivez [Erreur 502 ou 504](#erreur-502-ou-504) | Le proxy fonctionne, mais l'app ne lui répond pas : app arrêtée, mauvaise IP/port ou pare-feu. |
 | Certificat / HTTPS | Testez le nom et la chaîne depuis l'extérieur avec `curl -v` | Certificat expiré, nom absent, chaîne incomplète ou entrée IPv6 incohérente. Corrigez avant registration. |
 | Test interne et externe différents | Comparez DNS A/AAAA interne et public, NAT et tunnel | Split DNS ou NAT loopback ; validez depuis un réseau mobile, puis avec Tesla. |
 | Public key mismatch | Comparez l'empreinte HA, le PEM servi et le domaine | Ancienne clé en cache/proxy, mauvaise instance ou source Standalone. Publiez la clé HA, désactivez le cache et relancez le flow. |
 | Registration rejected | Vérifiez Allowed Origin, domaine HA et région | Origine/domaine incohérent, mauvais compte ou région ; corrigez l'application et recommencez dans HA. |
 | Association impossible | Vérifiez la registration, le lien `/_ak/`, le compte Tesla et le véhicule choisi | Lien avec mauvais domaine, application non autorisée ou véhicule non accessible ; retentez depuis l'application Tesla. |
 | Commande signée refusée | Vérifiez la clé dans **Verrous** et la même empreinte dans HA/PEM | Clé non associée ou changée. Reprenez registration et association si l'empreinte a changé. |
+
+### Erreur 502 ou 504
+
+Le proxy a bien reçu la requête, mais n'a pas pu joindre l'app. Vérifiez dans
+cet ordre :
+
+1. **L'app tourne-t-elle ?** Sa page dans Home Assistant doit la montrer démarrée.
+   Si elle est en erreur, lisez son **Journal**. `Segmentation fault` au
+   démarrage est un défaut de la version 0.6.0 : installez la 0.6.1.
+2. **Le port répond-il ?** Ouvrez `http://HA_IP:8099/health` depuis le réseau
+   local. Sans réponse, vérifiez que le port 8099 est activé dans la
+   configuration réseau de l'app.
+3. **Le proxy peut-il le joindre ?** Depuis la machine du proxy :
+
+   ```bash
+   curl -i http://HA_IP:8099/health
+   ```
+
+   Si l'étape 2 fonctionne mais pas celle-ci, un pare-feu ou le réseau bloque.
+   Si les deux fonctionnent, corrigez l'IP, le port ou le schéma (`http`, pas
+   `https`) dans le proxy.
 
 Pour les états internes, journaux et diagnostics avancés, consultez la
 [documentation technique](tesla_fleet_key_manager/DOCS.md#troubleshooting).

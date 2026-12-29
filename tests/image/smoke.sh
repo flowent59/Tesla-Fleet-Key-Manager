@@ -2,6 +2,7 @@
 # Smoke test of a built add-on image (run by CI for every architecture).
 #   IMAGE=<tag> PLATFORM=<linux/amd64|linux/arm64> \
 #   [EXPECTED_ARCH=<amd64|aarch64>] [EXPECTED_VERSION=<config.yaml version>] \
+#   [APPARMOR_PROFILE=<loaded profile name>] \
 #   bash tests/image/smoke.sh
 # Non-native platforms run through QEMU (docker/setup-qemu-action).
 set -euo pipefail
@@ -14,6 +15,11 @@ HA_DATA_DIR=""
 # Capabilities the Supervisor no longer grants (new installations since 2026.12, all of
 # them by 2027.05): the app must start, serve, report healthy and stop without them.
 REDUCED_CAPS=(--cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SETFCAP)
+# With APPARMOR_PROFILE, the app containers run confined like under the Supervisor.
+SECURITY_OPTS=()
+if [ -n "${APPARMOR_PROFILE:-}" ]; then
+    SECURITY_OPTS=(--security-opt "apparmor=${APPARMOR_PROFILE}")
+fi
 WELL_KNOWN="/.well-known/appspecific/com.tesla.3p.public-key.pem"
 
 cleanup() {
@@ -90,7 +96,7 @@ if [ -z "$expected" ] || [ "$migrated" != "ok $expected" ]; then
 fi
 
 echo "== Container start (run.sh) and public endpoint"
-docker run -d --name "$NAME" "${REDUCED_CAPS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
+docker run -d --name "$NAME" "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
 for _ in $(seq 1 60); do
     if curl -fsS http://127.0.0.1:18099/health >/dev/null 2>&1; then
         ready=1
@@ -150,7 +156,13 @@ HA_DIR=$(mktemp -d)
 HA_DATA_DIR=$(mktemp -d)
 openssl ecparam -name prime256v1 -genkey -noout -out "$HA_DIR/tesla_fleet.key"
 openssl pkey -in "$HA_DIR/tesla_fleet.key" -pubout -out "$HA_DIR/expected-public.pem"
-docker run -d --name "$NAME-ha" "${REDUCED_CAPS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18098:8099 \
+# Like on Home Assistant OS: a 0600 key owned by root, folders root can use without
+# CAP_DAC_OVERRIDE (which the AppArmor profile does not grant).
+chmod 755 "$HA_DIR"
+chmod 777 "$HA_DATA_DIR"
+docker run --rm --platform "$PLATFORM" -v "$HA_DIR:/ha" --entrypoint sh "$IMAGE" \
+    -c 'chown 0:0 /ha/tesla_fleet.key && chmod 600 /ha/tesla_fleet.key'
+docker run -d --name "$NAME-ha" "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18098:8099 \
     -v "$HA_DIR:/homeassistant:ro" -v "$HA_DATA_DIR:/config" "$IMAGE" >/dev/null
 ha_ready=0
 for _ in $(seq 1 60); do
@@ -169,7 +181,7 @@ cmp "$HA_DIR/expected-public.pem" "$HA_DIR/served-public.pem" \
 docker stop -t 10 "$NAME-ha" >/dev/null
 
 echo "== A crashed server stops the container with an error"
-docker run -d --name "$NAME-crash" "${REDUCED_CAPS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
+docker run -d --name "$NAME-crash" "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
 for _ in $(seq 1 90); do
     logs_contain "$NAME-crash" "\[info\] Ready:" && break
     sleep 1

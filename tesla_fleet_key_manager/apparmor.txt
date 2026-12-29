@@ -10,6 +10,8 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
   # Capabilities
   file,
   signal (send) set=(kill,term,int,hup,cont),
+  # Hosts where runc has its own profile (Ubuntu, CI)
+  signal (receive) peer=runc,
 
   # S6-Overlay
   /init ix,
@@ -37,17 +39,21 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
 
     # Signals from s6 (outer profile) and between run.sh and its servers
     signal (receive) peer=*_tesla_fleet_key_manager,
+    signal (receive) peer=runc,
     signal (send, receive) peer=*_tesla_fleet_key_manager//tesla_fleet_key_manager_app,
 
     # Entrypoint and the programs it runs
     /run.sh r,
-    /healthcheck.sh r,
-    /usr/bin/env ix,
-    /bin/bash ix,
-    /bin/busybox ix,
-    /usr/bin/jq ix,
-    /usr/bin/curl ix,
-    /usr/local/bin/python3* ix,
+    # run.sh also runs the health check itself, to know when the servers are ready
+    /healthcheck.sh rix,
+    # (`m` and `r` are required: the kernel maps the program under this profile,
+    # and kills it with "Segmentation fault" otherwise)
+    /usr/bin/env mrix,
+    /bin/bash mrix,
+    /bin/busybox mrix,
+    /usr/bin/jq mrix,
+    /usr/bin/curl mrix,
+    /usr/local/bin/python3* mrix,
 
     # Runtime libraries (musl, OpenSSL, CPython and site-packages)
     /lib/** mr,
@@ -59,6 +65,7 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
     # Add-on code (read-only)
     /app/ r,
     /app/** r,
+    deny /app/__pycache__/ w,
 
     # Add-on options (written by the Supervisor)
     /data/ r,
@@ -80,6 +87,7 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
     owner @{PROC}/@{pid}/** r,
     @{PROC}/sys/kernel/random/** r,
     /sys/devices/system/cpu/{,**} r,
+    /sys/fs/cgroup/cpu.max r,
     /dev/tty rw,
 
     # HTTP servers (8099, 8100), public URL check (HTTPS) and DNS
