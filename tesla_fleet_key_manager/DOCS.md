@@ -254,13 +254,19 @@ traversal, legacy path…) returns `404`.
 
 ### Nginx / Nginx Proxy Manager / NPMPlus
 
-For plain Nginx, create a dedicated TLS `server` for the Tesla hostname and
-paste the entire snippet inside it. For NPMPlus, create a **separate proxy host**
-for that hostname with a valid certificate. Its generated `location /` would
-otherwise forward all paths. In the **Details** gear for that root location,
-set `return 404;`; in **Advanced**, paste only the exact `location = ... {}`
-block below. Do not paste the sample's `location /` into Advanced: NPMPlus
-already generates one and duplicate blocks make Nginx reject the config.
+**Plain Nginx:** create a dedicated TLS `server` for the Tesla hostname and
+paste the entire snippet inside it.
+
+**NPMPlus / NPM:**
+
+1. Create a **separate proxy host** for the hostname: scheme `http`, the IP
+   address of Home Assistant, port `8099`, no Access List.
+2. Enable a valid certificate for it.
+3. In the **Details** gear of the root location, set `return 404;`.
+4. In **Advanced**, paste **only** the `location = ... {}` block below. Do not
+   paste the sample's `location /`: NPMPlus already generates one, and Nginx
+   rejects duplicates.
+
 Check `/`, `/health` and `/api/status` from outside; all must return `404`.
 If your NPM/NPMPlus version cannot set a 404 root and an exact custom location,
 use plain Nginx or another tested proxy configuration for the dedicated host.
@@ -824,6 +830,8 @@ Log levels: `trace` and `debug` are the same for the servers (`debug`),
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | `Test public URL` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
+| `502` / `504` on the public URL | The proxy cannot reach the app: app stopped, wrong address or port, firewall | Check that the app is started, then open `http://HA_IP:8099/health` from the LAN, then from the proxy machine; use scheme `http` in the proxy |
+| `Segmentation fault` in the log, app in error | 0.6.0 only: its AppArmor profile blocked the app | Update to 0.6.1 |
 | `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
 | `404 Public key not generated yet` on the public URL | The Home Assistant flow has not created `config/tesla_fleet.key` yet, or no source is publishable | Complete the HA flow through region selection, then inspect the source panel; generate a pair only in explicit Standalone mode |
 | App stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |

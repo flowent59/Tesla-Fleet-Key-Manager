@@ -76,8 +76,9 @@ def test_child_profile_cannot_write_home_assistant_config():
 
 def test_child_profile_allows_what_run_sh_executes():
     rules = " ".join(_rules(_child_profile()))
-    for binary in ("/usr/bin/env ix", "/bin/bash ix", "/bin/busybox ix", "/usr/bin/jq ix",
-                   "/usr/bin/curl ix", "/usr/local/bin/python3* ix", "/healthcheck.sh r"):
+    for binary in ("/usr/bin/env mrix", "/bin/bash mrix", "/bin/busybox mrix",
+                   "/usr/bin/jq mrix", "/usr/bin/curl mrix",
+                   "/usr/local/bin/python3* mrix", "/healthcheck.sh r"):
         assert binary in rules, binary
     assert "/config/** rwk" in rules
     assert "/app/** r" in rules

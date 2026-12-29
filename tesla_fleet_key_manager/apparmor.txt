@@ -42,12 +42,14 @@ profile tesla_fleet_key_manager flags=(attach_disconnected,mediate_deleted) {
     # Entrypoint and the programs it runs
     /run.sh r,
     /healthcheck.sh r,
-    /usr/bin/env ix,
-    /bin/bash ix,
-    /bin/busybox ix,
-    /usr/bin/jq ix,
-    /usr/bin/curl ix,
-    /usr/local/bin/python3* ix,
+    # (`m` and `r` are required: the kernel maps the program under this profile,
+    # and kills it with "Segmentation fault" otherwise)
+    /usr/bin/env mrix,
+    /bin/bash mrix,
+    /bin/busybox mrix,
+    /usr/bin/jq mrix,
+    /usr/bin/curl mrix,
+    /usr/local/bin/python3* mrix,
 
     # Runtime libraries (musl, OpenSSL, CPython and site-packages)
     /lib/** mr,
