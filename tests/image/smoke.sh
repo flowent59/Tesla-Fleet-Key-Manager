@@ -156,6 +156,12 @@ HA_DIR=$(mktemp -d)
 HA_DATA_DIR=$(mktemp -d)
 openssl ecparam -name prime256v1 -genkey -noout -out "$HA_DIR/tesla_fleet.key"
 openssl pkey -in "$HA_DIR/tesla_fleet.key" -pubout -out "$HA_DIR/expected-public.pem"
+# Like on Home Assistant OS: a 0600 key owned by root, folders root can use without
+# CAP_DAC_OVERRIDE (which the AppArmor profile does not grant).
+chmod 755 "$HA_DIR"
+chmod 777 "$HA_DATA_DIR"
+docker run --rm --platform "$PLATFORM" -v "$HA_DIR:/ha" --entrypoint sh "$IMAGE" \
+    -c 'chown 0:0 /ha/tesla_fleet.key && chmod 600 /ha/tesla_fleet.key'
 docker run -d --name "$NAME-ha" "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18098:8099 \
     -v "$HA_DIR:/homeassistant:ro" -v "$HA_DATA_DIR:/config" "$IMAGE" >/dev/null
 ha_ready=0
