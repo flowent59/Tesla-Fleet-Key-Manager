@@ -804,6 +804,33 @@ def test_monitoring_card_follows_the_publication(dashboard, page):
     assert page.errors == []
 
 
+def test_result_is_shown_when_the_key_appears_during_the_check(dashboard, page):
+    """The page learns about the key while the check runs: the result was dropped silently."""
+    _open(page, dashboard.start())
+    _use_standalone(page)
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    wait_until(page, "document.querySelector('[data-step=domain]').dataset.state === 'done'")
+    held = []
+    page.route("**/api/key/generate", held.append)
+    page.click("#btn-generate")
+    wait_for = time.monotonic() + 5
+    while not held and time.monotonic() < wait_for:
+        page.wait_for_timeout(50)
+    key = held[0].fetch()  # created on the server, not known by the page yet
+
+    def answer_generate_first(route):
+        response = route.fetch()
+        held[0].fulfill(response=key)
+        page.wait_for_timeout(500)
+        route.fulfill(response=response)
+
+    page.route("**/api/diagnostic", answer_generate_first)
+    page.click("#btn-test")
+    wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
+    assert page.errors == []
+
+
 def test_split_dns_without_loopback_is_not_shown_as_a_failure(dashboard, page):
     """The domain leads to the proxy on the LAN, and the router has no NAT loopback."""
     _open(page, dashboard.start())

@@ -25,6 +25,7 @@ Reliability, after the first successful real installation.
 - A full or read-only disk, or an unreadable standalone key file, no longer prevents Home
   Assistant's key from being published nor the dashboard from opening.
 - A wait for the key store no longer blocks the health check of the public server.
+- **Test public URL** could show nothing when the key appeared during the test.
 - The certificate step could show `{expires}` instead of a date.
 
 ### Changed

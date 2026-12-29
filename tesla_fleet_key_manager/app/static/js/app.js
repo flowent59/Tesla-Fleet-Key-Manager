@@ -868,7 +868,6 @@
 
     async function testUrl() {
         const domain = document.getElementById("domain-input").value.trim();
-        const checkedFingerprint = currentKey.fingerprint;
         const btn = document.getElementById("btn-test");
 
         if (!domain) {
@@ -887,7 +886,6 @@
                 body: JSON.stringify({ domain }),
             });
             const data = await resp.json();
-            if (checkedFingerprint !== currentKey.fingerprint) return;
             if (!Array.isArray(data.steps)) {
                 showResult("test-result", "warn", data.reason === "busy" ? "diag_busy"
                     : data.reason === "no_domain" ? "test_fail_no_domain"
@@ -895,6 +893,8 @@
                 return;
             }
             applyDiagnostic(domain, data);
+            // The key or the domain may have changed during the check: say so.
+            markDiagnosticStale();
             loadMonitoring();
         } catch (e) {
             showResult("test-result", "err", "test_fail_unreachable");
