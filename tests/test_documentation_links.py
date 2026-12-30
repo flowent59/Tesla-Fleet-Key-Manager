@@ -18,6 +18,7 @@ DOCS = [
     REPO_ROOT / "RELEASING.md",
     REPO_ROOT / "TESTS_MANUELS.md",
     ADDON_DIR / "DOCS.md",
+    REPO_ROOT / "docs" / "reference.md",
 ]
 LINK = re.compile(r"!?(?:\[[^\]]*\])\(([^)]+)\)")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.M)

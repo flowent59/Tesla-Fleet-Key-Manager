@@ -16,15 +16,13 @@ import os
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 
+import journal
 import keys as keys_module
 import security
 from constants import WELL_KNOWN_PATH
 
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "info").upper()
-logging.basicConfig(
-    level=getattr(logging, LOG_LEVEL if LOG_LEVEL != "TRACE" else "DEBUG", logging.INFO),
-    format="[%(levelname)s] public-server: %(message)s",
-)
+journal.setup(getattr(logging, LOG_LEVEL if LOG_LEVEL != "TRACE" else "DEBUG", logging.INFO))
 logger = logging.getLogger("tesla_fleet.public")
 
 app = FastAPI(

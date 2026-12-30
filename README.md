@@ -1,76 +1,109 @@
 # Tesla Fleet Key Manager
 
-Tesla Fleet Key Manager is a **Home Assistant app** that publishes the public
-key used by Home Assistant's official Tesla Fleet integration. It provides an
-Ingress dashboard to check the key, its public URL and the pairing link. Home
-Assistant handles Tesla OAuth, partner registration and signed vehicle commands.
+**Une app Home Assistant qui met en ligne la clé publique demandée par Tesla.**
 
-**Start here:** [Complete setup guide, from a blank Home Assistant installation to a paired vehicle](CONFIGURATION.md).
-App already installed? [Open its page in my Home Assistant](https://my.home-assistant.io/redirect/supervisor_ingress/?addon=6a59c99e_tesla_fleet_key_manager) to follow the steps.
+*English speakers: see [In English](#in-english) at the bottom of this page.*
 
-## Which key does it publish?
+## À quoi ça sert ?
 
-| Key | Owner | Who can read it? |
-| --- | --- | --- |
-| Private `config/tesla_fleet.key` | Home Assistant Tesla Fleet integration | Home Assistant; the app reads it to derive the public key. Keep it secret. |
-| Public PEM | Derived by the app | Anyone, at the exact Tesla URL below. It cannot sign commands. |
+L'intégration officielle [Tesla Fleet](https://www.home-assistant.io/integrations/tesla_fleet/)
+permet de voir et de commander votre Tesla depuis Home Assistant (charge, climatisation,
+verrouillage…).
 
-**Home Assistant mode is recommended.** The app detects the Home Assistant
-key in read-only mode. There is no manual private-key import in this path.
-**Standalone (advanced)** creates or imports a separate pair in the app's own
-storage. Use it only when the component signing commands uses that same private
-key. See [standalone setup](CONFIGURATION.md#standalone-advanced-mode).
+Pour l'accepter, Tesla exige une chose : votre **clé publique** doit être lisible sur
+Internet, à une adresse précise de **votre** nom de domaine. Home Assistant crée la clé,
+mais ne la met pas en ligne. **C'est le travail de cette app.**
 
 ```text
-Home Assistant Tesla Fleet (private key, OAuth, signing)
-               | read-only key access
-               v
-Key Manager (derived public PEM) <-- HTTP :8099 <-- reverse proxy (HTTPS)
-                                                ^
-                                     Tesla fetches the public PEM
+ Home Assistant            Cette app               Reverse proxy           Tesla
+ crée la clé     ──►   publie la partie    ──►     ajoute le HTTPS   ──►   vient la lire
+ et la garde           publique (port 8099)        (un seul chemin)
 ```
 
-The public URL is
-`https://tesla.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem`.
-Only that exact path should be routed to the app; the dashboard stays inside
-Home Assistant Ingress. [Security boundaries](SECURITY.md) and
-[tested proxy examples](tesla_fleet_key_manager/DOCS.md#reverse-proxy) are
-documented separately.
+## Pourquoi l'utiliser ?
 
-## Requirements and installation
+- **Rien à générer ni à copier** : l'app lit la clé de Home Assistant et la publie.
+- **Votre clé privée reste chez vous** : elle n'est jamais copiée ni envoyée.
+- **Vous savez où vous en êtes** : la page de l'app liste les étapes et contrôle l'adresse.
+- **Vous êtes prévenu** si la clé n'est plus accessible ou si le certificat expire bientôt
+  (option MQTT).
 
-- Home Assistant OS with the Apps store, Supervisor 2026.07.1 or newer, and
-  an **amd64** or **aarch64** host.
-- A verified Tesla account, a Tesla Developer application, a public domain, a
-  valid HTTPS certificate and a reverse proxy that can route one exact path.
-- On Home Assistant: **Settings → Apps → Install app → ⋮ → Repositories**.
-  Add `https://github.com/flowent59/Tesla-Fleet-Key-Manager`, or use this button:
+## Ce qu'il vous faut
 
-  [![Add app repository to my Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fflowent59%2FTesla-Fleet-Key-Manager)
-- Open **Tesla Fleet Key Manager**, select **Install**, then **Start** and
-  **Open Web UI**. The first-run “Home Assistant key missing” state is expected
-  until the Tesla Fleet integration creates its key.
+| Élément | Précision |
+| --- | --- |
+| Home Assistant OS | Supervisor 2026.07.1 ou plus récent, machine `amd64` ou `aarch64` |
+| Un nom de domaine | Idéalement un sous-domaine dédié, par exemple `tesla-key.example.com` |
+| Un reverse proxy avec HTTPS | Nginx Proxy Manager, NPMplus, Nginx, Caddy, Traefik ou Cloudflare Tunnel |
+| Un compte Tesla | Avec une application créée sur [developer.tesla.com](https://developer.tesla.com/) |
 
-Follow the [numbered guide](CONFIGURATION.md) to create the Tesla application,
-start the Home Assistant integration, publish the PEM at the right time, finish
-registration and pair each vehicle. Enter the Tesla Client ID and Client Secret
-in Home Assistant, never in this app.
+## Installation
 
-## Project status
+1. Ajoutez ce dépôt à Home Assistant avec ce bouton :
 
-The code is covered by unit, HTTP, browser and reverse-proxy tests in CI.
-The complete path, up to controlling a vehicle from Home Assistant, worked on a first
-real installation on 29 December 2026 (0.6.1, NPMplus, dedicated hostname). The remaining
-checks (backup and restore, AppArmor details, other setups) are listed in
-[TESTS_MANUELS.md](TESTS_MANUELS.md) and tracked in
-[this issue](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/67), so the app
-stays marked as experimental. The app
-currently builds locally on installation; see [release status](RELEASING.md).
+   [![Ajouter le dépôt à mon Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fflowent59%2FTesla-Fleet-Key-Manager)
 
-## More information
+   Ou à la main : **Paramètres → Apps → Installer une app → ⋮ → Dépôts**, puis ajoutez
+   `https://github.com/flowent59/Tesla-Fleet-Key-Manager`.
+2. Ouvrez **Tesla Fleet Key Manager**, puis **Installer** (quelques minutes la première
+   fois) et **Démarrer**.
+3. Ouvrez **l'interface Web**. « Pas encore de clé » est normal à ce stade.
 
-- [Complete setup and troubleshooting](CONFIGURATION.md)
-- [App options, storage and proxy details](tesla_fleet_key_manager/DOCS.md)
-- [Security model](SECURITY.md)
-- [Contributing and local checks](CONTRIBUTING.md)
-- [MIT license](LICENSE)
+## Configuration en 6 étapes
+
+1. **Domaine** : enregistrez votre nom de domaine dans la page de l'app.
+2. **Reverse proxy** : envoyez le chemin Tesla de ce domaine vers le port `8099` de
+   Home Assistant.
+3. **Application Tesla** : créez-la sur developer.tesla.com.
+4. **Intégration** : ajoutez **Tesla Fleet** dans Home Assistant. La clé est créée à ce
+   moment-là. **Arrêtez-vous à l'écran qui demande le domaine.**
+5. **Vérification** : depuis un téléphone en 4G/5G, ouvrez l'adresse ci-dessous. Elle
+   doit afficher `-----BEGIN PUBLIC KEY-----`.
+
+   ```text
+   https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
+   ```
+
+6. **Association** : validez le domaine dans Home Assistant, puis ouvrez sur votre
+   téléphone le lien affiché pour ajouter la clé à la voiture.
+
+Chaque étape est détaillée, avec ce que vous devez voir, dans le
+**[guide pas à pas](CONFIGURATION.md)**. L'app est déjà installée ?
+[Ouvrez sa page dans mon Home Assistant](https://my.home-assistant.io/redirect/supervisor_ingress/?addon=6a59c99e_tesla_fleet_key_manager).
+
+Le **Client ID** et le **Client Secret** Tesla se saisissent dans Home Assistant,
+**jamais dans cette app**.
+
+## Est-ce sûr ?
+
+- Seul **un fichier** est exposé sur Internet : la clé publique. Elle n'est pas secrète et
+  ne permet pas de commander la voiture.
+- La page d'administration n'est accessible que depuis Home Assistant.
+- L'app n'a qu'un accès en lecture à la clé de Home Assistant.
+
+Détails et limites : [modèle de sécurité](SECURITY.md).
+
+## État du projet
+
+Le projet est **expérimental**. Le parcours complet, jusqu'à la commande du véhicule, a
+réussi sur une installation réelle le 29 décembre 2026 (version 0.6.1, NPMplus,
+sous-domaine dédié). Les vérifications restantes sont listées dans
+[TESTS_MANUELS.md](TESTS_MANUELS.md) et suivies dans
+[ce ticket](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/67).
+
+## Pour aller plus loin
+
+- [Guide pas à pas et dépannage](CONFIGURATION.md)
+- [Documentation de l'app](tesla_fleet_key_manager/DOCS.md) (celle affichée dans Home Assistant)
+- [Référence technique](docs/reference.md) (en anglais)
+- [Sécurité](SECURITY.md) · [Contribuer](CONTRIBUTING.md) · [Publication](RELEASING.md)
+- [Signaler un problème](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues)
+- [Licence MIT](LICENSE)
+
+## In English
+
+This Home Assistant app publishes the public key that Tesla requires for the official
+**Tesla Fleet** integration. Home Assistant creates and keeps the key pair; the app serves
+the public part on port `8099`, and your HTTPS reverse proxy exposes that single path.
+The app's page is available in English and French. See the
+[technical reference](docs/reference.md) for setup, proxy examples and troubleshooting.

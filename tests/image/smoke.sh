@@ -20,11 +20,18 @@ SECURITY_OPTS=()
 if [ -n "${APPARMOR_PROFILE:-}" ]; then
     SECURITY_OPTS=(--security-opt "apparmor=${APPARMOR_PROFILE}")
 fi
+# The log is French by default: the checks below read the English one, with its
+# technical lines. Readable by root without CAP_DAC_OVERRIDE.
+OPTIONS=$(mktemp)
+echo '{"log_level": "info", "language": "en"}' >"$OPTIONS"
+chmod 644 "$OPTIONS"
+LOG_OPTS=(-e TFKM_LOG_DETAILS=1 -v "$OPTIONS:/data/options.json:ro")
 WELL_KNOWN="/.well-known/appspecific/com.tesla.3p.public-key.pem"
 
 cleanup() {
     docker logs "$NAME" >/tmp/tfk-smoke.log 2>&1 || true
     docker rm -f "$NAME" "$NAME-ha" "$NAME-crash" >/dev/null 2>&1 || true
+    rm -f -- "${OPTIONS:-}"
     if [ -n "$HA_DIR" ]; then rm -rf -- "$HA_DIR"; fi
     if [ -n "$HA_DATA_DIR" ]; then
         # The add-on runs as root and creates /config/keys as root on Linux.
@@ -96,7 +103,7 @@ if [ -z "$expected" ] || [ "$migrated" != "ok $expected" ]; then
 fi
 
 echo "== Container start (run.sh) and public endpoint"
-docker run -d --name "$NAME" -e SUPERVISOR_TOKEN=smoke-token "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
+docker run -d --name "$NAME" -e SUPERVISOR_TOKEN=smoke-token "${LOG_OPTS[@]}" "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" -p 127.0.0.1:18099:8099 "$IMAGE" >/dev/null
 for _ in $(seq 1 60); do
     if curl -fsS http://127.0.0.1:18099/health >/dev/null 2>&1; then
         ready=1
@@ -184,7 +191,7 @@ cmp "$HA_DIR/expected-public.pem" "$HA_DIR/served-public.pem" \
 docker stop -t 10 "$NAME-ha" >/dev/null
 
 echo "== A crashed server is restarted, then repeated crashes stop the container"
-docker run -d --name "$NAME-crash" -e TFKM_MAX_RESTARTS=1 -p 127.0.0.1:18097:8099 "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
+docker run -d --name "$NAME-crash" -e TFKM_MAX_RESTARTS=1 "${LOG_OPTS[@]}" -p 127.0.0.1:18097:8099 "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
 for _ in $(seq 1 90); do
     logs_contain "$NAME-crash" "\[info\] Ready:" && break
     sleep 1

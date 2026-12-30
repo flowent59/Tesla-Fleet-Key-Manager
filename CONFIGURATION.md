@@ -195,7 +195,7 @@ consultez les [limites de sécurité](SECURITY.md).
 3. Vérifiez que l'app répond **avant** de configurer le proxy. Depuis un
    ordinateur du réseau local, ouvrez `http://192.168.1.10:8099/health` : une
    réponse doit s'afficher. Sinon, consultez l'onglet **Journal** de l'app ;
-   un démarrage réussi s'y termine par `Ready: public endpoint on :8099`.
+   un démarrage réussi s'y termine par `Prêt : l'app répond`.
 4. Ouvrez **l'interface Web** (Ingress) en tant qu'administrateur. En source
    automatique, l'absence de clé Home Assistant est normale à ce stade. Ne
    générez pas une paire Standalone pour « corriger » cet état.
@@ -246,7 +246,7 @@ le panneau de conflit. Si elles sont différentes ou si la paire Standalone
 est endommagée, la publication automatique s'arrête : sélectionnez
 explicitement **Home Assistant** seulement après avoir confirmé que c'est
 bien la clé utilisée par l'intégration HA. Ce choix ne supprime aucune paire.
-Le [fonctionnement détaillé des sources](tesla_fleet_key_manager/DOCS.md#overview)
+Le [fonctionnement détaillé des sources](docs/reference.md#overview)
 explique la reprise et le retour arrière. Si la clé HA change plus tard, le
 tableau de bord demande un acquittement et un nouveau contrôle de la
 publication, de l'enregistrement et de l'association.
@@ -387,7 +387,7 @@ ingress:
 ```
 
 Dans tous les cas, effectuez les commandes de l'étape 8. Les
-[notes proxy détaillées](tesla_fleet_key_manager/DOCS.md#reverse-proxy)
+[notes proxy détaillées](docs/reference.md#reverse-proxy)
 couvrent aussi le domaine partagé et le split DNS.
 
 ## 8. Vérifier la publication
@@ -509,7 +509,7 @@ Conservez une sauvegarde Home Assistant protégée. Restaurer la **même**
 empreinte rétablit l'identité précédente ; une nouvelle empreinte peut
 nécessiter l'enregistrement partenaire et l'association de chaque véhicule.
 Les sauvegardes du gestionnaire ne contiennent **pas** la clé privée HA. Les
-[procédures d'import, de réparation et de restauration](tesla_fleet_key_manager/DOCS.md#importing-an-existing-key-pair)
+[procédures d'import, de réparation et de restauration](docs/reference.md#importing-an-existing-key-pair)
 détaillent les validations et les confirmations demandées.
 
 ## Sécurité
@@ -556,11 +556,11 @@ Tesla relit la clé lors d'un enregistrement ou d'une association.
   6 heures (option `monitoring_interval`) et garde l'historique des pannes, des
   changements de clé et du certificat. Elle observe depuis votre réseau et ne
   prouve pas que Tesla peut joindre l'URL. Voir
-  [Monitoring](tesla_fleet_key_manager/DOCS.md#monitoring).
+  [Monitoring](docs/reference.md#monitoring).
 - **Notifications :** l'option `mqtt_enabled` crée des entités dans Home Assistant,
   et un blueprint prêt à l'emploi prévient en cas de panne, de certificat bientôt
   expiré ou de nouvelle clé. Voir
-  [Home Assistant entities](tesla_fleet_key_manager/DOCS.md#home-assistant-entities-mqtt).
+  [Home Assistant entities](docs/reference.md#home-assistant-entities-mqtt).
 - **Changement de domaine :** modifiez Allowed Origin si nécessaire, le DNS,
   le certificat, le proxy et le domaine dans Key Manager/HA ; refaites la
   registration et l'association suivant les indications du flow Tesla.
@@ -569,7 +569,7 @@ Tesla relit la clé lors d'un enregistrement ou d'une association.
   le véhicule avant toute commande.
 - **Désinstallation / retour arrière :** exportez une sauvegarde HA protégée
   avant de retirer l'app. Lisez le
-  [stockage et la migration](tesla_fleet_key_manager/DOCS.md#key-storage-and-integrity)
+  [stockage et la migration](docs/reference.md#key-storage-and-integrity)
   pour identifier les données réellement conservées. L'intégration HA possède
   toujours sa propre clé ; retirer l'app arrête la publication du PEM.
   Pour revenir à une version précédente, restaurez un backup compatible et
@@ -640,4 +640,4 @@ correcte, puis a disparu. Sa cause exacte n'est pas connue : si tout est juste,
 réessayez plus tard avant de recréer l'application.
 
 Pour les états internes, journaux et diagnostics avancés, consultez la
-[documentation technique](tesla_fleet_key_manager/DOCS.md#troubleshooting).
+[documentation technique](docs/reference.md#troubleshooting).

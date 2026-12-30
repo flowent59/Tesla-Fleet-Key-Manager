@@ -68,7 +68,9 @@ class AddOn:
         self.public_port = _free_port()
         self.ui_port = _free_port()
         config = tmp / "options.json"
-        config.write_text(json.dumps(options or {"log_level": "info"}), encoding="utf-8")
+        # English log unless a test says otherwise (the default is French).
+        config.write_text(json.dumps({"log_level": "info", "language": "en", **(options or {})}),
+                          encoding="utf-8")
         self.log_path = tmp / f"run-{self.public_port}.log"
         self.env = {
             **os.environ,
@@ -82,6 +84,7 @@ class AddOn:
             "TFKM_UI_PORT": str(self.ui_port),
             "TFKM_HEALTHCHECK": str(HEALTHCHECK_SH),
             "TFKM_READY_TIMEOUT": "30",
+            "TFKM_LOG_DETAILS": "1",
             **env,
         }
         for name in ("DATA_DIR", "PRIVATE_KEY", "PUBLIC_KEY", "LEGACY_DATA_DIR"):
@@ -269,7 +272,7 @@ def test_unrelated_signals_do_not_stop_the_addon(addon):
 
 def test_stop_during_startup_exits_0(addon):
     a = addon().start()
-    a.wait_for("Tesla Fleet Key Manager - Starting")
+    a.wait_for(r"Starting\.\.\.")
     a.signal(signal.SIGTERM)
     assert a.wait_exit() == 0, a.log
     if "Public server PID" in a.log:

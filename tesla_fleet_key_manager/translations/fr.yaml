@@ -1,45 +1,44 @@
 # Libellés de l'onglet Configuration de l'app dans Home Assistant (textes du tableau de bord : app/translations/).
 configuration:
   log_level:
-    name: Niveau de journalisation
-    description: Quantité de détails écrits dans le journal de l'app.
+    name: Niveau du journal
+    description: >-
+      Quantité de détails dans l'onglet Journal. Laissez « info », ou « debug » pour chercher une panne.
   public_domain:
     name: Domaine public
     description: >-
-      Nom d'hôte qui sert la clé publique à Tesla, sans https:// ni chemin,
-      par exemple tesla-key.example.com. Un domaine enregistré dans le tableau de bord est prioritaire.
+      Le nom que Tesla utilisera, sans https://, par exemple tesla-key.example.com.
+      Le domaine enregistré dans la page de l'app est prioritaire.
   language:
-    name: Langue du tableau de bord
+    name: Langue
     description: >-
-      « auto » suit le navigateur. Une langue choisie dans le tableau de bord est prioritaire.
+      « auto » : la page suit votre navigateur et le journal est en français. « fr » ou « en » pour forcer.
   monitoring_interval:
-    name: Intervalle du contrôle automatique (heures)
+    name: Contrôle automatique (heures)
     description: >-
-      Fréquence à laquelle l'app vérifie que votre URL publique sert bien la clé. 0 désactive les contrôles automatiques.
+      Toutes les combien d'heures l'app vérifie que la clé est bien en ligne. 0 pour désactiver.
   mqtt_enabled:
     name: Entités Home Assistant (MQTT)
     description: >-
-      Crée dans Home Assistant un appareil avec l'état de la clé, le certificat et un bouton de contrôle.
-      Nécessite un broker MQTT et l'intégration MQTT. L'app Mosquitto est détectée automatiquement.
+      Facultatif. Ajoute des capteurs dans Home Assistant pour être prévenu d'une panne.
+      Il faut l'app Mosquitto et l'intégration MQTT.
   mqtt_host:
     name: Adresse du broker MQTT
-    description: Uniquement pour un autre broker que l'app Mosquitto. Laisser vide sinon.
+    description: À laisser vide si vous utilisez l'app Mosquitto.
   mqtt_port:
     name: Port du broker MQTT
-    description: Utilisé avec l'adresse du broker. 1883 par défaut, ou 8883 avec TLS.
+    description: Pour un autre broker seulement. 1883 par défaut, 8883 avec TLS.
   mqtt_username:
     name: Utilisateur MQTT
-    description: Utilisé avec l'adresse du broker.
+    description: Pour un autre broker seulement.
   mqtt_password:
     name: Mot de passe MQTT
-    description: Utilisé avec l'adresse du broker.
+    description: Pour un autre broker seulement.
   mqtt_tls:
-    name: MQTT avec TLS
-    description: Utilisé avec l'adresse du broker, dont le certificat doit être reconnu publiquement.
+    name: MQTT chiffré (TLS)
+    description: Pour un autre broker seulement, avec un certificat reconnu publiquement.
   debug:
-    name: Exposer le schéma de l'API
-    description: >-
-      Sert le schéma OpenAPI de l'API du tableau de bord, via Home Assistant uniquement.
-      Ne change pas le niveau de journalisation. À laisser désactivé.
+    name: Schéma de l'API (développeurs)
+    description: Laissez désactivé. Ne change rien au journal.
 network:
-  8099/tcp: Clé publique pour Tesla (HTTP, derrière votre reverse proxy HTTPS)
+  8099/tcp: Port de la clé publique, à indiquer dans votre reverse proxy

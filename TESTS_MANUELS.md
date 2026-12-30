@@ -1,4 +1,4 @@
-# Tests manuels avant la première release (0.8.0)
+# Tests manuels avant la première release (0.9.0)
 
 Liste à dérouler sur un Home Assistant **de test**. Elle regroupe les issues
 [#40](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/40) à
@@ -60,16 +60,16 @@ printf %s "$(openssl pkey -in /config/tesla_fleet.key -pubout)" | sha256sum | cu
 Déjà fait le 23 octobre 2026 pour `1.0.0-test.1` (commit `cf69b80`), d'après
 l'issue. **À refaire** : la version et les dépendances ont changé depuis.
 
-- [ ] Fusionner les mises à jour de dépendances et la PR 0.8.0, CI verte sur `main`.
-- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.8.0-test.<run>`.
+- [ ] Fusionner les mises à jour de dépendances et la PR 0.9.0, CI verte sur `main`.
+- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.9.0-test.<run>`.
 - [ ] Rendre le package `tesla-fleet-key-manager-test` public, puis vérifier que
-      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.8.0-test.<run>`
+      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.9.0-test.<run>`
       liste `linux/amd64` et `linux/arm64` sans être connecté à GHCR.
 - [ ] Copier le dossier `tesla_fleet_key_manager` dans le dossier des apps locales du HA de test (`/addons` ou `/local_apps` selon l'outil d'accès), avec
       `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` et
-      `version: "0.8.0-test.<run>"` dans cette copie, puis installer l'app locale.
+      `version: "0.9.0-test.<run>"` dans cette copie, puis installer l'app locale.
       L'image est téléchargée, pas construite sur place.
-- [ ] Le tableau de bord affiche `v0.8.0`.
+- [ ] Le tableau de bord affiche `v0.9.0`.
 - [ ] L'app est signalée comme expérimentale ; l'onglet Configuration affiche les options en français.
 - [ ] Journal du Supervisor : aucun avertissement citant `Tesla Fleet Key Manager` (`ha supervisor logs`).
 
@@ -102,9 +102,9 @@ Ne pas activer `image:` dans le dépôt à ce stade.
 ### Cycle de vie
 
 - [ ] `docker inspect -f '{{.State.Health.Status}}' $C` : `healthy`, avec et sans clé.
-- [ ] Arrêt depuis l'interface : le journal se termine par `Stop requested (SIGTERM)` puis `Stopped`, sans erreur côté Supervisor.
+- [ ] Arrêt depuis l'interface : le journal se termine par `Arrêt demandé (SIGTERM)` puis `App arrêtée`, sans erreur côté Supervisor.
 - [ ] Redémarrage de l'app, puis de l'hôte : même source, même empreinte.
-- [ ] `docker exec $C pkill -9 -f public_server` : le journal indique `exited unexpectedly … restarted` et l'URL répond de nouveau, sans redémarrage de l'app. Au 4e plantage en 10 minutes, l'app s'arrête ; avec le Watchdog, elle redémarre.
+- [ ] `docker exec $C pkill -9 -f public_server` : le journal indique `a planté … relancé` et l'URL répond de nouveau, sans redémarrage de l'app. Au 4e plantage en 10 minutes, l'app s'arrête ; avec le Watchdog, elle redémarre.
 
 - [ ] Capacités réduites : `docker exec $C grep CapBnd /proc/1/status` affiche `00000000000405fb`. C'est le cas par défaut sur une installation neuve depuis le Supervisor 2026.12 ; sinon, activer les options puis redémarrer l'app :
 
@@ -161,13 +161,13 @@ docker exec -e BASH_ENV=/tmp/aa.sh $C /healthcheck.sh; docker exec $C rm -f /tmp
 - [ ] Standalone existant, puis clé HA **différente** : état de conflit, 404 sur 8099, les deux empreintes affichées, aucune clé modifiée.
 - [ ] Choisir la source HA, puis revenir à *Automatique* : la publication reprend, puis s'arrête de nouveau. Le choix survit à un redémarrage.
 - [ ] Standalone et HA avec la **même** clé (import de la clé HA de test) : pas de conflit.
-- [ ] Mise à jour d'une image `0.8.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
+- [ ] Mise à jour d'une image `0.9.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
 
 Optionnel, proposé comme **non bloquant** : la migration depuis l'ancien code
 « 1.0.0 ». Il n'a jamais été publié et son image n'existe pas sur GHCR. La
 simulation suffit :
 
-- [ ] Sans clé HA ni standalone, créer `private.pem` et `public.pem` de test dans `/config/tesla_fleet/`, puis démarrer : journal `Keys migrated from…`, même empreinte, dossier d'origine intact.
+- [ ] Sans clé HA ni standalone, créer `private.pem` et `public.pem` de test dans `/config/tesla_fleet/`, puis démarrer : journal `Clés reprises de…`, même empreinte, dossier d'origine intact.
 - [ ] Redémarrer : `Keys already migrated`, rien d'autre ne change.
 
 ## 5. Sauvegarde et restauration (#44)

@@ -13,7 +13,7 @@ Secret handling:
   list, no user-supplied URL), over HTTPS with certificate verification,
   without redirects or environment proxies;
 * the add-on never sees the application's client secret: the user creates the
-  token outside the add-on (see DOCS.md, "Registering with Tesla").
+  token outside the add-on (see docs/reference.md, "Registering with Tesla").
 
 Tesla returns the registered key as the hexadecimal X9.62 uncompressed point
 (``04`` + X + Y); a PEM value is accepted too. The comparison is

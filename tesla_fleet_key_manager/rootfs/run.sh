@@ -71,25 +71,38 @@ else
     DEBUG="false"
 fi
 
+# The log is in French unless the "language" option is "en" (app/journal.py).
+say() {  # level, English, French
+    if [ "${LANGUAGE}" = "en" ]; then echo "[$1] $2"; else echo "[$1] $3"; fi
+}
+# Technical lines, only useful to look for a problem (log level "debug" or "trace").
+detail() {
+    case "${LOG_LEVEL}:${TFKM_LOG_DETAILS:-}" in
+        debug:* | trace:* | *:1) echo "[debug] $1" ;;
+    esac
+}
+
 export LOG_LEVEL PUBLIC_DOMAIN LANGUAGE MONITORING_INTERVAL DEBUG
 export DATA_DIR PRIVATE_KEY PUBLIC_KEY LEGACY_DATA_DIR HOME_ASSISTANT_KEY_PATH
 
 # Single source of truth for the Tesla path: app/constants.py
 WELL_KNOWN_PATH=$(cd "${APP_DIR}" && python3 -c 'from constants import WELL_KNOWN_PATH; print(WELL_KNOWN_PATH)')
 
-echo "╔══════════════════════════════════════════════════════════════╗"
-echo "║          Tesla Fleet Key Manager - Starting...              ║"
-echo "║              Tesla Fleet setup made simple                  ║"
-echo "╚══════════════════════════════════════════════════════════════╝"
-echo "[info] Log level       : ${LOG_LEVEL}"
-echo "[info] Public domain   : ${PUBLIC_DOMAIN:-<not configured>}"
-echo "[info] Language        : ${LANGUAGE}"
-echo "[info] Monitoring      : every ${MONITORING_INTERVAL} h (0 = off)"
-echo "[info] Supervisor API  : $([ -n "${SUPERVISOR_TOKEN}" ] && echo available || echo "not available")"
-echo "[info] Debug           : ${DEBUG}"
-echo "[info] Data directory  : ${DATA_DIR}"
-echo "[info] Public endpoint : :${PUBLIC_PORT}${WELL_KNOWN_PATH}"
-echo "[info] Dashboard       : :${UI_PORT} (HA ingress)"
+echo "=== Tesla Fleet Key Manager ==="
+say info "Starting..." "Démarrage..."
+if [ "${MONITORING_INTERVAL}" = "0" ]; then
+    say info "Automatic check: off (every 0 h)" "Contrôle automatique : désactivé"
+else
+    say info "Automatic check: every ${MONITORING_INTERVAL} h" \
+        "Contrôle automatique : toutes les ${MONITORING_INTERVAL} h"
+fi
+detail "Log level       : ${LOG_LEVEL}"
+detail "Language        : ${LANGUAGE}"
+detail "Supervisor API  : $([ -n "${SUPERVISOR_TOKEN}" ] && echo available || echo "not available")"
+detail "Debug           : ${DEBUG}"
+detail "Data directory  : ${DATA_DIR}"
+detail "Public endpoint : :${PUBLIC_PORT}${WELL_KNOWN_PATH}"
+detail "Dashboard       : :${UI_PORT} (HA ingress)"
 
 # Create persistent data directory with strict perms
 mkdir -p "${DATA_DIR}"
@@ -100,13 +113,14 @@ cd "${APP_DIR}"
 # Move keys created by 1.0.0 into the add-on folder (idempotent, never touches
 # the legacy copy). Refuse to start rather than run without the user's keys.
 if ! python3 -m migration; then
-    echo "[error] Key migration failed; see the messages above. Nothing was deleted."
+    say error "Key migration failed; see the messages above. Nothing was deleted." \
+        "Reprise des anciennes clés impossible, voir les messages ci-dessus. Rien n'a été supprimé."
     exit 1
 fi
 
 stop_requested() {
     if [ -n "${STOP_SIGNAL}" ]; then
-        echo "[info] Stop requested (SIG${STOP_SIGNAL})"
+        say info "Stop requested (SIG${STOP_SIGNAL})" "Arrêt demandé (SIG${STOP_SIGNAL})"
         return 0
     fi
     return 1
@@ -119,7 +133,9 @@ fi
 # Map "trace" to "debug" for uvicorn
 UVICORN_LOG_LEVEL="${LOG_LEVEL}"
 [ "${UVICORN_LOG_LEVEL}" = "trace" ] && UVICORN_LOG_LEVEL="debug"
+# The servers' own "Uvicorn running on..." lines are noise: only their warnings.
 [ "${UVICORN_LOG_LEVEL}" = "notice" ] && UVICORN_LOG_LEVEL="info"
+[ "${UVICORN_LOG_LEVEL}:${TFKM_LOG_DETAILS:-}" = "info:" ] && UVICORN_LOG_LEVEL="warning"
 [ "${UVICORN_LOG_LEVEL}" = "fatal" ] && UVICORN_LOG_LEVEL="critical"
 
 # Start PUBLIC server (Tesla well-known). It answers the Internet: the Supervisor
@@ -153,8 +169,8 @@ start_dashboard() {
 start_public
 start_dashboard
 
-echo "[info] Public server PID: ${PUBLIC_PID}"
-echo "[info] Dashboard  PID   : ${UI_PID}"
+detail "Public server PID: ${PUBLIC_PID}"
+detail "Dashboard  PID   : ${UI_PID}"
 
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 
@@ -166,7 +182,8 @@ stop_servers() {
     done
     while alive "${PUBLIC_PID}" || alive "${UI_PID}"; do
         if [ "${waited}" -ge $((STOP_GRACE * 10)) ]; then
-            echo "[warn] A server did not stop within ${STOP_GRACE}s; killing it"
+            say warn "A server did not stop within ${STOP_GRACE}s; killing it" \
+                "Un serveur ne s'est pas arrêté en ${STOP_GRACE} s, arrêt forcé"
             for pid in "${PUBLIC_PID}" "${UI_PID}"; do
                 alive "${pid}" && kill -KILL "${pid}" 2>/dev/null
             done
@@ -181,23 +198,26 @@ stop_servers() {
 
 clean_stop() {
     stop_servers
-    echo "[info] Stopped"
+    say info "Stopped" "App arrêtée"
     exit 0
 }
 
 # A server exited on its own: report which one, stop the other, exit non-zero.
 server_died() {
-    local code=$1 name
+    local code=$1 name port
     # s6 or `docker stop` may signal every process at once: a stop request
     # that arrives together with the servers' exit is still a clean stop.
     sleep 0.5
     stop_requested && clean_stop
     if ! alive "${PUBLIC_PID}"; then
         name="public server (port ${PUBLIC_PORT})"
+        port="public (port ${PUBLIC_PORT})"
     else
         name="dashboard (port ${UI_PORT})"
+        port="de la page (port ${UI_PORT})"
     fi
-    echo "[error] The ${name} exited unexpectedly (code=${code}); stopping the add-on"
+    say error "The ${name} exited unexpectedly (code=${code}); stopping the add-on" \
+        "Le serveur ${port} s'est arrêté de façon inattendue (code=${code}), arrêt de l'app"
     stop_servers
     # Never report success for an unexpected exit, so the add-on shows as failed.
     [ "${code}" -eq 0 ] && code=1
@@ -219,11 +239,13 @@ restart_dead_servers() {
     stop_requested && clean_stop
     if ! alive "${PUBLIC_PID}"; then
         start_public
-        echo "[warn] The public server (port ${PUBLIC_PORT}) exited unexpectedly (code=${code}); restarted, PID: ${PUBLIC_PID}"
+        say warn "The public server (port ${PUBLIC_PORT}) exited unexpectedly (code=${code}); restarted, PID: ${PUBLIC_PID}" \
+            "Le serveur public (port ${PUBLIC_PORT}) a planté (code=${code}), il a été relancé"
     fi
     if ! alive "${UI_PID}"; then
         start_dashboard
-        echo "[warn] The dashboard (port ${UI_PORT}) exited unexpectedly (code=${code}); restarted, PID: ${UI_PID}"
+        say warn "The dashboard (port ${UI_PORT}) exited unexpectedly (code=${code}); restarted, PID: ${UI_PID}" \
+            "La page de l'app (port ${UI_PORT}) a planté (code=${code}), elle a été relancée"
     fi
 }
 
@@ -250,11 +272,13 @@ if [ "${ready}" != 1 ]; then
         wait -n "${PUBLIC_PID}" "${UI_PID}"
         server_died $?
     fi
-    echo "[error] The servers did not answer within ${READY_TIMEOUT}s; stopping the add-on"
+    say error "The servers did not answer within ${READY_TIMEOUT}s; stopping the add-on" \
+        "L'app ne répond pas après ${READY_TIMEOUT} s, arrêt"
     stop_servers
     exit 1
 fi
-echo "[info] Ready: public endpoint on :${PUBLIC_PORT}, dashboard on :${UI_PORT}"
+say info "Ready: public endpoint on :${PUBLIC_PORT}, dashboard on :${UI_PORT}" \
+    "Prêt : l'app répond (port ${PUBLIC_PORT} pour Tesla, page via Home Assistant)"
 
 # Supervise: wait for either server to exit, or for a stop request.
 while true; do
