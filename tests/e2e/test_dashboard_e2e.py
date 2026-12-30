@@ -377,11 +377,16 @@ def test_standalone_generation_rotation_restore_import_and_repair(dashboard, pag
 def test_first_install_walks_through_the_steps(dashboard, page):
     _open(page, dashboard.start())
     assert _states(page) == {
-        "domain": "todo", "proxy": "manual", "developer": "manual",
-        "key": "todo", "verify": "todo", "pair": "manual",
+        "domain": "todo", "proxy": "todo", "developer": "todo",
+        "key": "todo", "verify": "todo", "pair": "todo",
     }
     assert page.is_hidden("#btn-generate")
     assert page.is_hidden("#tile-tesla")
+
+    page.check("#developer-section .tfk-tick input")
+    wait_until(page, "document.getElementById('developer-section').dataset.state === 'done'")
+    page.uncheck("#developer-section .tfk-tick input")
+    wait_until(page, "document.getElementById('developer-section').dataset.state === 'todo'")
 
     _use_standalone(page)
     page.click("#btn-generate")
@@ -479,13 +484,13 @@ def test_ha_registration_status_tracks_publication_and_advanced_check(dashboard,
     dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
     _open(page, dashboard.start())
     assert page.is_hidden("#tile-tesla")
-    assert _states(page)["pair"] == "manual"
+    assert _states(page)["pair"] == "todo"
 
     page.fill("#domain-input", "ok.example.com")
     page.click("#btn-save-domain")
     page.click("#btn-test")
     wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
-    assert _states(page)["pair"] == "manual"
+    assert _states(page)["pair"] == "todo"
     assert page.input_value("#tesla-token") == ""
 
     page.select_option("#tesla-region", "eu")
@@ -494,14 +499,14 @@ def test_ha_registration_status_tracks_publication_and_advanced_check(dashboard,
     page.click("#btn-tesla-check")
     wait_until(page, "document.getElementById('status-tesla')"
                      ".textContent.includes('Confirmed')")
-    assert _states(page)["pair"] == "manual"
+    assert _states(page)["pair"] == "todo"
     assert page.input_value("#tesla-token") == ""
     assert token not in page.evaluate("JSON.stringify(localStorage)")
     assert token not in page.content()
 
     page.fill("#domain-input", "other.example.com")
     assert page.is_hidden("#tile-tesla")
-    assert _states(page)["pair"] == "manual"
+    assert _states(page)["pair"] == "todo"
     page.click("#btn-save-domain")
     page.click("#btn-test")
     wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
@@ -513,7 +518,7 @@ def test_ha_registration_status_tracks_publication_and_advanced_check(dashboard,
         serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
         serialization.NoEncryption()))
     wait_until(page, "document.getElementById('tile-tesla').hidden", 15)
-    assert _states(page)["pair"] == "manual"
+    assert _states(page)["pair"] == "todo"
     assert page.errors == []
 
 
@@ -538,7 +543,7 @@ def test_ha_registration_error_is_diagnostic_only(dashboard, page, tmp_path, dom
     wait_until(page, "document.getElementById('tesla-result').textContent.length > 0")
     assert message in page.inner_text("#tesla-result")
     assert page.is_hidden("#tile-tesla")
-    assert _states(page)["pair"] == "manual"
+    assert _states(page)["pair"] == "todo"
     assert page.input_value("#tesla-token") == ""
     assert page.errors == []
 
@@ -602,7 +607,13 @@ def test_page_is_folded_and_opens_the_next_step(dashboard, page):
     wait_until(page, "document.getElementById('dot-mon').className.includes('--ok')")
     assert not page.evaluate("document.getElementById('diag').open")
 
-    # Once published, only the status is shown.
+    # What the app cannot check is ticked, and kept.
+    assert visit() == ["steps-section", "pair-section"]
+    assert page.is_hidden("#proxy-section .tfk-tick")  # already checked by the app
+    page.check("#pair-section .tfk-tick input")
+    wait_until(page, "document.getElementById('pair-section').dataset.state === 'done'")
+
+    # Published and paired: only the status is shown.
     assert visit() == []
     assert page.inner_text("#status-url") == "ok.example.com"
     assert page.is_hidden("#test-result")
@@ -869,7 +880,7 @@ def test_split_dns_without_loopback_is_not_shown_as_a_failure(dashboard, page):
     page.click("#btn-save-domain")
     page.click("#btn-test")
     wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'unverified'")
-    assert _states(page)["proxy"] == "manual"
+    assert _states(page)["proxy"] == "unverified"
     assert "not a failure" in page.inner_text("#test-result")
     steps = page.inner_text("#diag-steps")
     assert "93.184.215.14 (public DNS)" in steps and "NAT loopback" in steps

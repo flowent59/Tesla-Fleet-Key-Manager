@@ -487,6 +487,9 @@ summary { cursor: pointer; }
 .tfk-steps__state[data-state="done"] { color: var(--tfk-success-text); }
 .tfk-steps__state[data-state="problem"] { color: var(--tfk-error-text); }
 .tfk-steps__state[data-state="todo"] { color: var(--tfk-warning-text); }
+.tfk-tick { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-weight: 600; cursor: pointer; }
+.tfk-tick[hidden] { display: none; }
+.tfk-tick input { width: 18px; height: 18px; margin: 0; accent-color: var(--tfk-success); }
 .tfk-domain-row { display: flex; gap: 8px; align-items: flex-end; }
 .tfk-domain-row .tfk-input { flex: 1; min-width: 0; }
 [aria-busy="true"] { cursor: progress; opacity: 0.7; }

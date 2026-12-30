@@ -340,5 +340,6 @@
   "dns_saved": "Saved, used from the next check",
   "dns_err_invalid": "Enter the IP address of a DNS server, for example 1.1.1.1.",
   "doc_link": "Documentation",
-  "doc_url": "https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/tesla_fleet_key_manager/DOCS.md"
+  "doc_url": "https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/tesla_fleet_key_manager/DOCS.md",
+  "step_tick": "I have done this step"
 }

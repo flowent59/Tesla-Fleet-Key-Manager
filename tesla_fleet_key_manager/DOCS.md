@@ -13,6 +13,9 @@ You have **no key to generate**: Home Assistant creates it, this app publishes i
    must show `-----BEGIN PUBLIC KEY-----`.
 5. Confirm the domain in Home Assistant, then pair each vehicle with the link it shows.
 
+**[Open the app's page in my Home Assistant](https://my.home-assistant.io/redirect/supervisor_ingress/?addon=6a59c99e_tesla_fleet_key_manager)** to follow these steps: what
+the app can check is marked as done by itself, and you tick the rest.
+
 The [complete guide](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/CONFIGURATION.md) (in French) details every step, with
 what you should see after each one. Something is wrong? See
 [Troubleshooting](#troubleshooting).
@@ -69,7 +72,8 @@ The page has three parts:
   the [check](#what-the-dashboard-test-checks); its details and the history are folded
   below. Two more boxes appear when they are useful: Tesla registration (after the
   optional check) and the MQTT entities (when enabled).
-- **Setup**: the six steps, in order. It is folded once the key has been published.
+- **Setup**: the six steps, in order. It is folded once the key is published and the
+  last step is ticked.
 - **Advanced**: key source and PEM, DNS server of the check, Tesla registration check,
   problem report. You need nothing there for a normal installation.
 
@@ -85,10 +89,13 @@ key; it creates a separate secret. Existing standalone keys remain intact.
 
 A step is marked *done* only from what the app can actually see: the proxy
 and the check come from the last check of the current key and domain (changing either
-resets them). The other steps show no state.
+resets them). Tick **I have done this step** for the ones it cannot check: Tesla
+Developer application, pairing, and the proxy or the check while no result is known. What
+the app sees always comes first. Ticks are kept for the domain they were made for, and
+for the key too for the check and the pairing.
 
-The public domain, the DNS server of the check and the language picked with EN/FR
-are kept in `preferences.json`, next to the key folder
+The public domain, the DNS server of the check, the ticked steps and the language
+picked with EN/FR are kept in `preferences.json`, next to the key folder
 (`/app_configs/<repository>_tesla_fleet_key_manager/preferences.json`), so they
 survive a restart and are included in the app backups. The app options
 are never modified. Which value is used:

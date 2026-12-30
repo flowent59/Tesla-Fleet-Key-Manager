@@ -142,6 +142,8 @@
                 <div class="tfk-btn-row">
                     <button id="btn-copy-proxy" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
                 </div>
+                <label class="tfk-tick"><input type="checkbox">
+                    <span data-i18n="step_tick">{{ t.step_tick }}</span></label>
             </div>
         </details>
         <details class="tfk-item tfk-steps__item" name="setup" id="developer-section" data-step="developer" data-ha-only>
@@ -162,6 +164,8 @@
                 <p class="tfk-note" data-i18n="developer_credentials">{{ t.developer_credentials }}</p>
                 <p><a href="https://www.home-assistant.io/integrations/tesla_fleet/" target="_blank" rel="noopener noreferrer"
                       data-i18n="developer_guide_link">{{ t.developer_guide_link }}</a></p>
+                <label class="tfk-tick"><input type="checkbox">
+                    <span data-i18n="step_tick">{{ t.step_tick }}</span></label>
             </div>
         </details>
         <details class="tfk-item tfk-steps__item" name="setup" id="ha-integration-section" data-step="key">
@@ -188,6 +192,8 @@
                     <code id="public-url">{{ public_url or well_known_path }}</code>
                     <button id="btn-copy-url" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
                 </div>
+                <label class="tfk-tick"><input type="checkbox">
+                    <span data-i18n="step_tick">{{ t.step_tick }}</span></label>
             </div>
         </details>
         <details class="tfk-item tfk-steps__item" name="setup" id="pair-section" data-step="pair">
@@ -234,6 +240,8 @@
                         </div>
                     </details>
                 </div>
+                <label class="tfk-tick"><input type="checkbox">
+                    <span data-i18n="step_tick">{{ t.step_tick }}</span></label>
             </div>
         </details>
         </div>
@@ -467,6 +475,7 @@
     "public_url": public_url,
     "key": key_json,
     "dns_server": dns_server,
+    "steps_done": steps_done,
 } | tojson }}</script>
 <script src="static/js/app.js"></script>
 </body>

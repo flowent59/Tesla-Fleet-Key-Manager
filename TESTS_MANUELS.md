@@ -215,6 +215,7 @@ tests automatiques en conteneur.
 - [ ] Après *Contrôler maintenant*, la carte *État* indique la clé servie correctement, la date du certificat et le prochain contrôle.
 - [ ] Redémarrer l'app : l'état et l'historique sont conservés.
 - [ ] Arrêter le proxy, *Contrôler maintenant*, puis attendre 10 à 12 minutes : d'abord « un second contrôle le confirmera », puis la panne et sa cause dans l'historique. Redémarrer le proxy : retour à la normale au contrôle suivant (1 h au plus).
+- [ ] Le lien « Ouvrir la page de l'app » de CONFIGURATION.md ouvre bien la page ; une étape cochée le reste après un redémarrage de l'app.
 - [ ] *Avancé → Serveur DNS du contrôle* à `9.9.9.9`, puis *Contrôler maintenant* : le détail affiche « (DNS 9.9.9.9) ». Champ vidé : retour au mode automatique.
 - [ ] Option *Intervalle du contrôle automatique* à `0`, puis redémarrage : la carte indique que les contrôles sont désactivés.
 

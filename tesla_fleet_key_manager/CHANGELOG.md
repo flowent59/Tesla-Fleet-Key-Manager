@@ -13,11 +13,14 @@ A much shorter dashboard.
 
 ### Changed
 - The page has three parts: **Status** (always visible), **Setup** (six folded steps
-  instead of nine steps and eight cards, folded once the key has been published) and
+  instead of nine steps and eight cards, folded once everything is done) and
   **Advanced** (all folded). The two test buttons are now one, **Check now**.
 - Long explanations moved to the documentation, linked at the bottom of the page.
 
 ### Added
+- **Steps to tick:** the setup steps that the app cannot check (Tesla Developer
+  application, pairing...) can be ticked. The documentation links to the app's page to
+  follow them.
 - **DNS server of the check** (*Advanced*): ask a server of your choice instead of Home
   Assistant's.
 

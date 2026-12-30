@@ -14,6 +14,28 @@ Dans les exemples, remplacez `tesla-key.example.com` par votre domaine public
 et `192.168.1.10` par l'adresse LAN du serveur Home Assistant. Gardez **le même
 domaine** dans le Developer Dashboard, l'intégration et le gestionnaire.
 
+## Suivre les étapes dans l'app
+
+**[Ouvrir la page de l'app dans mon Home Assistant](https://my.home-assistant.io/redirect/supervisor_ingress/?addon=6a59c99e_tesla_fleet_key_manager)**, une fois l'app installée
+([étape 4](#4-installer-et-lancer-le-gestionnaire)). Son bloc **Mise en service** reprend
+les étapes ci-dessous et montre où vous en êtes :
+
+- ce que l'app peut contrôler passe seul à *Fait* ;
+- pour le reste, cochez **J'ai fait cette étape**.
+
+Les coches sont conservées après un redémarrage. Si vous changez de domaine, elles
+s'effacent ; si la clé change, *Vérification* et *Association* sont à refaire. Si le lien
+ne s'ouvre pas, passez par **Paramètres → Apps → Tesla Fleet Key Manager → Interface Web**.
+
+| Étape dans l'app | Dans ce guide |
+| --- | --- |
+| 1. Domaine public | [Choisir le domaine](#2-choisir-le-domaine) |
+| 2. Reverse proxy | [Configurer le reverse proxy](#7-configurer-le-reverse-proxy) |
+| 3. Application Tesla Developer | [Créer l'application](#3-créer-lapplication-tesla-developer) |
+| 4. Intégration Tesla Fleet | [Commencer l'intégration](#5-commencer-lintégration-tesla-fleet-de-home-assistant) |
+| 5. Vérification | [Vérifier la publication](#8-vérifier-la-publication) |
+| 6. Finalisation et association du véhicule | [Terminer l'intégration](#9-terminer-lintégration-tesla-fleet), puis [associer la clé](#10-associer-la-clé-au-véhicule) |
+
 ## En bref
 
 | # | Où | Action | Ce que vous devez voir ensuite |

@@ -148,6 +148,7 @@ async def dashboard(request: Request) -> HTMLResponse:
     domain = effective_domain(prefs)
     public_url = _compute_public_url(domain)
     snapshot = await monitor.snapshot()
+    steps_done = prefs.steps_done(domain, key_info.fingerprint)
 
     context = {
         "t": translations,
@@ -159,8 +160,10 @@ async def dashboard(request: Request) -> HTMLResponse:
         "saved_domain": prefs.domain,
         "public_url": public_url,
         "dns_server": prefs.dns_server,
-        # Published once, or as far as this network can tell: the setup is folded.
-        "setup_done": bool(snapshot["last_ok_at"] or snapshot["inconclusive"]),
+        "steps_done": steps_done,
+        # Published (or as far as this network can tell) and paired: the setup is folded.
+        "setup_done": "pair" in steps_done
+        and bool(snapshot["last_ok_at"] or snapshot["inconclusive"]),
         "well_known_path": WELL_KNOWN_PATH,
         "proxy_examples": PROXY_EXAMPLES,
         "version": VERSION,
@@ -175,12 +178,15 @@ async def dashboard(request: Request) -> HTMLResponse:
 @app.get("/api/status")
 async def api_status() -> JSONResponse:
     key_info = keys_module.read_key_info()
+    prefs = preferences.load()
+    domain = effective_domain(prefs)
     return JSONResponse(
         {
             "addon": {"running": True, "version": VERSION, "debug": DEBUG},
             "key": _key_info_to_dict(key_info),
-            "domain": effective_domain(),
-            "public_url": _compute_public_url(effective_domain()),
+            "domain": domain,
+            "public_url": _compute_public_url(domain),
+            "steps_done": prefs.steps_done(domain, key_info.fingerprint),
             "well_known_path": WELL_KNOWN_PATH,
         }
     )
@@ -469,6 +475,10 @@ class PreferencesUpdate(BaseModel):
     dns_server: str | None = Field(default=None, max_length=64)
 
 
+class StepUpdate(BaseModel):
+    done: bool
+
+
 def _preferences_to_dict(prefs: preferences.Preferences) -> dict:
     return {
         "domain": prefs.domain,
@@ -495,6 +505,18 @@ async def api_put_preferences(payload: PreferencesUpdate) -> JSONResponse:
         return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
     bridge.notify()  # names of the entities, state of the new domain
     return JSONResponse(_preferences_to_dict(prefs))
+
+
+@app.put("/api/steps/{step}")
+def api_put_step(step: str, payload: StepUpdate) -> JSONResponse:
+    """Tick a setup step that the app cannot check by itself."""
+    fingerprint = keys_module.read_key_info().fingerprint
+    domain = effective_domain()
+    try:
+        prefs = preferences.set_step(step, payload.done, domain, fingerprint)
+    except preferences.PreferenceError as err:
+        return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
+    return JSONResponse({"ok": True, "steps_done": prefs.steps_done(domain, fingerprint)})
 
 
 @app.get("/api/translations/{lang}")

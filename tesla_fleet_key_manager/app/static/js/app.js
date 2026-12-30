@@ -989,6 +989,11 @@
         return Boolean(typed) && typed === normaliseDomain(effectiveDomain);
     }
 
+    // No other domain is being typed.
+    function domainIsCurrent() {
+        return domainIsSaved() || !effectiveDomain;
+    }
+
     function renderDomainState() {
         const el = document.getElementById("domain-state");
         const typed = document.getElementById("domain-input").value.trim();
@@ -1022,6 +1027,7 @@
             loadMonitoring();
             renderProxyGuide();
             toast(t("domain_saved", "Domain saved"));
+            setStepsDone((await api("api/status")).steps_done);
         });
     }
 
@@ -1069,14 +1075,34 @@
         return {
             key: key === "ok" ? "done" : (key === "missing" ? "todo" : "problem"),
             domain: domainIsSaved() ? "done" : "todo",
-            developer: "manual",
+            developer: "todo",
             // Only the diagnostic tells whether the proxy forwards the path.
-            proxy: !diag ? "manual" : (reached("http") ? "done"
-                : diag.inconclusive ? "manual" : "problem"),
+            proxy: !diag ? "todo" : (reached("http") ? "done"
+                : diag.inconclusive ? "unverified" : "problem"),
             verify: !diag ? "todo" : (diag.public_ok ? "done"
                 : diag.inconclusive ? "unverified" : "problem"),
-            pair: currentTeslaRegistration() === "mismatch" ? "problem" : "manual",
+            pair: currentTeslaRegistration() === "mismatch" ? "problem" : "todo",
         };
+    }
+
+    // Ticked by the user, for the current domain and key (preferences.py).
+    let stepsDone = INITIAL.steps_done || [];
+
+    function setStepsDone(steps) {
+        stepsDone = steps;
+        renderSteps();
+    }
+
+    async function tickStep(box) {
+        const step = box.closest("[data-step]").dataset.step;
+        const done = box.checked;
+        await busy(box, async () => {
+            const data = await api("api/steps/" + step, {
+                method: "PUT", body: JSON.stringify({ done }),
+            });
+            setStepsDone(data.steps_done);
+        });
+        box.checked = stepsDone.includes(step);  // unchanged if it could not be saved
     }
 
     function renderSteps() {
@@ -1093,12 +1119,20 @@
         document.querySelectorAll("#steps .tfk-steps__item").forEach(item => {
             if (item.hidden) return;
             item.querySelector(".tfk-steps__num").textContent = String(++number);
-            const state = states[item.dataset.step] || "todo";
+            const checked = states[item.dataset.step];  // what the app sees comes first
+            const ticked = stepsDone.includes(item.dataset.step) && domainIsCurrent();
+            const known = checked === "done" || checked === "problem";
+            const state = !known && ticked ? "done" : checked;
+            const box = item.querySelector(".tfk-tick");
+            if (box) {
+                box.hidden = known;
+                const input = box.querySelector("input");
+                if (!input.disabled) input.checked = ticked;
+            }
             item.dataset.state = state;
             const label = item.querySelector(".tfk-steps__state");
             label.dataset.state = state;
-            // "manual": nothing this app can check, so nothing to say.
-            label.textContent = state === "manual" ? "" : t("step_state_" + state, state);
+            label.textContent = t("step_state_" + state, state);
         });
         renderPairing();
         renderHaError();
@@ -1109,7 +1143,7 @@
         const items = Array.from(document.querySelectorAll("#steps .tfk-steps__item"));
         if (items.some(item => item.open)) return;
         const next = items.find(item =>
-            !item.hidden && ["todo", "problem"].includes(item.dataset.state));
+            !item.hidden && item.dataset.state !== "done");
         if (next) next.open = true;
     }
 
@@ -1342,6 +1376,8 @@
             markDiagnosticStale();
             updatePublicUrlDisplay();
         });
+        document.querySelectorAll(".tfk-tick input").forEach(box =>
+            box.addEventListener("change", () => tickStep(box)));
         document.getElementById("btn-save-dns").addEventListener("click", saveDnsServer);
         document.getElementById("dns-input").addEventListener("keydown", (e) => {
             if (e.key === "Enter") saveDnsServer();
@@ -1380,6 +1416,7 @@
         setInterval(async () => {
             try {
                 const data = await api("api/status");
+                stepsDone = data.steps_done;
                 renderKeyState(data.key);
             } catch (e) {
                 console.error("Could not refresh key status", e);

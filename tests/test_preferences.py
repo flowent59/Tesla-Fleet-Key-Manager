@@ -8,6 +8,7 @@ import stat
 import pytest
 
 import i18n
+import keys
 import main
 import preferences
 from conftest import APP_DIR
@@ -31,7 +32,8 @@ def test_domain_is_normalised_and_saved(key_dir):
     path = preferences.path()
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert json.loads(path.read_text()) == {
-        "domain": "ha.example.com", "language": "", "dns_server": ""}
+        "domain": "ha.example.com", "language": "", "dns_server": "",
+        "steps": {}}
     assert not list(path.parent.glob(".preferences.json.tmp"))
 
 
@@ -79,6 +81,33 @@ def test_dns_server_is_saved_and_checked(admin_client):
     assert preferences.load().dns_server == "1.1.1.1"
     preferences.path().write_text('{"domain": "ha.example.com", "dns_server": ["x"]}')
     assert preferences.load() == preferences.Preferences("ha.example.com")
+
+
+def test_ticked_steps_follow_the_domain_and_the_key(admin_client, generated_key):
+    def done():
+        return set(admin_client.get("/api/status").json()["steps_done"])
+
+    def tick(step, value=True):
+        return admin_client.put(f"/api/steps/{step}", json={"done": value})
+
+    tick("developer")  # before any domain is known
+    preferences.update(domain="ha.example.com")
+    assert done() == {"developer"}
+    for step in ("proxy", "verify", "pair"):
+        assert step in tick(step).json()["steps_done"]
+    assert tick("proxy", False).json()["steps_done"] == ["developer", "verify", "pair"]
+    tick("proxy")
+    preferences.update(language="fr")  # other preferences keep them
+    assert done() == {"developer", "proxy", "verify", "pair"}
+    keys.rotate_keypair(keys.confirmation_token(keys.read_key_info()))
+    assert done() == {"developer", "proxy"}
+    preferences.update(domain="other.example.com")
+    assert done() == {"developer"}
+    for step in ("key", "domain", "nope"):
+        assert tick(step).json() == {"ok": False, "reason": "invalid_step"}
+    preferences.path().write_text(
+        '{"steps": {"pair": 1, "nope": {}, "proxy": {"domain": "", "fingerprint": 2}}}')
+    assert preferences.load() == preferences.Preferences()
 
 
 @pytest.mark.parametrize("content", [
