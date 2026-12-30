@@ -19,7 +19,7 @@ Host and verify the public key derived from Home Assistant's Tesla Fleet key. An
 2. Open the Web UI.
 3. Save your public domain, then create a Tesla Developer application using the [current Home Assistant guide](https://www.home-assistant.io/integrations/tesla_fleet/).
 4. Start Tesla Fleet in Home Assistant using its Application Credentials. The app detects `config/tesla_fleet.key` without copying the private key.
-5. Configure the reverse proxy for the exact Tesla path and click **Test public URL**.
+5. Configure the reverse proxy for the exact Tesla path and click **Check now**.
 6. Return to the Home Assistant config flow, pair the key with each vehicle and test a signed command. Choose **Standalone** only for an advanced separate-key setup.
 
 Start with the [complete setup guide](https://github.com/flowent59/Tesla-Fleet-Key-Manager/blob/main/CONFIGURATION.md). The

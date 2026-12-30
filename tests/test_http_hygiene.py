@@ -11,7 +11,6 @@ import pytest
 
 import constants
 import keys as keys_module
-import main
 import security
 from conftest import ADDON_DIR, APP_DIR
 
@@ -213,14 +212,6 @@ def test_oversized_request_never_reaches_the_key_store(admin_client, generated_k
                              headers={"content-type": "application/json"})
     assert resp.status_code == 413
     assert called == []
-
-
-def test_qr_payload_is_limited(admin_client):
-    ok = admin_client.get("/api/qr", params={"payload": "x" * main.QR_MAX_LENGTH})
-    assert ok.status_code == 200
-    resp = admin_client.get("/api/qr", params={"payload": "y" * (main.QR_MAX_LENGTH + 1)})
-    assert resp.status_code == 422
-    assert "yyyy" not in resp.text
 
 
 # ---------------------------------------------------------------------------

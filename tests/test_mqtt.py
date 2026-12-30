@@ -213,7 +213,7 @@ def broker(tmp_path):
 def bridge(broker, options, monkeypatch, generated_key):
     monkeypatch.setattr(mqtt, "RETRY_DELAY", 0.2)
 
-    async def run(domain, info, pem):
+    async def run(domain, info, pem, dns_server):
         steps = [vars(diagnostic.Step(i, "ok", "x")) for i in diagnostic.STEP_IDS]
         return {"ok": True, "public_ok": True, "verdict": "published_from_ha", "domain": domain,
                 "fingerprint": info.fingerprint, "checked_at": "", "steps": steps}

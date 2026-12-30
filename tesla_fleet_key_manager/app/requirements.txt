@@ -19,6 +19,8 @@ click==8.5.1
     # via uvicorn
 cryptography==51.0.1
     # via -r tesla_fleet_key_manager/app/requirements.in
+dnspython==2.9.2
+    # via -r tesla_fleet_key_manager/app/requirements.in
 fastapi==0.168.1
     # via -r tesla_fleet_key_manager/app/requirements.in
 h11==0.16.0

@@ -310,6 +310,5 @@ def test_every_result_is_translated():
         translations = json.loads((APP_DIR / "translations" / f"{lang}.json").read_text())
         for code in codes:
             assert f"tesla_reg_{code}" in translations, (lang, code)
-        for key in ("status_tesla_unknown", "status_tesla_confirmed", "status_tesla_mismatch",
-                    "status_tesla_not_registered"):
+        for key in ("status_tesla_confirmed", "status_tesla_mismatch"):
             assert key in translations

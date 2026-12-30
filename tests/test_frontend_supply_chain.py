@@ -21,7 +21,8 @@ STATIC_TEXT = sorted(
 # Hosts that must never appear in browser-facing files, whatever the context.
 BANNED_HOSTS = ("myninja.ai", "daytona")
 # Plain navigation links (<a href>) are allowed to these hosts only.
-ALLOWED_LINK_HOSTS = {"github.com", "www.home-assistant.io", "my.home-assistant.io"}
+ALLOWED_LINK_HOSTS = {"github.com", "developer.tesla.com",
+                      "www.home-assistant.io", "my.home-assistant.io"}
 
 
 class _ResourceCollector(HTMLParser):

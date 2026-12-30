@@ -30,6 +30,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
+import dns.asyncresolver
+import dns.exception
+import dns.resolver
 import httpx
 import idna
 
@@ -176,17 +179,65 @@ async def system_resolver(host: str, port: int) -> list[str]:
     return [info[4][0] for info in infos]
 
 
+def normalize_dns_server(raw: object) -> str:
+    """IP address of a DNS server chosen by the user, possibly on the LAN; "" = automatic."""
+    value = raw.strip() if isinstance(raw, str) else None
+    if value == "":
+        return ""
+    try:
+        ip = ipaddress.ip_address(value or "invalid")
+    except ValueError:
+        raise DomainCheckError("invalid_dns_server") from None
+    if (ip.is_unspecified or ip.is_loopback or ip.is_multicast or ip.is_link_local
+            or ip == ipaddress.IPv4Address("255.255.255.255")):
+        raise DomainCheckError("invalid_dns_server")
+    return str(ip)
+
+
+async def query_dns_server(server: str, host: str) -> list[str]:
+    """Addresses that ``server`` gives for ``host`` (port 53), IPv4 first.
+
+    ``DomainCheckError('dns_server_unreachable')``: no usable answer from this server.
+    """
+    resolver = dns.asyncresolver.Resolver(configure=False)  # nothing from resolv.conf
+    resolver.nameservers = [server]
+    resolver.lifetime = DNS_TIMEOUT
+    answers = await asyncio.gather(
+        *(resolver.resolve(f"{host}.", record, raise_on_no_answer=False, search=False)
+          for record in _DNS_TYPES), return_exceptions=True)
+    addresses: list[str] = []
+    errors = []
+    for answer in answers:
+        if isinstance(answer, dns.resolver.NXDOMAIN):
+            continue
+        if isinstance(answer, (dns.exception.DNSException, OSError)):
+            errors.append(answer)
+        elif isinstance(answer, BaseException):
+            raise answer
+        else:
+            addresses += [record.address for record in answer.rrset or ()]
+    if errors and not addresses:
+        logger.info("The chosen DNS server did not answer (%s)", type(errors[0]).__name__)
+        raise DomainCheckError("dns_server_unreachable")
+    return addresses
+
+
 # Overridable in tests; production always uses the system resolver, the
 # default transport and the system certificate store.
 _resolve: Resolver = system_resolver
+_query_dns_server: Callable[[str, str], Awaitable[list[str]]] = query_dns_server
 _transport: httpx.AsyncBaseTransport | None = None
 _verify: ssl.SSLContext | bool = True
 
 
-async def resolve_public_addresses(host: str) -> list[str]:
-    """Resolve ``host`` once; fail unless *every* answer is a public address."""
+async def resolve_public_addresses(host: str, dns_server: str = "") -> list[str]:
+    """Resolve ``host`` once; fail unless *every* answer is a public address.
+
+    ``dns_server``: ask this server instead of the system resolver.
+    """
     try:
-        answers = await _resolve(host, HTTPS_PORT)
+        answers = await (_query_dns_server(dns_server, host) if dns_server
+                         else _resolve(host, HTTPS_PORT))
     except (TimeoutError, OSError, UnicodeError):
         raise DomainCheckError("dns_error") from None
     addresses = list(dict.fromkeys(a.split("%", 1)[0] for a in answers))
@@ -197,8 +248,17 @@ async def resolve_public_addresses(host: str) -> list[str]:
     return addresses
 
 
+async def is_split_horizon(host: str) -> bool:
+    """Does the system resolver give a private address for ``host``?"""
+    try:
+        await resolve_public_addresses(host)
+    except DomainCheckError as err:
+        return err.reason == "forbidden_address"
+    return False
+
+
 # Public resolvers (DNS over HTTPS, JSON), contacted by address. Used only when the
-# local DNS answers a private address: they see the domain, which is public anyway.
+# DNS in use answers a private address: they see the domain, which is public anyway.
 PUBLIC_RESOLVERS = ("https://1.1.1.1/dns-query", "https://8.8.8.8/resolve")
 PUBLIC_DNS_TIMEOUT = 4.0
 _DNS_TYPES = {"A": 1, "AAAA": 28}

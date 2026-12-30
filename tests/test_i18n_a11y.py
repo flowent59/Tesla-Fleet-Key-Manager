@@ -25,8 +25,11 @@ LANGUAGE_NEUTRAL = {
     "Caddy", "Traefik", "Cloudflare Tunnel", "Cloudflare", "HACS", "GitHub", "VIN", "PEM",
     "SHA-256", "prime256v1", "public.pem", "private.pem", "RESET", "OAuth",
     "Tesla Fleet Key Manager", "Nginx / NPMPlus",
-    "your-domain.com",  # example host name
-    "Reverse proxy",  # technical term, used as such in French
+    "Reverse proxy", "Documentation", "Publication", "Source",  # same word in French
+    "OAuth Grant Types", "Authorization Code + Machine-to-Machine", "Allowed Origin URL",
+    "Allowed Redirect URI", "https://my.home-assistant.io/redirect/oauth", "Scopes",
+    "Vehicle Information, Vehicle Location, Vehicle Commands", "developer.tesla.com",
+    "Google", "Quad9", "tesla-key.example.com",
 }
 
 
@@ -162,7 +165,7 @@ def test_html_lang_matches_the_language(admin_client, monkeypatch):
 
 def test_dialogs_are_announced_as_modal_dialogs():
     dialogs = re.findall(r'<div class="tfk-modal"([^>]*)>', TEMPLATE)
-    assert len(dialogs) == 3
+    assert len(dialogs) == 2
     for attrs in dialogs:
         assert 'role="dialog"' in attrs and 'aria-modal="true"' in attrs
         assert " hidden" in attrs  # closed dialogs are out of the reading order

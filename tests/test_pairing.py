@@ -146,10 +146,9 @@ def test_pairing_is_ingress_only(admin_client_from, monkeypatch):
 # ---------------------------------------------------------------------------
 # UI
 # ---------------------------------------------------------------------------
-def test_pairing_card_and_step_link():
+def test_pairing_step():
     assert 'id="pair-section"' in TEMPLATE
     assert 'data-step="pair"' in TEMPLATE
-    assert 'href="#pair-section" data-i18n="step_pair_title"' in TEMPLATE
     # The only secret field is the optional partner token (#18): never a Tesla password.
     assert TEMPLATE.count('type="password"') == 1
     assert re.search(r'id="tesla-token"[^>]*type="password"', TEMPLATE)
@@ -160,9 +159,8 @@ def test_every_pairing_text_is_translated():
     block = block[:block.index("\n    }\n")]
     reasons = set(re.findall(r'return "(\w+)"', block)) | {"error"}
     keys = {f"pair_blocked_{r}" for r in reasons}
-    keys |= {f"pair_state_{s}" for s in ("done", "problem", "unverified", "manual")}
-    keys |= set(re.findall(r'data-i18n="(pair_\w+|section_pair|qr_url_note)"', TEMPLATE))
-    keys |= {"pair_qr_alt"}
+    keys |= set(re.findall(r'data-i18n="(pair_\w+)"', TEMPLATE))
+    keys |= {"pair_qr_alt", "pair_intro_ha", "pair_intro_standalone"}
     for lang in i18n.SUPPORTED_LANGS:
         translations = i18n.load_language(lang)
         missing = keys - set(translations)

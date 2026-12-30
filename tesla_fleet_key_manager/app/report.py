@@ -26,13 +26,14 @@ def _step(step: dict) -> str:
 
 
 def build(info: KeyInfo, snapshot: dict, *, mqtt: str, domain_source: str,
-          language: str) -> str:
+          language: str, custom_dns: bool = False) -> str:
     result = snapshot["last_result"]
     certificate = snapshot["certificate"]
     lines = [
         "### Tesla Fleet Key Manager report",
         f"- App {VERSION}, {platform.machine()}, Python {platform.python_version()}",
-        f"- Domain: {domain_source}; language: {language}",
+        f"- Domain: {domain_source}; language: {language}; "
+        f"DNS of the check: {'chosen server' if custom_dns else 'automatic'}",
         "",
         "**Key**",
         f"- State: {info.state}; source: {info.source or 'none'} (mode: {info.source_mode})",

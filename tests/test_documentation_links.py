@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 from urllib.parse import unquote, urlsplit
@@ -55,3 +56,13 @@ def test_local_markdown_links(document):
             assert unquote(url.fragment) in headings, (
                 f"{document}: missing heading {target}"
             )
+
+
+def test_links_to_the_app_page_use_its_slug():
+    """The Supervisor prefixes the slug with a hash of the repository URL."""
+    prefix = hashlib.sha1(
+        b"https://github.com/flowent59/tesla-fleet-key-manager").hexdigest()[:8]
+    for name in ("README.md", "CONFIGURATION.md", "tesla_fleet_key_manager/DOCS.md"):
+        text = (REPO_ROOT / name).read_text(encoding="utf-8")
+        assert re.findall(r"supervisor_ingress/\?addon=(\w+)", text) == [
+            f"{prefix}_tesla_fleet_key_manager"], name

@@ -77,8 +77,6 @@ PROXY_EXAMPLES = {
 PUBLIC_DOMAIN = os.environ.get("PUBLIC_DOMAIN", "").strip()
 LANGUAGE = os.environ.get("LANGUAGE", "auto").strip().lower()
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
-# A URL-sized payload; QR version 40 holds at most ~2900 bytes anyway.
-QR_MAX_LENGTH = 512
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +147,8 @@ async def dashboard(request: Request) -> HTMLResponse:
 
     domain = effective_domain(prefs)
     public_url = _compute_public_url(domain)
+    snapshot = await monitor.snapshot()
+    steps_done = prefs.steps_done(domain, key_info.fingerprint)
 
     context = {
         "t": translations,
@@ -159,6 +159,11 @@ async def dashboard(request: Request) -> HTMLResponse:
         "public_domain": domain,
         "saved_domain": prefs.domain,
         "public_url": public_url,
+        "dns_server": prefs.dns_server,
+        "steps_done": steps_done,
+        # Published (or as far as this network can tell) and paired: the setup is folded.
+        "setup_done": "pair" in steps_done
+        and bool(snapshot["last_ok_at"] or snapshot["inconclusive"]),
         "well_known_path": WELL_KNOWN_PATH,
         "proxy_examples": PROXY_EXAMPLES,
         "version": VERSION,
@@ -173,12 +178,15 @@ async def dashboard(request: Request) -> HTMLResponse:
 @app.get("/api/status")
 async def api_status() -> JSONResponse:
     key_info = keys_module.read_key_info()
+    prefs = preferences.load()
+    domain = effective_domain(prefs)
     return JSONResponse(
         {
             "addon": {"running": True, "version": VERSION, "debug": DEBUG},
             "key": _key_info_to_dict(key_info),
-            "domain": effective_domain(),
-            "public_url": _compute_public_url(effective_domain()),
+            "domain": domain,
+            "public_url": _compute_public_url(domain),
+            "steps_done": prefs.steps_done(domain, key_info.fingerprint),
             "well_known_path": WELL_KNOWN_PATH,
         }
     )
@@ -360,7 +368,8 @@ async def api_diagnostic(payload: PublicUrlTest) -> JSONResponse:
         return JSONResponse({"ok": False, "reason": "no_domain"}, status_code=400)
     info, public_pem = keys_module.read_key_snapshot()
     try:
-        result = await diagnostic.run(domain, info, public_pem)
+        result = await diagnostic.run(
+            domain, info, public_pem, preferences.load().dns_server)
     except diagnostic.DiagnosticBusy:
         return JSONResponse({"ok": False, "reason": "busy"}, status_code=429)
     await monitor.record(domain, result)
@@ -390,7 +399,7 @@ async def api_report() -> PlainTextResponse:
         info, await monitor.snapshot(), mqtt=bridge.status,
         domain_source="saved in the dashboard" if prefs.domain
         else "app option" if PUBLIC_DOMAIN else "none",
-        language=prefs.language or LANGUAGE))
+        language=prefs.language or LANGUAGE, custom_dns=bool(prefs.dns_server)))
 
 
 class RegistrationCheck(BaseModel):
@@ -419,16 +428,6 @@ async def api_tesla_registration(payload: RegistrationCheck) -> JSONResponse:
         return JSONResponse({"ok": False, "reason": "busy"}, status_code=429)
     logger.info("Tesla registration check for %s (%s): %s", domain, result.region, result.code)
     return JSONResponse(result.as_dict())
-
-
-@app.get("/api/qr")
-async def api_qr(
-    payload: str | None = Query(default=None, max_length=QR_MAX_LENGTH),
-) -> StreamingResponse:
-    """QR code of the public key URL (diagnostic: open it from another network)."""
-    if not payload:
-        payload = _compute_public_url(effective_domain()) or "https://tesla.com"
-    return _qr_png(payload)
 
 
 def _qr_png(text: str) -> StreamingResponse:
@@ -473,12 +472,18 @@ class PreferencesUpdate(BaseModel):
     # None = unchanged; "" = back to the add-on option / automatic language.
     domain: str | None = Field(default=None, max_length=domain_check.MAX_INPUT_LENGTH)
     language: str | None = Field(default=None, max_length=8)
+    dns_server: str | None = Field(default=None, max_length=64)
+
+
+class StepUpdate(BaseModel):
+    done: bool
 
 
 def _preferences_to_dict(prefs: preferences.Preferences) -> dict:
     return {
         "domain": prefs.domain,
         "language": prefs.language,
+        "dns_server": prefs.dns_server,
         "option_domain": PUBLIC_DOMAIN,
         "effective_domain": effective_domain(prefs),
         "public_url": _compute_public_url(effective_domain(prefs)),
@@ -494,11 +499,24 @@ def api_get_preferences() -> JSONResponse:
 async def api_put_preferences(payload: PreferencesUpdate) -> JSONResponse:
     try:
         prefs = await asyncio.to_thread(
-            preferences.update, domain=payload.domain, language=payload.language)
+            preferences.update, domain=payload.domain, language=payload.language,
+            dns_server=payload.dns_server)
     except preferences.PreferenceError as err:
         return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
     bridge.notify()  # names of the entities, state of the new domain
     return JSONResponse(_preferences_to_dict(prefs))
+
+
+@app.put("/api/steps/{step}")
+def api_put_step(step: str, payload: StepUpdate) -> JSONResponse:
+    """Tick a setup step that the app cannot check by itself."""
+    fingerprint = keys_module.read_key_info().fingerprint
+    domain = effective_domain()
+    try:
+        prefs = preferences.set_step(step, payload.done, domain, fingerprint)
+    except preferences.PreferenceError as err:
+        return JSONResponse({"ok": False, "reason": err.reason}, status_code=400)
+    return JSONResponse({"ok": True, "steps_done": prefs.steps_done(domain, fingerprint)})
 
 
 @app.get("/api/translations/{lang}")

@@ -35,6 +35,7 @@ from pathlib import Path
 import diagnostic
 import domain_check
 import keys as keys_module
+import preferences
 import storage
 
 logger = logging.getLogger(__name__)
@@ -268,7 +269,8 @@ class Monitor:
 
     async def _check(self, domain: str, info: keys_module.KeyInfo,
                      public_pem: bytes | None) -> None:
-        result = await diagnostic.run(domain, info, public_pem)
+        prefs = await asyncio.to_thread(preferences.load)
+        result = await diagnostic.run(domain, info, public_pem, prefs.dns_server)
         await self.record(domain, result)
 
     # ------------------------------------------------------------------

@@ -213,9 +213,16 @@ def _states(page) -> dict[str, str]:
         "items.map(i => [i.dataset.step, i.dataset.state]))")
 
 
-def _open(page, dashboard):
-    page.goto(dashboard.url)
+def _unfold(page):
+    """Everything visible at once: most journeys use several folded parts."""
+    page.evaluate("document.querySelectorAll('details').forEach("
+                  "d => { d.removeAttribute('name'); d.open = true; })")
+
+
+def _open(page, dashboard, url=""):
+    page.goto(url or dashboard.url)
     page.wait_for_load_state("networkidle")
+    _unfold(page)
 
 
 def _private_pem(key) -> bytes:
@@ -245,15 +252,13 @@ def test_ha_managed_journey_works_through_ingress_prefix(dashboard, page, tmp_pa
     with httpx.Client(verify=ssl.create_default_context(
             cafile=dashboard.env["TFKM_E2E_PROXY_CERT"]), trust_env=False) as client:
         assert client.get(proxy_url + "/api/status").status_code == 404
-    page.goto(dashboard.ingress_url)
-    page.wait_for_load_state("networkidle")
-    assert page.is_visible("#ha-key-guidance")
+    _open(page, dashboard, dashboard.ingress_url)
     assert page.is_hidden("#btn-generate")
-    assert page.inner_text("#summary-source") == "None"
+    assert page.inner_text("#status-key") == "No key yet"
 
     private_pem = _private_pem(ec.generate_private_key(ec.SECP256R1()))
     ha_path.write_bytes(private_pem)
-    wait_until(page, "document.getElementById('summary-source')"
+    wait_until(page, "document.getElementById('status-key')"
                      ".textContent.includes('Home Assistant')", 15)
     first_fingerprint = page.inner_text("#key-fingerprint")
     assert page.is_hidden("#btn-regenerate")
@@ -269,7 +274,7 @@ def test_ha_managed_journey_works_through_ingress_prefix(dashboard, page, tmp_pa
     wait_until(page, "document.querySelector('[data-step=domain]').dataset.state === 'done'")
     page.click("#btn-test")
     wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
-    assert "Publication ready" in page.inner_text("#status-tesla")
+    assert page.is_hidden("#tile-tesla")
     assert page.get_attribute("#pair-link", "href") == "https://tesla.com/_ak/ok.example.com"
     assert page.is_visible("#pair-ready")
     assert "HTTPS certificate" in page.inner_text("#diag-steps")
@@ -290,7 +295,7 @@ def test_ha_managed_journey_works_through_ingress_prefix(dashboard, page, tmp_pa
     wait_until(page, "document.getElementById('key-fingerprint')"
                      f".textContent !== '{first_fingerprint}'", 15)
     assert page.is_hidden("#diag")
-    assert "not verified" in page.inner_text("#status-tesla")
+    assert page.is_hidden("#tile-tesla")
     assert _states(page)["verify"] == "todo"
     assert page.errors == []
 
@@ -307,7 +312,7 @@ def test_key_source_migration_is_safe_in_browser(dashboard, page, tmp_path, same
     dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
     _open(page, dashboard.start())
     if same_key:
-        assert "Home Assistant" in page.inner_text("#summary-source")
+        assert "Home Assistant" in page.inner_text("#status-key")
         assert page.is_hidden("#key-source-decision")
     else:
         assert page.is_visible("#key-source-decision")
@@ -315,11 +320,11 @@ def test_key_source_migration_is_safe_in_browser(dashboard, page, tmp_path, same
         assert page.is_hidden("#btn-copy-pem")
         page.once("dialog", lambda dialog: dialog.accept())
         page.select_option("#key-source-mode", "home_assistant")
-        wait_until(page, "document.getElementById('summary-source')"
+        wait_until(page, "document.getElementById('status-key')"
                          ".textContent.includes('Home Assistant')")
         dashboard.stop()
         _open(page, dashboard.start())
-        assert "Home Assistant" in page.inner_text("#summary-source")
+        assert "Home Assistant" in page.inner_text("#status-key")
         assert (dashboard.data_dir / "private.pem").read_bytes() == original_standalone
         assert ha_path.read_bytes() == original_ha
     assert page.is_hidden("#btn-regenerate")
@@ -372,12 +377,16 @@ def test_standalone_generation_rotation_restore_import_and_repair(dashboard, pag
 def test_first_install_walks_through_the_steps(dashboard, page):
     _open(page, dashboard.start())
     assert _states(page) == {
-        "domain": "todo", "developer": "manual", "integration": "manual",
-        "key": "todo", "proxy": "manual", "verify": "todo",
-        "register": "manual", "pair": "manual", "command": "manual",
+        "domain": "todo", "proxy": "todo", "developer": "todo",
+        "key": "todo", "verify": "todo", "pair": "todo",
     }
     assert page.is_hidden("#btn-generate")
-    assert "not verified" in page.inner_text("#summary-tesla")
+    assert page.is_hidden("#tile-tesla")
+
+    page.check("#developer-section .tfk-tick input")
+    wait_until(page, "document.getElementById('developer-section').dataset.state === 'done'")
+    page.uncheck("#developer-section .tfk-tick input")
+    wait_until(page, "document.getElementById('developer-section').dataset.state === 'todo'")
 
     _use_standalone(page)
     page.click("#btn-generate")
@@ -450,8 +459,7 @@ def test_ha_key_appears_while_dashboard_is_open(dashboard, page, tmp_path):
     dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
     _open(page, dashboard.start())
     assert page.is_hidden("#btn-generate")
-    assert page.is_visible("#ha-key-guidance")
-    assert page.inner_text("#summary-source") == "None"
+    assert page.inner_text("#status-key") == "No key yet"
 
     key = ec.generate_private_key(ec.SECP256R1())
     ha_path.write_bytes(key.private_bytes(
@@ -459,11 +467,9 @@ def test_ha_key_appears_while_dashboard_is_open(dashboard, page, tmp_path):
         serialization.NoEncryption(),
     ))
     wait_until(
-        page, "document.getElementById('summary-source').textContent.includes('Home Assistant')", 15
+        page, "document.getElementById('status-key').textContent.includes('Home Assistant')", 15
     )
-    assert page.is_hidden("#ha-key-guidance")
     assert page.is_hidden("#btn-generate")
-    assert page.inner_text("#summary-private").startswith("Managed by Home Assistant")
     assert page.errors == []
 
 
@@ -477,47 +483,42 @@ def test_ha_registration_status_tracks_publication_and_advanced_check(dashboard,
         serialization.NoEncryption()))
     dashboard.env["HOME_ASSISTANT_KEY_PATH"] = str(ha_path)
     _open(page, dashboard.start())
-    assert "not verified" in page.inner_text("#status-tesla")
-    assert page.is_hidden("#tesla-token")
-    assert _states(page)["register"] == "manual"
+    assert page.is_hidden("#tile-tesla")
+    assert _states(page)["pair"] == "todo"
 
     page.fill("#domain-input", "ok.example.com")
     page.click("#btn-save-domain")
     page.click("#btn-test")
-    wait_until(page, "document.getElementById('status-tesla')"
-                     ".textContent.includes('Publication ready')")
-    assert _states(page)["register"] == "manual"
+    wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
+    assert _states(page)["pair"] == "todo"
     assert page.input_value("#tesla-token") == ""
 
-    page.click("#tesla-advanced summary")
     page.select_option("#tesla-region", "eu")
     token = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig"
     page.fill("#tesla-token", token)
     page.click("#btn-tesla-check")
     wait_until(page, "document.getElementById('status-tesla')"
-                     ".textContent.includes('Advanced check confirmed')")
-    assert _states(page)["register"] == "done"
+                     ".textContent.includes('Confirmed')")
+    assert _states(page)["pair"] == "todo"
     assert page.input_value("#tesla-token") == ""
     assert token not in page.evaluate("JSON.stringify(localStorage)")
     assert token not in page.content()
 
     page.fill("#domain-input", "other.example.com")
-    assert "not verified" in page.inner_text("#status-tesla")
-    assert _states(page)["register"] == "manual"
+    assert page.is_hidden("#tile-tesla")
+    assert _states(page)["pair"] == "todo"
     page.click("#btn-save-domain")
     page.click("#btn-test")
-    wait_until(page, "document.getElementById('status-tesla')"
-                     ".textContent.includes('Publication ready')")
+    wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
     page.fill("#tesla-token", token)
     page.click("#btn-tesla-check")
     wait_until(page, "document.getElementById('status-tesla').textContent.includes('another key')")
-    assert _states(page)["register"] == "problem"
+    assert _states(page)["pair"] == "problem"
     ha_path.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
         serialization.NoEncryption()))
-    wait_until(page, "document.getElementById('status-tesla')"
-                     ".textContent.includes('not verified')", 15)
-    assert _states(page)["register"] == "manual"
+    wait_until(page, "document.getElementById('tile-tesla').hidden", 15)
+    assert _states(page)["pair"] == "todo"
     assert page.errors == []
 
 
@@ -535,16 +536,14 @@ def test_ha_registration_error_is_diagnostic_only(dashboard, page, tmp_path, dom
     page.fill("#domain-input", domain)
     page.click("#btn-save-domain")
     page.click("#btn-test")
-    wait_until(page, "document.getElementById('status-tesla')"
-                     ".textContent.includes('Publication ready')")
-    page.click("#tesla-advanced summary")
+    wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'done'")
     page.select_option("#tesla-region", "eu")
     page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
     page.click("#btn-tesla-check")
     wait_until(page, "document.getElementById('tesla-result').textContent.length > 0")
     assert message in page.inner_text("#tesla-result")
-    assert "Publication ready" in page.inner_text("#status-tesla")
-    assert _states(page)["register"] == "manual"
+    assert page.is_hidden("#tile-tesla")
+    assert _states(page)["pair"] == "todo"
     assert page.input_value("#tesla-token") == ""
     assert page.errors == []
 
@@ -579,22 +578,76 @@ def test_invalid_domain_is_explained(dashboard, page):
 def test_keyboard_reaches_the_main_actions(dashboard, page):
     _open(page, dashboard.start())
     focused = []
-    for _ in range(40):
+    for _ in range(60):
         page.keyboard.press("Tab")
         focused.append(page.evaluate("document.activeElement.id || "
                                      "document.activeElement.getAttribute('href') || ''"))
-    for target in ("#key-section", "key-source-mode", "domain-input",
+    for target in ("key-source-mode", "domain-input",
                    "btn-save-domain", "btn-test"):
         assert target in focused, target
 
 
-def test_step_links_scroll_to_their_section(dashboard, page):
+def test_page_is_folded_and_opens_the_next_step(dashboard, page):
+    key = ec.generate_private_key(ec.SECP256R1())
+    _standalone_files(dashboard, key)
+    dashboard.start()
+
+    def visit():
+        page.goto(dashboard.url)
+        page.wait_for_load_state("networkidle")
+        return page.eval_on_selector_all("details[open]", "all => all.map(d => d.id)")
+
+    assert visit() == ["steps-section", "domain-section"]
+    page.click("#dns-section summary")
+    page.click("#report-section > summary")  # one at a time
+    assert not page.is_visible("#dns-input") and page.is_visible("#btn-report")
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    page.click("#btn-test")
+    wait_until(page, "document.getElementById('dot-mon').className.includes('--ok')")
+    assert not page.evaluate("document.getElementById('diag').open")
+
+    # What the app cannot check is ticked, and kept.
+    assert visit() == ["steps-section", "pair-section"]
+    assert page.is_hidden("#proxy-section .tfk-tick")  # already checked by the app
+    page.check("#pair-section .tfk-tick input")
+    wait_until(page, "document.getElementById('pair-section').dataset.state === 'done'")
+
+    # Published and paired: only the status is shown.
+    assert visit() == []
+    assert page.inner_text("#status-url") == "ok.example.com"
+    assert page.is_hidden("#test-result")
+
+    # A key problem is not left folded.
+    (dashboard.data_dir / "public.pem").write_text("damaged", encoding="ascii")
+    assert "key-section" in visit()
+    assert "damaged" in page.inner_text("#key-problem")
+    assert page.errors == []
+
+
+def test_dns_server_of_the_check(dashboard, page):
+    _standalone_files(dashboard, ec.generate_private_key(ec.SECP256R1()))
     _open(page, dashboard.start())
-    page.click("[data-step=register] .tfk-steps__title")
-    page.wait_for_timeout(200)
-    assert page.evaluate("location.hash") == "#ha-finish-section"
-    box = page.locator("#ha-finish-section").bounding_box()
-    assert box and box["y"] < 300
+    page.fill("#domain-input", "ok.example.com")
+    page.click("#btn-save-domain")
+    assert page.inner_text("#dns-section-state") == "Automatic"
+    page.fill("#dns-input", "dns.example.com")
+    page.click("#btn-save-dns")
+    wait_until(page, "document.getElementById('toast').textContent.includes('IP address')")
+    page.fill("#dns-input", "9.9.9.9")
+    page.click("#btn-save-dns")
+    wait_until(page, "document.getElementById('dns-section-state').textContent === '9.9.9.9'")
+    page.click("#btn-test")
+    wait_until(page, "document.getElementById('diag-steps').textContent.includes('DNS 9.9.9.9')")
+    _open(page, dashboard)
+    assert page.input_value("#dns-input") == "9.9.9.9"
+    page.fill("#dns-input", "192.0.2.53")  # no answer: neither a success nor a failure
+    page.press("#dns-input", "Enter")
+    wait_until(page, "document.getElementById('dns-section-state').textContent === '192.0.2.53'")
+    page.click("#btn-test")
+    wait_until(page, "document.getElementById('diag-steps').textContent.includes('did not answer')")
+    assert _states(page)["verify"] == "unverified"
+    assert [e for e in page.errors if "400" not in e] == []  # the refused host name
 
 
 @pytest.mark.parametrize("width", [360, 768])
@@ -630,7 +683,6 @@ def test_vehicle_pairing_link(dashboard, page):
     wait_until(page, "!document.getElementById('pair-ready').hidden")
     assert page.get_attribute("#pair-link", "href") == "https://tesla.com/_ak/ok.example.com"
     assert page.get_attribute("#pair-link", "rel") == "noopener noreferrer"
-    assert "Not verified" in page.inner_text("#pair-prereq-registration")
 
     page.fill("#pair-vin", "5yj3e1ea7kf000316")
     wait_until(page, "document.getElementById('pair-link').href.includes('vin=')")
@@ -643,13 +695,11 @@ def test_vehicle_pairing_link(dashboard, page):
     assert "VIN" in page.inner_text("#pair-blocked")
     page.fill("#pair-vin", "")
 
-    # Tesla confirms the registration: the prerequisite is shown as met.
-    page.click("#tesla-advanced summary")
+    # Tesla confirms the registration.
     page.select_option("#tesla-region", "eu")
     page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
     page.click("#btn-tesla-check")
-    wait_until(page, "document.getElementById('pair-prereq-registration')"
-                     ".dataset.state === 'done'")
+    wait_until(page, "!document.getElementById('tile-tesla').hidden")
     assert not page.is_hidden("#pair-ready")
     assert page.errors == []
 
@@ -661,13 +711,12 @@ def test_pairing_is_blocked_when_tesla_has_another_key(dashboard, page):
     page.fill("#domain-input", "missing.example.com")
     page.click("#btn-save-domain")
     wait_until(page, "!document.getElementById('pair-ready').hidden")
-    page.click("#tesla-advanced summary")
     page.select_option("#tesla-region", "eu")
     page.fill("#tesla-token", "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.sig")
     page.click("#btn-tesla-check")
     wait_until(page, "document.getElementById('pair-ready').hidden")
     assert "another key" in page.inner_text("#pair-blocked")
-    assert _states(page)["register"] == "problem"
+    assert _states(page)["pair"] == "problem"
 
 
 # ---------------------------------------------------------------------------
@@ -705,12 +754,6 @@ def test_dialogs_trap_focus_close_on_escape_and_restore_focus(dashboard, page):
     assert page.is_hidden("#modal-import")
     assert _active_id(page) == "btn-import"
 
-    page.focus("#btn-qr-large")
-    page.keyboard.press("Enter")
-    assert page.is_visible("#modal-qr")
-    assert page.get_attribute("#modal-qr", "role") == "dialog"
-    page.keyboard.press("Escape")
-    assert _active_id(page) == "btn-qr-large"
     assert page.errors == []
 
 
@@ -731,7 +774,7 @@ def test_language_switch_redraws_dynamic_texts(dashboard, page):
         "diag": page.inner_text("#diag-steps"),
         "created": page.inner_text("#key-created"),
         "backup": page.inner_text("#backup-list"),
-        "status": page.inner_text("#status-url"),
+        "status": page.inner_text("#mon-status"),
         "step": page.inner_text("[data-step=key] .tfk-steps__state"),
     }
     assert "T" not in before["created"].replace("PM", "").replace("AM", "")  # not ISO
@@ -743,13 +786,13 @@ def test_language_switch_redraws_dynamic_texts(dashboard, page):
         "diag": page.inner_text("#diag-steps"),
         "created": page.inner_text("#key-created"),
         "backup": page.inner_text("#backup-list"),
-        "status": page.inner_text("#status-url"),
+        "status": page.inner_text("#mon-status"),
         "step": page.inner_text("[data-step=key] .tfk-steps__state"),
     }
     for name in before:
         assert after[name] != before[name], name
     assert after["step"] == "Fait"
-    assert page.get_attribute("#qr-image", "alt").startswith("QR code de l")
+    assert page.get_attribute("#pair-qr", "alt").startswith("QR code du")
     assert page.get_attribute("#lang-switch", "aria-label") == "Langue du tableau de bord"
     # Screen readers get the diagnostic status in words, not only as an icon.
     assert page.locator("#diag-steps .tfk-sr-only").first.inner_text().strip() in (
@@ -772,13 +815,11 @@ def test_monitoring_card_follows_the_publication(dashboard, page):
     _standalone_files(dashboard, key)
     _open(page, dashboard.start())
     assert "Save your public domain" in page.inner_text("#mon-status")
-    assert page.is_hidden("#btn-mon-check")
     page.fill("#domain-input", "ok.example.com")
     page.click("#btn-save-domain")
-    wait_until(page, "!document.getElementById('btn-mon-check').hidden")
-    page.click("#btn-mon-check")
+    page.click("#btn-test")
     wait_until(page, "document.getElementById('dot-mon').className.includes('--ok')")
-    assert "served correctly since" in page.inner_text("#mon-status")
+    assert "Served correctly since" in page.inner_text("#mon-status")
     # The same result fills the diagnostic and the guided setup.
     assert _states(page)["verify"] == "done"
 
@@ -787,13 +828,12 @@ def test_monitoring_card_follows_the_publication(dashboard, page):
     _open(page, dashboard.start())
     wait_until(page, "document.getElementById('dot-mon').className.includes('--ok')")
     assert _states(page)["verify"] == "done"
-    page.click("#mon-history summary")
     assert "First successful check" in page.inner_text("#mon-events")
 
     # The proxy goes down: one failure asks for a confirmation, with its cause.
     dashboard.proxy_proc.terminate()
     dashboard.proxy_proc.wait(timeout=10)
-    page.click("#btn-mon-check")
+    page.click("#btn-test")
     wait_until(page, "document.getElementById('dot-mon').className.includes('--warn')")
     assert "second check" in page.inner_text("#mon-status")
     assert page.is_visible("#mon-problem")
@@ -840,7 +880,7 @@ def test_split_dns_without_loopback_is_not_shown_as_a_failure(dashboard, page):
     page.click("#btn-save-domain")
     page.click("#btn-test")
     wait_until(page, "document.querySelector('[data-step=verify]').dataset.state === 'unverified'")
-    assert _states(page)["proxy"] == "manual"
+    assert _states(page)["proxy"] == "unverified"
     assert "not a failure" in page.inner_text("#test-result")
     steps = page.inner_text("#diag-steps")
     assert "93.184.215.14 (public DNS)" in steps and "NAT loopback" in steps
@@ -875,8 +915,7 @@ def test_setup_help_uses_the_saved_values(dashboard, page):
     assert _states(page)["verify"] == "done"
 
     # The help for Home Assistant's errors knows the result.
-    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
-    page.evaluate("document.getElementById('ha-finish-section').hidden = false")
+    page.evaluate("document.getElementById('ha-registration-help').parentElement.hidden = false")
     page.select_option("#ha-error-select", "public_key_mismatch")
     assert "found your key" in page.inner_text("#ha-error-live")
     page.select_option("#ha-error-select", "invalid_domain")
@@ -887,7 +926,7 @@ def test_setup_help_uses_the_saved_values(dashboard, page):
     text = page.inner_text("#report-text")
     assert "exposure_whole_port" in text and "open.example.com" not in text
     page.click("#lang-switch button[data-lang=fr]")
-    wait_until(page, "document.getElementById('proxy-state').textContent.includes('prêts')")
+    wait_until(page, "document.getElementById('proxy-state').textContent.includes('Prêt')")
     assert "10.0.0.5" in page.inner_text("#tab-traefik .tfk-code")
     assert page.errors == []
 
@@ -897,7 +936,9 @@ def test_axe_audit_has_no_violations(dashboard, page, scheme):
     page.emulate_media(color_scheme=scheme)
     page.goto(dashboard.start().url)
     page.wait_for_load_state("networkidle")
-    assert _axe_violations(page) == []  # first install
+    assert _axe_violations(page) == []  # first install, folded
+    _unfold(page)
+    assert _axe_violations(page) == []
 
     _use_standalone(page)
     page.click("#btn-generate")
@@ -910,7 +951,7 @@ def test_axe_audit_has_no_violations(dashboard, page, scheme):
     wait_until(page, "!document.getElementById('report').hidden")
     assert _axe_violations(page) == []  # results, warnings and errors shown
 
-    for button in ("#btn-regenerate", "#btn-import", "#btn-qr-large"):
+    for button in ("#btn-regenerate", "#btn-import"):
         page.click(button)
         assert _axe_violations(page) == [], button
         page.keyboard.press("Escape")

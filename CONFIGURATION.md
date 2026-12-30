@@ -14,6 +14,28 @@ Dans les exemples, remplacez `tesla-key.example.com` par votre domaine public
 et `192.168.1.10` par l'adresse LAN du serveur Home Assistant. Gardez **le même
 domaine** dans le Developer Dashboard, l'intégration et le gestionnaire.
 
+## Suivre les étapes dans l'app
+
+**[Ouvrir la page de l'app dans mon Home Assistant](https://my.home-assistant.io/redirect/supervisor_ingress/?addon=6a59c99e_tesla_fleet_key_manager)**, une fois l'app installée
+([étape 4](#4-installer-et-lancer-le-gestionnaire)). Son bloc **Mise en service** reprend
+les étapes ci-dessous et montre où vous en êtes :
+
+- ce que l'app peut contrôler passe seul à *Fait* ;
+- pour le reste, cochez **J'ai fait cette étape**.
+
+Les coches sont conservées après un redémarrage. Si vous changez de domaine, elles
+s'effacent ; si la clé change, *Vérification* et *Association* sont à refaire. Si le lien
+ne s'ouvre pas, passez par **Paramètres → Apps → Tesla Fleet Key Manager → Interface Web**.
+
+| Étape dans l'app | Dans ce guide |
+| --- | --- |
+| 1. Domaine public | [Choisir le domaine](#2-choisir-le-domaine) |
+| 2. Reverse proxy | [Configurer le reverse proxy](#7-configurer-le-reverse-proxy) |
+| 3. Application Tesla Developer | [Créer l'application](#3-créer-lapplication-tesla-developer) |
+| 4. Intégration Tesla Fleet | [Commencer l'intégration](#5-commencer-lintégration-tesla-fleet-de-home-assistant) |
+| 5. Vérification | [Vérifier la publication](#8-vérifier-la-publication) |
+| 6. Finalisation et association du véhicule | [Terminer l'intégration](#9-terminer-lintégration-tesla-fleet), puis [associer la clé](#10-associer-la-clé-au-véhicule) |
+
 ## En bref
 
 | # | Où | Action | Ce que vous devez voir ensuite |
@@ -22,7 +44,7 @@ domaine** dans le Developer Dashboard, l'intégration et le gestionnaire.
 | 2 | Home Assistant | Installer et démarrer l'app ([étape 4](#4-installer-et-lancer-le-gestionnaire)) | `http://HA_IP:8099/health` affiche `ok` |
 | 3 | Proxy | Transmettre le seul chemin Tesla vers le port 8099 ([étape 7](#7-configurer-le-reverse-proxy)) | L'URL publique de la clé répond **404** : normal, il n'y a pas encore de clé |
 | 4 | Tesla Developer | Créer l'application ([étape 3](#3-créer-lapplication-tesla-developer)) | Un Client ID et un Client Secret |
-| 5 | Home Assistant | Ajouter l'intégration Tesla Fleet, valider la région, **puis s'arrêter à l'écran du domaine** ([étape 5](#5-commencer-lintégration-tesla-fleet-de-home-assistant)) | L'app affiche *Clé Home Assistant détectée* |
+| 5 | Home Assistant | Ajouter l'intégration Tesla Fleet, valider la région, **puis s'arrêter à l'écran du domaine** ([étape 5](#5-commencer-lintégration-tesla-fleet-de-home-assistant)) | L'app affiche *Clé de Home Assistant* |
 | 6 | Navigateur, en 4G/5G | Ouvrir l'URL publique ([étape 8](#8-vérifier-la-publication)) | `-----BEGIN PUBLIC KEY-----` |
 | 7 | Home Assistant | Valider le domaine ([étape 9](#9-terminer-lintégration-tesla-fleet)) | L'intégration affiche un lien et un QR code |
 | 8 | Téléphone | Associer la clé au véhicule ([étape 10](#10-associer-la-clé-au-véhicule)) | La clé apparaît dans l'écran **Verrous** du véhicule |
@@ -178,7 +200,7 @@ consultez les [limites de sécurité](SECURITY.md).
    automatique, l'absence de clé Home Assistant est normale à ce stade. Ne
    générez pas une paire Standalone pour « corriger » cet état.
 
-   ![Étapes du tableau de bord avant la création de la clé](docs/images/etapes-avant-la-cle.png)
+   ![Tableau de bord avant la création de la clé](docs/images/etapes-avant-la-cle.png)
 5. Saisissez et enregistrez le domaine public choisi à l'étape 2. Si l'option
    `public_domain` est déjà renseignée dans la configuration de l'app,
    elle sert de valeur par défaut ; un domaine enregistré dans l'interface
@@ -213,8 +235,8 @@ pas** la clé privée HA dans l'app et ne copiez pas le PEM manuellement.
 
 ## 6. Vérifier la source de clé
 
-Dans le tableau de bord, vérifiez **Key source: Home Assistant**, l'état P-256
-valide et l'empreinte publique affichée. Le gestionnaire lit
+Dans le tableau de bord, vérifiez que la case **Clé** est verte et affiche *Clé de
+Home Assistant* avec son empreinte publique. Le gestionnaire lit
 `/homeassistant/tesla_fleet.key` en lecture seule, dérive le PEM en mémoire
 et ne copie pas la clé privée dans son dossier. Aucun bouton génération,
 rotation, import ou restauration ne doit être nécessaire dans ce parcours.
@@ -370,7 +392,7 @@ couvrent aussi le domaine partagé et le split DNS.
 
 ## 8. Vérifier la publication
 
-1. Dans Key Manager, cliquez sur **Test public URL** après avoir sauvegardé le
+1. Dans Key Manager, cliquez sur **Contrôler maintenant** après avoir sauvegardé le
    domaine. Vérifiez que la clé locale P-256, la résolution DNS, le certificat,
    la réponse HTTP et l'empreinte concordent. Un changement de clé ou de
    domaine rend le résultat précédent périmé.
@@ -395,7 +417,7 @@ couvrent aussi le domaine partagé et le split DNS.
 
 Une fois la clé publiée, le tableau de bord ressemble à ceci :
 
-![Étapes du tableau de bord quand la clé est publiée](docs/images/etapes-cle-publiee.png)
+![Tableau de bord quand la clé est publiée](docs/images/etapes-cle-publiee.png)
 
 Un test lancé **depuis HA** peut suivre un chemin différent de celui de Tesla. Une
 entrée AAAA IPv6 non routée ou un tunnel mal configuré peuvent expliquer un écart.
@@ -407,6 +429,11 @@ Beaucoup d'installations ont un DNS local (Pi-hole, AdGuard, box, contrôleur de
 domaine) qui donne l'IP **privée** du proxy pour ce nom : c'est le *split DNS*. Dans ce
 cas, l'app demande l'adresse publique à un DNS public (`1.1.1.1`, puis `8.8.8.8`) et
 contrôle cette adresse, comme le ferait Tesla. Elle ne contacte jamais l'adresse privée.
+
+Pour interroger un autre serveur DNS que celui de Home Assistant, saisissez son adresse IP
+dans **Avancé → Serveur DNS du contrôle** (par exemple `9.9.9.9`). Le pare-feu doit
+laisser sortir le port 53 vers ce serveur. Seul le contrôle est concerné, le DNS de Home
+Assistant ne change pas.
 
 | Résultat | Signification | Que faire |
 | --- | --- | --- |
@@ -422,9 +449,8 @@ partenaire, appelle l'[endpoint register Tesla](https://developer.tesla.com/docs
 et compare la clé enregistrée à la clé HA. **Aucun partner token ni appel
 `curl` d'enregistrement manuel n'est requis dans Key Manager.**
 
-Le tableau de bord peut indiquer « publication prête » sans savoir si le
-config flow HA a réussi. Son contrôle d'enregistrement avec partner token est
-un **diagnostic avancé facultatif**, dont le résultat est ponctuel. Vérifiez
+Le tableau de bord ne sait pas si le config flow HA a réussi. Son contrôle
+d'enregistrement avec partner token (**Avancé**) est facultatif et ponctuel. Vérifiez
 la réussite dans HA. Si HA indique *registration rejected*, contrôlez
 l'origine autorisée, le domaine et la région. Pour *public key mismatch*,
 comparez l'empreinte HA, l'empreinte publiée et toute ancienne instance sur
@@ -501,7 +527,7 @@ Une fois la voiture associée, il n'y a rien à faire. L'app doit rester démarr
 Tesla relit la clé lors d'un enregistrement ou d'une association.
 
 - **Conseillé :** activez **Démarrage automatique** et **Watchdog** sur la page de l'app.
-- **Voyant de la carte *Surveillance* :** vert, tout va bien. Orange, un contrôle est à
+- **Voyant *Publication* du tableau de bord :** vert, tout va bien. Orange, un contrôle est à
   confirmer ou l'URL n'est pas vérifiable depuis votre réseau. Rouge, la panne est
   confirmée et sa cause est affichée.
 - **Si un des deux serveurs de l'app plante,** elle le relance seule, sans couper
@@ -526,7 +552,7 @@ Tesla relit la clé lors d'un enregistrement ou d'une association.
 - **Mise à jour :** suivez les [notes de version](tesla_fleet_key_manager/CHANGELOG.md),
   sauvegardez puis mettez à jour l'app via la boutique. Contrôlez ensuite
   l'état de la clé et le PEM public.
-- **Surveillance :** la carte *Surveillance* contrôle l'URL publique toutes les
+- **Surveillance :** l'app contrôle l'URL publique toutes les
   6 heures (option `monitoring_interval`) et garde l'historique des pannes, des
   changements de clé et du certificat. Elle observe depuis votre réseau et ne
   prouve pas que Tesla peut joindre l'URL. Voir
@@ -551,9 +577,9 @@ Tesla relit la clé lors d'un enregistrement ou d'une association.
 
 ## Dépannage
 
-Dans le tableau de bord, la section **Terminer la configuration Home Assistant**
+Dans le tableau de bord, la dernière étape de **Mise en service**
 propose une aide pour chaque message d'erreur de l'intégration Tesla Fleet, et
-**Signaler un problème** prépare un rapport anonyme à coller dans une issue.
+**Avancé → Signaler un problème** prépare un rapport anonyme à coller dans une issue.
 
 | Symptôme | Contrôle | Cause probable et correction |
 | --- | --- | --- |

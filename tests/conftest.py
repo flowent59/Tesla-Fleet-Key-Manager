@@ -57,6 +57,7 @@ def no_real_dns(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError(f"unexpected real DNS lookup for {host!r}")
 
     monkeypatch.setattr(domain_check, "_resolve", _forbidden)
+    monkeypatch.setattr(domain_check, "_query_dns_server", _forbidden)
     monkeypatch.setattr(domain_check, "_transport", _NoNetworkTransport())
 
 

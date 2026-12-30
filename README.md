@@ -6,6 +6,7 @@ Ingress dashboard to check the key, its public URL and the pairing link. Home
 Assistant handles Tesla OAuth, partner registration and signed vehicle commands.
 
 **Start here:** [Complete setup guide, from a blank Home Assistant installation to a paired vehicle](CONFIGURATION.md).
+App already installed? [Open its page in my Home Assistant](https://my.home-assistant.io/redirect/supervisor_ingress/?addon=6a59c99e_tesla_fleet_key_manager) to follow the steps.
 
 ## Which key does it publish?
 
