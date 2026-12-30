@@ -20,7 +20,7 @@ ADMIN_REQUESTS = [
     ("GET", "/api/status"),
     ("GET", "/api/health"),
     ("GET", "/api/key/public.pem"),
-    ("GET", "/api/qr"),
+    ("GET", "/api/qr/pairing"),
     ("GET", "/static/js/app.js"),
     ("POST", "/api/key/generate"),
     ("POST", "/api/key/regenerate"),

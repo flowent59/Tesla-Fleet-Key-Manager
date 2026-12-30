@@ -12,10 +12,7 @@ import main
 import preferences
 from conftest import APP_DIR
 
-STEPS = (
-    "domain", "developer", "integration", "key", "proxy", "verify",
-    "register", "pair", "command",
-)
+STEPS = ("domain", "proxy", "developer", "key", "verify", "pair")
 TEMPLATE = (APP_DIR / "templates" / "dashboard.html").read_text(encoding="utf-8")
 
 
@@ -33,7 +30,8 @@ def test_domain_is_normalised_and_saved(key_dir):
     assert preferences.load().domain == "ha.example.com"
     path = preferences.path()
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert json.loads(path.read_text()) == {"domain": "ha.example.com", "language": ""}
+    assert json.loads(path.read_text()) == {
+        "domain": "ha.example.com", "language": "", "dns_server": ""}
     assert not list(path.parent.glob(".preferences.json.tmp"))
 
 
@@ -66,6 +64,21 @@ def test_unknown_language_is_refused(key_dir):
     with pytest.raises(preferences.PreferenceError) as exc:
         preferences.update(language="de")
     assert exc.value.reason == "invalid_language"
+
+
+def test_dns_server_is_saved_and_checked(admin_client):
+    for value, saved in ((" 9.9.9.9 ", "9.9.9.9"), ("192.168.1.1", "192.168.1.1"),
+                         ("2620:FE::FE", "2620:fe::fe"), ("", "")):
+        resp = admin_client.put("/api/preferences", json={"dns_server": value})
+        assert resp.json()["dns_server"] == preferences.load().dns_server == saved
+    admin_client.put("/api/preferences", json={"dns_server": "1.1.1.1"})
+    for value in ("dns.example.com", "1.1.1.1:53", "127.0.0.1", "0.0.0.0", "224.0.0.1",
+                  "169.254.1.1", "::1", "fe80::1%eth0"):
+        resp = admin_client.put("/api/preferences", json={"dns_server": value})
+        assert (resp.status_code, resp.json()["reason"]) == (400, "invalid_dns_server"), value
+    assert preferences.load().dns_server == "1.1.1.1"
+    preferences.path().write_text('{"domain": "ha.example.com", "dns_server": ["x"]}')
+    assert preferences.load() == preferences.Preferences("ha.example.com")
 
 
 @pytest.mark.parametrize("content", [
@@ -171,10 +184,8 @@ def test_actions_default_to_the_saved_domain(admin_client, generated_key, monkey
 # ---------------------------------------------------------------------------
 # Guided setup markup
 # ---------------------------------------------------------------------------
-def test_guided_setup_lists_the_nine_ha_steps_in_order():
+def test_guided_setup_lists_the_steps_in_order():
     assert re.findall(r'data-step="(\w+)"', TEMPLATE) == list(STEPS)
-    for target in re.findall(r'class="tfk-steps__title" href="#([\w-]+)"', TEMPLATE):
-        assert f'id="{target}"' in TEMPLATE, target
 
 
 def test_guided_setup_is_translated():
@@ -182,10 +193,9 @@ def test_guided_setup_is_translated():
         translations = i18n.load_language(lang)
         for step in STEPS:
             assert f"step_{step}_title" in translations
-            assert f"step_{step}_hint" in translations
-        for state in ("done", "todo", "problem", "manual", "unverified"):
+        for state in ("done", "todo", "problem", "unverified"):
             assert f"step_state_{state}" in translations
-        for key in ("section_steps", "btn_save_domain", "domain_saved", "error_generic",
+        for key in ("section_steps", "btn_save", "domain_saved", "error_generic",
                     "domain_state_saved", "domain_state_unsaved", "domain_state_option",
                     "domain_state_empty", "domain_err_invalid_domain",
                     "domain_err_forbidden_address"):

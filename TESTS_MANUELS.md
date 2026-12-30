@@ -1,4 +1,4 @@
-# Tests manuels avant la première release (0.7.0)
+# Tests manuels avant la première release (0.8.0)
 
 Liste à dérouler sur un Home Assistant **de test**. Elle regroupe les issues
 [#40](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/40) à
@@ -60,16 +60,16 @@ printf %s "$(openssl pkey -in /config/tesla_fleet.key -pubout)" | sha256sum | cu
 Déjà fait le 23 octobre 2026 pour `1.0.0-test.1` (commit `cf69b80`), d'après
 l'issue. **À refaire** : la version et les dépendances ont changé depuis.
 
-- [ ] Fusionner les mises à jour de dépendances et la PR 0.7.0, CI verte sur `main`.
-- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.7.0-test.<run>`.
+- [ ] Fusionner les mises à jour de dépendances et la PR 0.8.0, CI verte sur `main`.
+- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.8.0-test.<run>`.
 - [ ] Rendre le package `tesla-fleet-key-manager-test` public, puis vérifier que
-      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.7.0-test.<run>`
+      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.8.0-test.<run>`
       liste `linux/amd64` et `linux/arm64` sans être connecté à GHCR.
 - [ ] Copier le dossier `tesla_fleet_key_manager` dans le dossier des apps locales du HA de test (`/addons` ou `/local_apps` selon l'outil d'accès), avec
       `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` et
-      `version: "0.7.0-test.<run>"` dans cette copie, puis installer l'app locale.
+      `version: "0.8.0-test.<run>"` dans cette copie, puis installer l'app locale.
       L'image est téléchargée, pas construite sur place.
-- [ ] Le tableau de bord affiche `v0.7.0`.
+- [ ] Le tableau de bord affiche `v0.8.0`.
 - [ ] L'app est signalée comme expérimentale ; l'onglet Configuration affiche les options en français.
 - [ ] Journal du Supervisor : aucun avertissement citant `Tesla Fleet Key Manager` (`ha supervisor logs`).
 
@@ -161,7 +161,7 @@ docker exec -e BASH_ENV=/tmp/aa.sh $C /healthcheck.sh; docker exec $C rm -f /tmp
 - [ ] Standalone existant, puis clé HA **différente** : état de conflit, 404 sur 8099, les deux empreintes affichées, aucune clé modifiée.
 - [ ] Choisir la source HA, puis revenir à *Automatique* : la publication reprend, puis s'arrête de nouveau. Le choix survit à un redémarrage.
 - [ ] Standalone et HA avec la **même** clé (import de la clé HA de test) : pas de conflit.
-- [ ] Mise à jour d'une image `0.7.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
+- [ ] Mise à jour d'une image `0.8.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
 
 Optionnel, proposé comme **non bloquant** : la migration depuis l'ancien code
 « 1.0.0 ». Il n'a jamais été publié et son image n'existe pas sur GHCR. La
@@ -203,7 +203,7 @@ done
 - [ ] Tous les autres chemins : 404 (ou le refus prévu par le proxy).
 - [ ] Le nom d'hôte dédié ne donne pas accès à Home Assistant.
 - [ ] Mêmes résultats en IPv4 et en IPv6 (`curl -4`, `curl -6`) si un AAAA existe.
-- [ ] *Tester l'URL publique* : toutes les étapes sont correctes, même empreinte.
+- [ ] *Contrôler maintenant* : toutes les étapes sont correctes, même empreinte.
 - [ ] Proxy arrêté ou mauvais port : le diagnostic explique l'erreur 502/504. Access List activée : 401/403. Domaine local ou IP : refusé.
 - [ ] Split DNS, si utilisé : l'étape DNS mentionne le DNS public ; le contrôle réussit avec NAT loopback, sinon il indique « non vérifiable » sans annoncer de panne.
 
@@ -212,14 +212,15 @@ tests automatiques en conteneur.
 
 ### Surveillance
 
-- [ ] Après *Contrôler maintenant*, la carte *Surveillance* indique la clé servie correctement, la date du certificat et le prochain contrôle.
+- [ ] Après *Contrôler maintenant*, la carte *État* indique la clé servie correctement, la date du certificat et le prochain contrôle.
 - [ ] Redémarrer l'app : l'état et l'historique sont conservés.
 - [ ] Arrêter le proxy, *Contrôler maintenant*, puis attendre 10 à 12 minutes : d'abord « un second contrôle le confirmera », puis la panne et sa cause dans l'historique. Redémarrer le proxy : retour à la normale au contrôle suivant (1 h au plus).
+- [ ] *Avancé → Serveur DNS du contrôle* à `9.9.9.9`, puis *Contrôler maintenant* : le détail affiche « (DNS 9.9.9.9) ». Champ vidé : retour au mode automatique.
 - [ ] Option *Intervalle du contrôle automatique* à `0`, puis redémarrage : la carte indique que les contrôles sont désactivés.
 
 ### Entités MQTT
 
-- [ ] App Mosquitto et intégration MQTT présentes, option *Entités Home Assistant (MQTT)* activée, app redémarrée : la carte *Surveillance* indique « Publiées via MQTT » sans saisir d'adresse ni de mot de passe.
+- [ ] App Mosquitto et intégration MQTT présentes, option *Entités Home Assistant (MQTT)* activée, app redémarrée : la carte *État* indique « Publiées via MQTT » sans saisir d'adresse ni de mot de passe.
 - [ ] L'appareil *Tesla Fleet Key Manager* apparaît dans Home Assistant avec six entités ; le bouton lance un contrôle.
 - [ ] Blueprint importé depuis la documentation, automatisation créée : en arrêtant le proxy, la notification de panne arrive, puis celle du retour à la normale.
 - [ ] App arrêtée : entités indisponibles. Option désactivée puis app redémarrée : l'appareil disparaît.

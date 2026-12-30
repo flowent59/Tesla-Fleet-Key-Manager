@@ -66,6 +66,7 @@ CODES = frozenset({
     "local_endpoint_mismatch",
     "domain_ok", "domain_invalid", "domain_blocked",
     "dns_ok", "dns_error", "dns_non_public", "dns_split", "dns_split_unknown",
+    "dns_ok_server", "dns_server_unreachable",
     "tls_ok", "tls_valid", "tls_expiring_soon", "tls_expired", "tls_hostname_mismatch",
     "tls_untrusted", "tls_invalid", "tls_error", "connect_failed", "connect_timeout",
     "connect_refused", "split_unreachable",
@@ -82,7 +83,8 @@ EXPOSURE_TIMEOUT = 5.0
 CERT_WARNING_DAYS = 14
 MAX_ADDRESSES_SHOWN = 4
 # Codes of a check that could not reach a conclusion (always with status "warn").
-INCONCLUSIVE_CODES = frozenset({"dns_split_unknown", "split_unreachable"})
+INCONCLUSIVE_CODES = frozenset({
+    "dns_split_unknown", "dns_server_unreachable", "split_unreachable"})
 # Reaching one's own public address without NAT loopback: no answer, or the router's
 # own page with its own certificate.
 _NO_LOOPBACK_ERRORS = domain_check.CONNECT_ERRORS | {
@@ -125,8 +127,11 @@ def _public_port() -> int:
 
 
 async def run(raw_domain: str, key_info: keys_module.KeyInfo,
-              public_pem: bytes | None) -> dict:
-    """Run every step for ``raw_domain`` against the local key; see the module doc."""
+              public_pem: bytes | None, dns_server: str = "") -> dict:
+    """Run every step for ``raw_domain`` against the local key; see the module doc.
+
+    ``dns_server``: DNS server to ask instead of Home Assistant's, "" = automatic.
+    """
     if _lock.locked():
         raise DiagnosticBusy
     async with _lock:
@@ -137,7 +142,7 @@ async def run(raw_domain: str, key_info: keys_module.KeyInfo,
             await _check_local_endpoint(steps["local_endpoint"], public_pem)
             try:
                 host, url, address = await asyncio.wait_for(
-                    _check_public(steps, raw_domain, public_pem), TOTAL_TIMEOUT
+                    _check_public(steps, raw_domain, public_pem, dns_server), TOTAL_TIMEOUT
                 )
             except TimeoutError:
                 running = next((s for s in steps.values() if s.code == "running"),
@@ -198,7 +203,7 @@ async def _check_local_endpoint(step: Step, public_pem: bytes) -> None:
 
 
 async def _check_public(steps: dict[str, Step], raw_domain: str,
-                        public_pem: bytes) -> tuple[str, str, str]:
+                        public_pem: bytes, dns_server: str) -> tuple[str, str, str]:
     """Steps 3 to 8. Returns the host, the URL and the address that answered."""
     # 3. Domain
     step = steps["domain"]
@@ -215,12 +220,15 @@ async def _check_public(steps: dict[str, Step], raw_domain: str,
     step = steps["dns"].set("fail", "running")
     split = False
     try:
-        addresses = await domain_check.resolve_public_addresses(host)
+        addresses = await domain_check.resolve_public_addresses(host, dns_server)
     except domain_check.DomainCheckError as err:
+        if err.reason == "dns_server_unreachable":
+            step.set("warn", "dns_server_unreachable", server=dns_server)
+            return host, url, ""
         if err.reason != "forbidden_address":
             step.set("fail", "dns_error")
             return host, url, ""
-        # Split-horizon DNS: Home Assistant sees a local address, never contacted.
+        # Split-horizon DNS: this DNS gives a local address, never contacted.
         # What matters is what the Internet sees.
         split = True
         try:
@@ -231,8 +239,9 @@ async def _check_public(steps: dict[str, Step], raw_domain: str,
             else:
                 step.set("fail", "dns_non_public")
             return host, url, ""
-    step.set("ok", "dns_split" if split else "dns_ok",
-             addresses=", ".join(addresses[:MAX_ADDRESSES_SHOWN]), count=len(addresses))
+    step.set("ok", "dns_split" if split else "dns_ok_server" if dns_server else "dns_ok",
+             server=dns_server or None, count=len(addresses),
+             addresses=", ".join(addresses[:MAX_ADDRESSES_SHOWN]))
 
     # 5-6. TLS and HTTP, on the same connection.
     tls, http = steps["tls"], steps["http"]
@@ -246,7 +255,8 @@ async def _check_public(steps: dict[str, Step], raw_domain: str,
         return host, url, ""
     except (httpx.HTTPError, OSError, TimeoutError) as exc:
         code = domain_check.classify_transport_error(exc)
-        if split and code in _NO_LOOPBACK_ERRORS:
+        if code in _NO_LOOPBACK_ERRORS and (
+                split or (dns_server and await domain_check.is_split_horizon(host))):
             tls.set("warn", "split_unreachable")
             return host, url, ""
         logger.info("Publication diagnostic for %s: %s", host, code)

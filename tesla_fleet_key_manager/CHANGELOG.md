@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - not released yet
+
+A much shorter dashboard.
+
+### Changed
+- The page has three parts: **Status** (always visible), **Setup** (six folded steps
+  instead of nine steps and eight cards, folded once the key has been published) and
+  **Advanced** (all folded). The two test buttons are now one, **Check now**.
+- Long explanations moved to the documentation, linked at the bottom of the page.
+
+### Added
+- **DNS server of the check** (*Advanced*): ask a server of your choice instead of Home
+  Assistant's.
+
+### Removed
+- Summary card, *About* card, QR code of the key URL (and `GET /api/qr`), command-line
+  tab of the proxy guide, and the "not verified" texts about Tesla's registration.
+
 ## [0.7.0] - not released yet
 
 Reliability, after the first successful real installation.

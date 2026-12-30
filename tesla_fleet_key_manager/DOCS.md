@@ -27,7 +27,7 @@ This app provides everything needed to satisfy Tesla's Fleet API **public key ho
 2. Keeps an advanced standalone mode that generates and stores its own pair in
    `/app_configs/<repository>_tesla_fleet_key_manager/keys/`.
 3. Exposes the public key on `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` (port **8099**).
-4. Provides a Home Assistant **ingress** dashboard (port **8100**) with full UI, QR code and tests.
+4. Provides a Home Assistant **ingress** dashboard (port **8100**) with status, setup steps and tests.
 
 The **Key source** selector defaults to automatic. It uses the HA key when
 available, and the standalone pair when HA has no key. An existing standalone
@@ -63,35 +63,32 @@ selector, selection time, and last seen **public** fingerprint are stored in
 
 ## Dashboard: guided setup and saved preferences
 
-The recommended dashboard path is **domain**, **Tesla Developer application**,
-**start the Home Assistant Tesla Fleet integration**, **detect the HA-owned
-key**, **reverse proxy**, **public URL check**, **finish the HA config flow**,
-**vehicle pairing**, then **confirm a signed command in HA**. Consult the
+The page has three parts:
+
+- **Status**: publication, key, HTTPS certificate and last check. **Check now** runs
+  the [check](#what-the-dashboard-test-checks); its details and the history are folded
+  below. Two more boxes appear when they are useful: Tesla registration (after the
+  optional check) and the MQTT entities (when enabled).
+- **Setup**: the six steps, in order. It is folded once the key has been published.
+- **Advanced**: key source and PEM, DNS server of the check, Tesla registration check,
+  problem report. You need nothing there for a normal installation.
+
+Enter the Client ID and Client Secret only into Home Assistant Application
+Credentials: this app does not collect or store them. See the
 [current Home Assistant Tesla Fleet guide](https://www.home-assistant.io/integrations/tesla_fleet/)
-for Allowed Origin, Redirect URI, scopes and config-flow details. Enter Client
-ID and Client Secret only into Home Assistant Application Credentials. This
-app does not collect or store them.
+for the config-flow details.
 
-The first-run dashboard does not offer key generation as the normal next step.
-Select **Standalone (advanced)** explicitly to reveal generation, import,
-rotation, repair and local backups. This mode is for an independent Fleet API
-application or one that shares the app's private key; it creates a separate
-secret and is not the normal HA Tesla Fleet setup. Existing standalone keys
-remain intact and available after selecting this mode.
-
-The visible summary identifies the active key source, public fingerprint,
-private-key owner, publication check and Tesla state. The optional partner-token
-registration check is folded under advanced tools; Home Assistant normally
-performs partner registration in its own config flow.
+Key generation is not offered by default. Select **Standalone (advanced)** in
+*Advanced → Key* to reveal generation, import, rotation, repair and local backups. This
+mode is for an independent Fleet API application or one that shares the app's private
+key; it creates a separate secret. Existing standalone keys remain intact.
 
 A step is marked *done* only from what the app can actually see: the proxy
-and the check come from the last test for the current key and domain, run by you
-or by the [monitoring](#monitoring) (changing either resets them). Tesla registration can be confirmed
-through the optional advanced check; developer setup, HA config-flow completion,
-vehicle pairing and signed commands cannot be verified by this app.
+and the check come from the last check of the current key and domain (changing either
+resets them). The other steps show no state.
 
-The public domain saved with **Save** and the language picked with EN/FR are
-kept in `preferences.json`, next to the key folder
+The public domain, the DNS server of the check and the language picked with EN/FR
+are kept in `preferences.json`, next to the key folder
 (`/app_configs/<repository>_tesla_fleet_key_manager/preferences.json`), so they
 survive a restart and are included in the app backups. The app options
 are never modified. Which value is used:
@@ -103,8 +100,8 @@ are never modified. Which value is used:
 
 ### Monitoring
 
-The app runs the same check as **Test public URL** by itself and records what
-changes in the *Monitoring* card:
+The app runs the same check as **Check now** by itself and records what
+changes in the *Status* card:
 
 - **When:** every `monitoring_interval` hours, starting about a minute after the
   app. A new key or domain is noticed within a minute and checked at once.
@@ -149,7 +146,7 @@ Assistant with the result of the [monitoring](#monitoring):
 2. Turn on **Home Assistant entities (MQTT)** in the app's Configuration tab and
    restart the app. The Mosquitto app is found by itself. For another broker, also
    fill in `mqtt_host` and, if needed, the port, user name, password and TLS.
-3. The *Monitoring* card of the dashboard shows whether the connection works.
+3. The *Status* card of the dashboard shows whether the connection works.
 
 To be warned, import the blueprint, then create an automation from it. By default it
 creates a notification in Home Assistant; choose another action to get it on your phone.
@@ -399,6 +396,13 @@ tests hit a different route than Tesla does. The app then looks the domain up wi
 public DNS (Cloudflare `1.1.1.1`, else Google `8.8.8.8`, over HTTPS) and checks the public
 address. These servers receive the domain name and nothing else, and only in this case.
 
+To ask another DNS server, enter its IP address in *Advanced → DNS server of the check*
+(for example `9.9.9.9`, or a server of your LAN). It replaces Home Assistant's DNS for
+the check, on port 53 (UDP, then TCP if needed); Home Assistant itself is not
+changed. If it gives a private address, the public DNS is used as above. If it does not
+answer, the result says so and no other server is tried. An empty field goes back to
+the automatic mode.
+
 Your router must let Home Assistant reach your own public address (*NAT loopback*, or
 hairpin NAT). Otherwise the result is "cannot be checked from your network": not a
 failure, but not a proof either. Always confirm from outside (for
@@ -406,7 +410,7 @@ example a phone on mobile data) with the `curl` command below.
 
 ## Testing
 
-Use the **Test public URL** button in the dashboard, or manually:
+Use the **Check now** button in the dashboard, or manually:
 
 ```bash
 curl -fsS https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
@@ -416,7 +420,7 @@ You should receive **HTTP 200** with a body starting by `-----BEGIN PUBLIC KEY--
 
 ### What the dashboard test checks
 
-**Test public URL** runs these steps and shows the result of each one:
+**Check now** runs these steps and shows the result of each one:
 
 | Step | Checks | Typical failures |
 |------|--------|------------------|
@@ -441,7 +445,7 @@ that the key is visible from the Internet: confirm with `curl` from outside
 
 ### What the dashboard test accepts
 
-The **Test public URL** button makes the app itself fetch your URL, so the
+The **Check now** button makes the app itself fetch your URL, so the
 input is checked strictly to prevent it from being abused to reach your
 internal network (SSRF):
 
@@ -465,11 +469,8 @@ Home Assistant-owned `config/tesla_fleet.key` without importing or copying the
 private key. Do not generate or paste a partner token into Key Manager for this
 flow. After the flow succeeds, pair the key with each vehicle in the Tesla app.
 
-The dashboard reports **Registration not verified by Key Manager** before a
-publication check, **Publication ready for Home Assistant setup** after its
-public URL diagnostic confirms the current key and domain, and **Advanced check
-confirmed** or **Tesla has another key** only after an optional Tesla lookup.
-Publication ready is not evidence of completed registration. A missing partner
+The dashboard says nothing about the registration unless you run the optional check with
+Tesla: a published key is not evidence of a completed registration. A missing partner
 token in Key Manager is never a setup error.
 
 ### 1. Create the application (developer.tesla.com)
@@ -487,7 +488,7 @@ token in Key Manager is never a setup error.
 
 ### 2. Host and check the key
 
-Set up the reverse proxy, then run **Test public URL** in the dashboard and
+Set up the reverse proxy, then run **Check now** in the dashboard and
 check from outside your network:
 
 ```bash
@@ -505,7 +506,7 @@ partner registration. If the flow reports an error:
 | Registration rejected / precondition failed | The domain entered in Home Assistant must match the Tesla Developer application's Allowed Origin or be its permitted subdomain. Retry the Home Assistant flow after correcting it. |
 | Public key mismatch | Compare the PEM shown by Home Assistant with the public URL and Key Manager's selected fingerprint; resolve a wrong key source or stale proxy file. |
 | Domain / Allowed Origin mismatch | Use the intended public hostname, HTTPS and a valid certificate; enter the hostname without the scheme in Home Assistant. |
-| PEM inaccessible | Run **Test public URL**, then check the exact URL from outside the local network; inspect proxy path, redirects, auth and filtering. |
+| PEM inaccessible | Run **Check now**, then check the exact URL from outside the local network; inspect proxy path, redirects, auth and filtering. |
 | Tesla page: `redirect_uri is not registered` | **Allowed Redirect URI** must be exactly `https://my.home-assistant.io/redirect/oauth`, and the Client ID saved in Home Assistant must be the one of this application. After a change, wait a few minutes and retry in a private window. |
 | Wrong region | Choose the region for the Tesla account in Home Assistant and retry. |
 
@@ -567,20 +568,19 @@ curl -fsS "$AUDIENCE/api/1/partner_accounts/public_key?domain=tesla-key.example.
   -H "Authorization: Bearer $TOKEN"
 ```
 
-or in the dashboard, open **Tesla registration → Advanced diagnostic**: choose the region,
+or in the dashboard, open *Advanced → Check the Tesla registration*: choose the region,
 paste the token and click **Check with Tesla**. The app makes that single
 `GET` call to the official server of the region and compares the returned key
 with yours (cryptographically):
 
-- **Advanced check confirmed**: Tesla has your key for this domain;
+- **Confirmed**: Tesla has your key for this domain;
 - **Tesla has another key**: both fingerprints are shown; register again once
   the right key is published, or import the registered key;
 - **Not registered**: no key for this domain in this region.
 
-"Serves your key (seen from Home Assistant)" in the dashboard is about
-**publication**; only a matching advanced check says that Tesla had your key
-at the time of that check. Changing the key, domain or diagnostic region clears
-that result. Home Assistant flow completion remains unverified by Key Manager.
+The *Publication* box is only about **publication**; only this check says that Tesla had
+your key, at the time of the check. Changing the key, domain or region clears that
+result.
 
 About the token in the dashboard: it is sent once to the official Tesla server
 of the chosen region (fixed list, HTTPS, no redirects, no proxies from the
@@ -594,20 +594,18 @@ secret is never asked for.
 On the phone that has the Tesla app, open `https://tesla.com/_ak/tesla-key.example.com`
 (your domain) and approve the key for the vehicle. Repeat for each vehicle.
 
-The dashboard card **Pair a vehicle** builds this link, and its QR code, from
+The last step of the dashboard's setup builds this link, and its QR code, from
 the saved domain (never from free text), optionally with `?vin=<VIN>` to select
-the vehicle when the account has several (17 characters, no I, O or Q). It
-lists the prerequisites: the domain registered with Tesla with this key (shown
-as confirmed or not verified, from the optional check with Tesla), the owner's
-authorisation of your application (not verifiable here) and approval by the
-owner or an authorised driver in the Tesla app. The link is not offered while a
-known prerequisite is not met: no key, no saved domain, invalid VIN, or Tesla
-reporting another key. A diagnostic that found no registration is a snapshot:
-complete the Home Assistant flow and retry the check if needed. The app never
-asks for your Tesla password.
+the vehicle when the account has several (17 characters, no I, O or Q). It works only
+if all of these are true:
 
-The other QR code of the dashboard opens the **public key URL** (to test it from
-a phone on mobile data): it is not a pairing link.
+- the domain is registered with Tesla, with this key;
+- the owner has authorised your application (Tesla sign-in with the vehicle command
+  scopes), in Home Assistant or your own application;
+- the owner or an authorised driver opens the link in the Tesla app.
+
+The link is not offered while something is known to be missing: no key, no saved domain,
+invalid VIN, or Tesla reporting another key. The app never asks for your Tesla password.
 
 ### Common errors
 
@@ -620,7 +618,7 @@ a phone on mobile data): it is not a pairing link.
 | `421` | wrong region for this account | use the other region's server |
 | `429` | rate limited | wait and retry |
 | key mismatch | Tesla has another key for the domain | register again after publishing the right key, or import the registered key |
-| registration fails although the key is published | Tesla cannot fetch the URL (redirect, authentication, WAF, geo-blocking, IPv6 only…) | run **Test public URL**, then `curl` from outside |
+| registration fails although the key is published | Tesla cannot fetch the URL (redirect, authentication, WAF, geo-blocking, IPv6 only…) | run **Check now**, then `curl` from outside |
 
 ## Key storage and integrity
 
@@ -704,7 +702,7 @@ the private key). Restoring such a backup restores the keys with the app.
 If your Tesla application is already registered, or a vehicle already paired,
 with a key created elsewhere (for example with `openssl` following Tesla's
 guide), import it instead of generating a new one: nothing has to be registered
-or paired again. Dashboard → *Tesla Fleet key* → **Import an existing key**.
+or paired again. Dashboard → *Advanced → Key* → **Import an existing key**.
 
 - **Private key (required)**: an unencrypted P-256 (`prime256v1`) key in PEM,
   PKCS#8 (`openssl genpkey`) or traditional EC format (`openssl ecparam
@@ -741,7 +739,7 @@ Before every key change or restore, the app writes a **backup** to
 **nothing is changed**. The last 5 backups are kept; you can also create one
 with **Back up now**.
 
-**Restore** (dashboard → *Key backups* → *Restore*) only accepts a backup whose
+**Restore** (dashboard → *Advanced → Key* → *Restore*) only accepts a backup whose
 private and public keys form a valid P-256 pair, backs up the current key
 first, and puts the old pair back with its original creation date: the
 fingerprint is identical, so a vehicle paired with that key works again as
@@ -802,8 +800,7 @@ Every response carries them, including errors (`403`, `404`, `413`, `500`).
 - The logs never contain the private key or its content: only fingerprints,
   states and error types (checked by automated tests on a full session at
   `debug` level). The public URL test logs the host name and the failure type.
-- Request bodies are limited to 16 KB (`413` above) and the QR code text to
-  512 characters; the dashboard API only takes small JSON objects.
+- Request bodies are limited to 16 KB (`413` above); the dashboard API only takes small JSON objects.
 - The public endpoint only answers `GET` on the Tesla path and `/health`.
 
 ### Threat model
@@ -854,12 +851,12 @@ Log levels: `trace` and `debug` are the same for the servers (`debug`),
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `Test public URL` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
+| `Check now` → unreachable | Reverse proxy not forwarding the Tesla path to port 8099 | Check proxy config & reload |
 | `502` / `504` on the public URL | The proxy cannot reach the app: app stopped, wrong address or port, firewall | Check that the app is started, then open `http://HA_IP:8099/health` from the LAN, then from the proxy machine; use scheme `http` in the proxy |
 | `Segmentation fault` in the log, app in error | 0.6.0 only: its AppArmor profile blocked the app | Update the app |
 | Check: "cannot be checked from your network" | Your local DNS gives a local address and the router has no NAT loopback | Not a failure: open the URL from outside; see [Split-horizon DNS](#split-horizon-dns) |
 | "exited unexpectedly…; restarted" in the log | A server crashed and was started again | Nothing if it is rare; report the lines above it otherwise |
-| `Test public URL` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
+| `Check now` → wrong content | Path intercepted by another app (e.g. ACME challenge) | Ensure this location rule comes first |
 | `404 Public key not generated yet` on the public URL | The Home Assistant flow has not created `config/tesla_fleet.key` yet, or no source is publishable | Complete the HA flow through region selection, then inspect the source panel; generate a pair only in explicit Standalone mode |
 | App stops with "Key migration failed" | the 1.0.0 keys could not be copied | Check the log; nothing was deleted (see *Upgrading from 1.0.0*) |
 | App stops with "exited unexpectedly" | one of the two servers crashed more than 3 times in 10 minutes | Read the lines above it in the log; enable the *Watchdog* to restart automatically |
@@ -869,7 +866,7 @@ Log levels: `trace` and `debug` are the same for the servers (`debug`),
 
 ### Anonymous report
 
-**Report a problem**, at the bottom of the dashboard, prepares a text for a GitHub
+**Report a problem**, in the *Advanced* part of the dashboard, prepares a text for a GitHub
 issue: versions, states, stable error codes and dates. It is built from an allow list
 and contains no key, fingerprint, token, VIN, domain or address. Nothing is sent: you
 read it, then copy it yourself.

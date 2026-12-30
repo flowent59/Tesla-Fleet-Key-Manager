@@ -11,255 +11,56 @@
 
 <header class="tfk-header">
     <img src="static/img/favicon.png" alt="" class="tfk-header__logo">
-    <div class="tfk-header__titles">
-        <h1>{{ t.app_title }}</h1>
-        <p>{{ t.app_tagline }}</p>
-    </div>
-    <div class="tfk-header__meta">
-        <div class="tfk-lang-switch" id="lang-switch" role="group"
-             aria-label="{{ t.lang_switch_label }}" data-i18n-aria-label="lang_switch_label">
-            {% for l in available_langs %}
-                <button type="button" data-lang="{{ l }}" class="{{ 'active' if l == lang else '' }}"
-                        aria-pressed="{{ 'true' if l == lang else 'false' }}" lang="{{ l }}">{{ l | upper }}</button>
-            {% endfor %}
-        </div>
-        <div class="tfk-version">v{{ version }}</div>
+    <h1>{{ t.app_title }}</h1>
+    <div class="tfk-lang-switch" id="lang-switch" role="group"
+         aria-label="{{ t.lang_switch_label }}" data-i18n-aria-label="lang_switch_label">
+        {% for l in available_langs %}
+            <button type="button" data-lang="{{ l }}" class="{{ 'active' if l == lang else '' }}"
+                    aria-pressed="{{ 'true' if l == lang else 'false' }}" lang="{{ l }}">{{ l | upper }}</button>
+        {% endfor %}
     </div>
 </header>
 
 <main class="tfk-container">
 
     <!-- ======================= Status ======================= -->
-    <section class="tfk-card">
-        <h2><span aria-hidden="true">📊</span> <span data-i18n="section_status">{{ t.section_status }}</span></h2>
-        <div class="tfk-status">
-            <div class="tfk-status__item">
-                <span class="tfk-dot tfk-dot--ok" id="dot-addon"></span>
-                <span data-i18n="status_addon_running">{{ t.status_addon_running }}</span>
+    {# Filled by app.js from api/monitoring (monitoring.py) and the key state. #}
+    <section class="tfk-card" id="status-section">
+        <h2 data-i18n="section_status">{{ t.section_status }}</h2>
+        <div class="tfk-tiles">
+            <div class="tfk-tile" id="tile-published">
+                <p class="tfk-tile__label"><span class="tfk-dot" id="dot-mon" aria-hidden="true"></span>
+                    <span data-i18n="tile_published">{{ t.tile_published }}</span></p>
+                <p class="tfk-tile__value" id="mon-status" role="status" aria-live="polite"></p>
+                <p id="mon-problem" class="tfk-tile__note" hidden></p>
+                <p class="tfk-tile__note"><a id="status-url" href="#" target="_blank" rel="noopener noreferrer" hidden></a></p>
             </div>
-            <div class="tfk-status__item">
-                <span class="tfk-dot {{ 'tfk-dot--ok' if key.exists else ('tfk-dot--warn' if key.state == 'missing' else 'tfk-dot--err') }}" id="dot-key"></span>
-                <span id="status-key">{{ t.status_key_ok if key.exists else (t.status_key_missing if key.state == 'missing' else t.status_key_problem) }}</span>
+            <div class="tfk-tile" id="tile-key">
+                <p class="tfk-tile__label"><span class="tfk-dot" id="dot-key" aria-hidden="true"></span>
+                    <span data-i18n="tile_key">{{ t.tile_key }}</span></p>
+                <p class="tfk-tile__value" id="status-key"></p>
+                <p class="tfk-tile__note"><code id="status-fingerprint"></code></p>
             </div>
-            <div class="tfk-status__item">
-                <span class="tfk-dot" id="dot-url"></span>
-                <span id="status-url" data-i18n="status_url_unknown">{{ t.status_url_unknown }}</span>
+            <div class="tfk-tile" id="tile-cert">
+                <p class="tfk-tile__label"><span class="tfk-dot" id="dot-cert" aria-hidden="true"></span>
+                    <span data-i18n="mon_certificate">{{ t.mon_certificate }}</span></p>
+                <p class="tfk-tile__value" id="mon-cert"></p>
             </div>
-            <div class="tfk-status__item">
-                <span class="tfk-dot" id="dot-tesla"></span>
-                <span id="status-tesla" data-i18n="status_tesla_unknown">{{ t.status_tesla_unknown }}</span>
+            <div class="tfk-tile" id="tile-check">
+                <p class="tfk-tile__label"><span data-i18n="mon_last_check">{{ t.mon_last_check }}</span></p>
+                <p class="tfk-tile__value" id="mon-last"></p>
+                <p class="tfk-tile__note" id="mon-next"></p>
             </div>
-        </div>
-    </section>
-
-    <section class="tfk-card" id="key-summary" aria-labelledby="key-summary-title">
-        <h2 id="key-summary-title" data-i18n="summary_title">{{ t.summary_title }}</h2>
-        <dl class="tfk-key-meta">
-            <dt data-i18n="summary_source">{{ t.summary_source }}</dt><dd id="summary-source"></dd>
-            <dt data-i18n="summary_state">{{ t.summary_state }}</dt><dd id="summary-state"></dd>
-            <dt data-i18n="summary_fingerprint">{{ t.summary_fingerprint }}</dt><dd id="summary-fingerprint"></dd>
-            <dt data-i18n="summary_private">{{ t.summary_private }}</dt><dd id="summary-private"></dd>
-            <dt data-i18n="summary_publication">{{ t.summary_publication }}</dt><dd id="summary-publication"></dd>
-            <dt data-i18n="summary_tesla">{{ t.summary_tesla }}</dt><dd id="summary-tesla"></dd>
-        </dl>
-    </section>
-
-    <!-- ======================= Guided setup ======================= -->
-    {# Progress through the whole setup; states computed by app.js (renderSteps). #}
-    <section class="tfk-card" id="steps-section" aria-labelledby="steps-title">
-        <h2 id="steps-title"><span aria-hidden="true">🧭</span> <span data-i18n="section_steps">{{ t.section_steps }}</span></h2>
-        <p id="journey-intro" class="tfk-text tfk-text--sm" data-i18n="ha_journey_intro">{{ t.ha_journey_intro }}</p>
-        <ol class="tfk-steps" id="steps">
-            <li class="tfk-steps__item" data-step="domain">
-                <span class="tfk-steps__num" aria-hidden="true">1</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#url-section" data-i18n="step_domain_title">{{ t.step_domain_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_domain_hint">{{ t.step_domain_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="developer" data-ha-only>
-                <span class="tfk-steps__num" aria-hidden="true">2</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#developer-section" data-i18n="step_developer_title">{{ t.step_developer_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_developer_hint">{{ t.step_developer_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="integration" data-ha-only>
-                <span class="tfk-steps__num" aria-hidden="true">3</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#ha-integration-section" data-i18n="step_integration_title">{{ t.step_integration_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_integration_hint">{{ t.step_integration_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="key">
-                <span class="tfk-steps__num" aria-hidden="true">4</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#key-section" data-i18n="step_key_title">{{ t.step_key_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_key_hint">{{ t.step_key_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="proxy">
-                <span class="tfk-steps__num" aria-hidden="true">5</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#proxy-section" data-i18n="step_proxy_title">{{ t.step_proxy_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_proxy_hint">{{ t.step_proxy_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="verify">
-                <span class="tfk-steps__num" aria-hidden="true">6</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#url-section" data-i18n="step_verify_title">{{ t.step_verify_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_verify_hint">{{ t.step_verify_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="register">
-                <span class="tfk-steps__num" aria-hidden="true">7</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#ha-finish-section" data-i18n="step_register_title">{{ t.step_register_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_register_hint">{{ t.step_register_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="pair">
-                <span class="tfk-steps__num" aria-hidden="true">8</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#pair-section" data-i18n="step_pair_title">{{ t.step_pair_title }}</a>
-                    <span class="tfk-steps__state" data-state="todo"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_pair_hint">{{ t.step_pair_hint }}</span>
-                </span>
-            </li>
-            <li class="tfk-steps__item" data-step="command" data-ha-only>
-                <span class="tfk-steps__num" aria-hidden="true">9</span>
-                <span class="tfk-steps__body">
-                    <a class="tfk-steps__title" href="#ha-finish-section" data-i18n="step_command_title">{{ t.step_command_title }}</a>
-                    <span class="tfk-steps__state" data-state="manual"></span>
-                    <span class="tfk-steps__hint" data-i18n="step_command_hint">{{ t.step_command_hint }}</span>
-                </span>
-            </li>
-        </ol>
-    </section>
-
-    <!-- ======================= Public URL & test ======================= -->
-    <section class="tfk-card" id="url-section">
-        <h2><span aria-hidden="true">🌐</span> <span data-i18n="section_public_url">{{ t.section_public_url }}</span></h2>
-
-        <label class="tfk-label" for="domain-input"
-               data-i18n="label_domain">{{ t.label_domain }}</label>
-        <div class="tfk-domain-row">
-            <input id="domain-input" class="tfk-input tfk-input--spaced"
-                   placeholder="your-domain.com" autocomplete="off" spellcheck="false"
-                   aria-describedby="domain-state"
-                   value="{{ public_domain }}">
-            <button id="btn-save-domain" class="tfk-btn tfk-btn--secondary"
-                    data-i18n="btn_save_domain">{{ t.btn_save_domain }}</button>
-        </div>
-        <p id="domain-state" class="tfk-note" aria-live="polite"></p>
-
-        <p class="tfk-label tfk-label--url"
-           data-i18n="label_public_url">{{ t.label_public_url }}</p>
-        <div class="tfk-url">
-            <code id="public-url">{{ public_url or well_known_path }}</code>
-            <button id="btn-copy-url" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
-        </div>
-
-        <div class="tfk-btn-row">
-            <button id="btn-test" class="tfk-btn tfk-btn--primary" data-i18n="btn_test">{{ t.btn_test }}</button>
-        </div>
-
-        <div id="test-result" class="tfk-test-result" role="status" aria-live="polite"></div>
-        {# Step-by-step diagnostic (diagnostic.py), filled by app.js. #}
-        <div id="diag" class="tfk-diag" hidden>
-            <p id="diag-source" class="tfk-note"></p>
-            <p id="diag-stale" class="tfk-note" data-i18n="diag_stale" hidden>{{ t.diag_stale }}</p>
-            <ol id="diag-steps" class="tfk-diag__steps"></ol>
-            <p class="tfk-note" data-i18n="diag_scope_note">{{ t.diag_scope_note }}</p>
-        </div>
-    </section>
-
-    <section class="tfk-card" id="monitoring-section">
-        <h2><span aria-hidden="true">📡</span> <span data-i18n="section_monitoring">{{ t.section_monitoring }}</span></h2>
-        <p class="tfk-text tfk-text--sm" data-i18n="mon_intro">{{ t.mon_intro }}</p>
-        {# Filled by app.js from api/monitoring (monitoring.py). #}
-        <div class="tfk-status__item" role="status" aria-live="polite">
-            <span class="tfk-dot" id="dot-mon" aria-hidden="true"></span>
-            <strong id="mon-status"></strong>
-        </div>
-        <p id="mon-problem" class="tfk-note" hidden></p>
-        <dl class="tfk-key-meta tfk-mon-meta">
-            <dt data-i18n="mon_last_check">{{ t.mon_last_check }}</dt><dd id="mon-last"></dd>
-            <dt data-i18n="mon_next_check">{{ t.mon_next_check }}</dt><dd id="mon-next"></dd>
-            <dt data-i18n="mon_certificate">{{ t.mon_certificate }}</dt><dd id="mon-cert"></dd>
-            <dt data-i18n="mon_entities">{{ t.mon_entities }}</dt><dd id="mon-mqtt"></dd>
-        </dl>
-        <div class="tfk-btn-row">
-            <button id="btn-mon-check" class="tfk-btn tfk-btn--secondary"
-                    data-i18n="btn_mon_check">{{ t.btn_mon_check }}</button>
-        </div>
-        <details id="mon-history">
-            <summary><span data-i18n="mon_history">{{ t.mon_history }}</span> (<span id="mon-count">0</span>)</summary>
-            <p id="mon-empty" class="tfk-note" data-i18n="mon_history_empty">{{ t.mon_history_empty }}</p>
-            <ol id="mon-events" class="tfk-mon-events"></ol>
-        </details>
-        <p class="tfk-note" data-i18n="mon_scope_note">{{ t.mon_scope_note }}</p>
-    </section>
-
-    <section class="tfk-card" id="developer-section" data-ha-only>
-        <h2 data-i18n="developer_title">{{ t.developer_title }}</h2>
-        <p data-i18n="developer_intro">{{ t.developer_intro }}</p>
-        <ul>
-            <li data-i18n="developer_origin">{{ t.developer_origin }}</li>
-            <li data-i18n="developer_redirect">{{ t.developer_redirect }}</li>
-            <li data-i18n="developer_scopes">{{ t.developer_scopes }}</li>
-            <li data-i18n="developer_credentials">{{ t.developer_credentials }}</li>
-        </ul>
-        <p><a href="https://www.home-assistant.io/integrations/tesla_fleet/" target="_blank" rel="noopener noreferrer"
-              data-i18n="developer_guide_link">{{ t.developer_guide_link }}</a></p>
-    </section>
-
-    <section class="tfk-card" id="ha-integration-section" data-ha-only>
-        <h2 data-i18n="ha_integration_title">{{ t.ha_integration_title }}</h2>
-        <p data-i18n="ha_integration_intro">{{ t.ha_integration_intro }}</p>
-        <p data-i18n="ha_integration_key_note">{{ t.ha_integration_key_note }}</p>
-        <p><a href="https://my.home-assistant.io/redirect/config_flow_start?domain=tesla_fleet"
-              target="_blank" rel="noopener noreferrer" data-i18n="ha_integration_link">{{ t.ha_integration_link }}</a></p>
-    </section>
-
-    <!-- ======================= Key ======================= -->
-    <section class="tfk-card tfk-card--half" id="key-section" data-key-state="{{ key.state }}">
-        <h2><span aria-hidden="true">🔑</span> <span data-i18n="section_key">{{ t.section_key }}</span></h2>
-        <p id="ha-key-guidance" class="tfk-note" data-i18n="ha_key_guidance">{{ t.ha_key_guidance }}</p>
-        <p id="advanced-mode-note" class="tfk-note" data-i18n="advanced_mode_note">{{ t.advanced_mode_note }}</p>
-
-        <label class="tfk-label" for="key-source-mode" data-i18n="key_source_label">{{ t.key_source_label }}</label>
-        <select id="key-source-mode" class="tfk-input">
-            <option value="auto" {% if key.source_mode == 'auto' %}selected{% endif %}
-                    data-i18n="key_source_auto">{{ t.key_source_auto }}</option>
-            <option value="home_assistant" {% if key.source_mode == 'home_assistant' %}selected{% endif %}
-                    data-i18n="key_source_home_assistant">{{ t.key_source_home_assistant }}</option>
-            <option value="standalone" {% if key.source_mode == 'standalone' %}selected{% endif %}
-                    data-i18n="key_source_standalone">{{ t.key_source_standalone }}</option>
-        </select>
-        <p class="tfk-note" id="key-source-status" role="status" aria-live="polite"></p>
-        <p id="key-get-link" hidden><a href="https://my.home-assistant.io/redirect/config_flow_start?domain=tesla_fleet"
-              target="_blank" rel="noopener noreferrer" data-i18n="ha_integration_link">{{ t.ha_integration_link }}</a></p>
-        <div id="key-source-decision" class="tfk-test-result tfk-test-result--warn" role="status" hidden>
-            <strong id="key-source-decision-title" data-i18n="key_source_decision_title">{{ t.key_source_decision_title }}</strong>
-            <dl class="tfk-key-meta">
-                <dt data-i18n="key_source_active">{{ t.key_source_active }}</dt><dd id="source-active"></dd>
-                <dt data-i18n="key_source_ha_detail">{{ t.key_source_ha_detail }}</dt><dd id="source-ha"></dd>
-                <dt data-i18n="key_source_standalone_detail">{{ t.key_source_standalone_detail }}</dt><dd id="source-standalone"></dd>
-                <dt data-i18n="key_source_published">{{ t.key_source_published }}</dt><dd id="source-published"></dd>
-                <dt data-i18n="key_source_tesla_checked">{{ t.key_source_tesla_checked }}</dt><dd id="source-tesla"></dd>
-                <dt data-i18n="key_source_proposed">{{ t.key_source_proposed }}</dt><dd><span id="source-proposed"></span> · <span id="source-proposed-fingerprint"></span></dd>
-            </dl>
-            <p id="source-impact"></p>
-            <p data-i18n="key_source_preserved">{{ t.key_source_preserved }}</p>
+            <div class="tfk-tile" id="tile-tesla" hidden>
+                <p class="tfk-tile__label"><span class="tfk-dot" id="dot-tesla" aria-hidden="true"></span>
+                    <span data-i18n="section_tesla_state">{{ t.section_tesla_state }}</span></p>
+                <p class="tfk-tile__value" id="status-tesla"></p>
+            </div>
+            <div class="tfk-tile" id="tile-mqtt" hidden>
+                <p class="tfk-tile__label"><span class="tfk-dot" id="dot-mqtt" aria-hidden="true"></span>
+                    <span data-i18n="mon_entities">{{ t.mon_entities }}</span></p>
+                <p class="tfk-tile__value" id="mon-mqtt"></p>
+            </div>
         </div>
         <div id="ha-change-warning" class="tfk-test-result tfk-test-result--warn" role="alert"
              {% if not key.ha_changed %}hidden{% endif %}>
@@ -267,192 +68,66 @@
             <button id="btn-ack-ha-change" class="tfk-btn tfk-btn--ghost"
                     data-i18n="btn_ack_ha_change">{{ t.btn_ack_ha_change }}</button>
         </div>
-
-        <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}hidden{% endif %}>
-            <dt data-i18n="label_fingerprint">{{ t.label_fingerprint }}</dt>
-            <dd id="key-fingerprint">{{ key.fingerprint or '—' }}</dd>
-            <dt data-i18n="label_created_at">{{ t.label_created_at }}</dt>
-            <dd id="key-created">{{ key.created_at or '—' }}</dd>
-        </dl>
-
-        <div id="key-empty" class="tfk-key-empty"
-             {% if key.state != 'missing' or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}>
-            <span data-i18n="status_key_missing">{{ t.status_key_missing }}</span>
-        </div>
-
-        {# Existing key material that is not a healthy pair: explain, never overwrite silently. #}
-        <div id="key-problem" role="status" aria-live="polite" class="tfk-test-result tfk-test-result--err{% if key.state not in ('ok', 'missing') %} show{% endif %}">
-            {% if key.state not in ('ok', 'missing') %}{{ t['key_state_' ~ key.state] }}{% endif %}
-        </div>
-
-        <div id="pem-box" {% if not key.exists %}hidden{% endif %}>
-            <p class="tfk-label tfk-label--pem"
-               data-i18n="label_public_key">{{ t.label_public_key }}</p>
-            <pre class="tfk-pem" id="pem-content">{{ key.public_pem or '' }}</pre>
-        </div>
-
         <div class="tfk-btn-row">
-            <button id="btn-generate" class="tfk-btn tfk-btn--primary"
-            {% if key.state != 'missing' or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
-                data-i18n="btn_generate">{{ t.btn_generate }}</button>
-            <button id="btn-repair" class="tfk-btn tfk-btn--primary"
-                {% if not key.repairable or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
-                data-i18n="btn_repair">{{ t.btn_repair }}</button>
-            <button id="btn-regenerate" class="tfk-btn tfk-btn--ghost"
-                {% if key.state == 'missing' or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
-                data-i18n="btn_regenerate">{{ t.btn_regenerate }}</button>
-            <button id="btn-copy-pem" class="tfk-btn tfk-btn--secondary"
-                {% if not key.exists %}hidden{% endif %}
-                data-i18n="btn_copy">{{ t.btn_copy }}</button>
-            <a id="btn-download" class="tfk-btn tfk-btn--secondary" href="api/key/public.pem"
-                {% if not key.exists %}hidden{% endif %}
-                data-i18n="btn_download_public">{{ t.btn_download_public }}</a>
-            <button id="btn-import" class="tfk-btn tfk-btn--ghost"
-                {% if key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
-                data-i18n="btn_import">{{ t.btn_import }}</button>
+            <button id="btn-test" class="tfk-btn tfk-btn--primary" data-i18n="btn_test">{{ t.btn_test }}</button>
         </div>
-    </section>
-
-    <!-- ======================= Backups ======================= -->
-    <section class="tfk-card tfk-card--half" id="backups-section" {% if key.source_mode != 'standalone' %}hidden{% endif %}>
-        <h2><span aria-hidden="true">🗄</span> <span data-i18n="section_backups">{{ t.section_backups }}</span></h2>
-        <p class="tfk-text tfk-text--sm" data-i18n="backups_intro">{{ t.backups_intro }}</p>
-        <ul id="backup-list" class="tfk-backup-list"></ul>
-        <p class="tfk-note" id="backup-empty" data-i18n="backups_empty">{{ t.backups_empty }}</p>
-        <div class="tfk-btn-row">
-            <button id="btn-backup-now" class="tfk-btn tfk-btn--secondary"
-                    {% if key.source != 'standalone' %}hidden{% endif %}
-                    data-i18n="btn_backup_now">{{ t.btn_backup_now }}</button>
-        </div>
-    </section>
-
-    <!-- ======================= QR Code ======================= -->
-    <section class="tfk-card" id="qr-section">
-        <h2><span aria-hidden="true">📱</span> <span data-i18n="section_qr">{{ t.section_qr }}</span></h2>
-        <p class="tfk-text tfk-text--sm" data-i18n="qr_url_note">{{ t.qr_url_note }}</p>
-        <div class="tfk-qr-wrap">
-            <img id="qr-image" src="api/qr" alt="{{ t.qr_url_alt }}" data-i18n-alt="qr_url_alt">
-            <div class="tfk-qr-actions">
-                <button id="btn-qr-large" class="tfk-btn tfk-btn--primary" data-i18n="btn_qr_large">{{ t.btn_qr_large }}</button>
-                <button id="btn-copy-link" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy_link">{{ t.btn_copy_link }}</button>
-            </div>
-        </div>
-    </section>
-
-    <section class="tfk-card" id="ha-finish-section" data-ha-only>
-        <h2 data-i18n="ha_finish_title">{{ t.ha_finish_title }}</h2>
-        <p data-i18n="ha_finish_intro">{{ t.ha_finish_intro }}</p>
-        <details id="ha-registration-help">
-            <summary data-i18n="ha_errors_summary">{{ t.ha_errors_summary }}</summary>
-            <label class="tfk-label tfk-label--url" for="ha-error-select"
-                   data-i18n="ha_error_label">{{ t.ha_error_label }}</label>
-            {# Values: error keys of Home Assistant's config flow (checked by tests/compat). #}
-            <select id="ha-error-select" class="tfk-input">
-                <option value="public_key_not_found" data-i18n="ha_says_public_key_not_found">{{ t.ha_says_public_key_not_found }}</option>
-                <option value="public_key_mismatch" data-i18n="ha_says_public_key_mismatch">{{ t.ha_says_public_key_mismatch }}</option>
-                <option value="precondition_failed" data-i18n="ha_says_precondition_failed">{{ t.ha_says_precondition_failed }}</option>
-                <option value="invalid_response" data-i18n="ha_says_invalid_response">{{ t.ha_says_invalid_response }}</option>
-                <option value="invalid_domain" data-i18n="ha_says_invalid_domain">{{ t.ha_says_invalid_domain }}</option>
-                {# Shown by Tesla's sign-in page, not by Home Assistant. #}
-                <option value="redirect_uri" data-i18n="tesla_says_redirect_uri">{{ t.tesla_says_redirect_uri }}</option>
-                <option value="unknown_error" data-i18n="ha_says_unknown_error">{{ t.ha_says_unknown_error }}</option>
-            </select>
-            <div aria-live="polite">
-                <p id="ha-error-help" class="tfk-text"></p>
-                <p id="ha-error-live" class="tfk-note"></p>
-            </div>
+        <div id="test-result" class="tfk-test-result" role="status" aria-live="polite"></div>
+        {# Step-by-step diagnostic (diagnostic.py). #}
+        <details id="diag" class="tfk-fold" hidden>
+            <summary data-i18n="diag_title">{{ t.diag_title }}</summary>
+            <p id="diag-stale" class="tfk-note" hidden data-i18n="diag_stale">{{ t.diag_stale }}</p>
+            <ol id="diag-steps" class="tfk-diag__steps"></ol>
+            <p class="tfk-note" data-i18n="diag_scope_note">{{ t.diag_scope_note }}</p>
         </details>
-        <p data-i18n="ha_finish_command">{{ t.ha_finish_command }}</p>
-    </section>
-
-    <!-- ======================= Vehicle pairing ======================= -->
-    {# Link and QR code built by the server only (pairing.py): https://tesla.com/_ak/<domain>[?vin=]. #}
-    <section class="tfk-card tfk-card--half" id="pair-section">
-        <h2><span aria-hidden="true">🔗</span> <span data-i18n="section_pair">{{ t.section_pair }}</span></h2>
-        <p class="tfk-text tfk-text--sm" data-i18n="pair_intro">{{ t.pair_intro }}</p>
-        <ul class="tfk-prereq" id="pair-prereq">
-            <li data-prereq="registration">
-                <span class="tfk-prereq__state" id="pair-prereq-registration"></span>
-                <span data-i18n="pair_prereq_registration">{{ t.pair_prereq_registration }}</span>
-            </li>
-            <li data-prereq="oauth">
-                <span class="tfk-prereq__state" data-i18n="pair_state_unverified">{{ t.pair_state_unverified }}</span>
-                <span data-i18n="pair_prereq_oauth">{{ t.pair_prereq_oauth }}</span>
-            </li>
-            <li data-prereq="owner">
-                <span class="tfk-prereq__state" data-i18n="pair_state_manual">{{ t.pair_state_manual }}</span>
-                <span data-i18n="pair_prereq_owner">{{ t.pair_prereq_owner }}</span>
-            </li>
-        </ul>
-        <label class="tfk-label tfk-label--url" for="pair-vin" data-i18n="pair_vin_label">{{ t.pair_vin_label }}</label>
-        <input id="pair-vin" class="tfk-input tfk-input--spaced" maxlength="17" autocomplete="off"
-               spellcheck="false" autocapitalize="characters" aria-describedby="pair-vin-hint">
-        <p id="pair-vin-hint" class="tfk-note" data-i18n="pair_vin_hint">{{ t.pair_vin_hint }}</p>
-        <div id="pair-blocked" class="tfk-test-result tfk-test-result--warn" role="status"></div>
-        <div id="pair-ready" hidden>
-            <div class="tfk-url">
-                <a id="pair-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-                <button id="btn-copy-pair" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
-            </div>
-            <div class="tfk-qr-wrap">
-                <img id="pair-qr" alt="{{ t.pair_qr_alt }}" data-i18n-alt="pair_qr_alt">
-            </div>
-        </div>
-        <p class="tfk-note" data-i18n="pair_no_password">{{ t.pair_no_password }}</p>
-    </section>
-
-    <!-- ======================= Tesla registration status and advanced diagnostic ======================= -->
-    {# Opt-in: the partner token is sent once to Tesla, never stored (tesla_registration.py). #}
-    <section class="tfk-card tfk-card--half" id="tesla-section">
-        <h2><span aria-hidden="true">🚗</span> <span data-i18n="section_tesla">{{ t.section_tesla }}</span></h2>
-        <p class="tfk-text tfk-text--sm" data-i18n="tesla_standard_intro">{{ t.tesla_standard_intro }}</p>
-        <details id="tesla-advanced">
-        <summary data-i18n="tesla_advanced_summary">{{ t.tesla_advanced_summary }}</summary>
-        <p class="tfk-text tfk-text--sm" data-i18n="tesla_intro">{{ t.tesla_intro }}</p>
-        <label class="tfk-label" for="tesla-region" data-i18n="tesla_region_label">{{ t.tesla_region_label }}</label>
-        <select id="tesla-region" class="tfk-input tfk-input--spaced">
-            <option value="" selected disabled data-i18n="tesla_region_choose">{{ t.tesla_region_choose }}</option>
-            <option value="na" data-i18n="tesla_region_na">{{ t.tesla_region_na }}</option>
-            <option value="eu" data-i18n="tesla_region_eu">{{ t.tesla_region_eu }}</option>
-            <option value="cn" data-i18n="tesla_region_cn">{{ t.tesla_region_cn }}</option>
-        </select>
-        <label class="tfk-label tfk-label--url" for="tesla-token" data-i18n="tesla_token_label">{{ t.tesla_token_label }}</label>
-        <input id="tesla-token" class="tfk-input tfk-input--spaced" type="password"
-               autocomplete="off" spellcheck="false">
-        <p class="tfk-note" data-i18n="tesla_token_note">{{ t.tesla_token_note }}</p>
-        <div class="tfk-btn-row">
-            <button id="btn-tesla-check" class="tfk-btn tfk-btn--primary" disabled
-                    data-i18n="btn_tesla_check">{{ t.btn_tesla_check }}</button>
-        </div>
-        <div id="tesla-result" class="tfk-test-result" role="status" aria-live="polite"></div>
+        <details id="mon-history" class="tfk-fold">
+            <summary><span data-i18n="mon_history">{{ t.mon_history }}</span> (<span id="mon-count">0</span>)</summary>
+            <p id="mon-empty" class="tfk-note" data-i18n="mon_history_empty">{{ t.mon_history_empty }}</p>
+            <ol id="mon-events" class="tfk-mon-events"></ol>
         </details>
     </section>
 
-    <!-- ======================= Proxy guide ======================= -->
-    <section class="tfk-card" id="proxy-section">
-        <h2><span aria-hidden="true">🛠</span> <span data-i18n="nav_proxy_guide">{{ t.nav_proxy_guide }}</span></h2>
-        <p class="tfk-text tfk-text--intro" data-i18n="proxy_intro">{{ t.proxy_intro }}</p>
-
-        <p class="tfk-label tfk-label--path"
-           data-i18n="proxy_path_label">{{ t.proxy_path_label }}</p>
-        <div class="tfk-url"><code>{{ well_known_path }}</code></div>
-
-        <label class="tfk-label tfk-label--url" for="proxy-host"
-               data-i18n="proxy_host_label">{{ t.proxy_host_label }}</label>
-        <input id="proxy-host" class="tfk-input" placeholder="192.168.1.10"
-               autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="proxy-state">
-        <p id="proxy-state" class="tfk-note" aria-live="polite"></p>
-
-        <div class="tfk-tabs tfk-tabs--spaced">
-            <button class="tfk-tab active" data-tab="nginx" data-i18n="proxy_nginx">{{ t.proxy_nginx }}</button>
-            <button class="tfk-tab" data-tab="caddy" data-i18n="proxy_caddy">{{ t.proxy_caddy }}</button>
-            <button class="tfk-tab" data-tab="traefik" data-i18n="proxy_traefik">{{ t.proxy_traefik }}</button>
-            <button class="tfk-tab" data-tab="cloudflared" data-i18n="proxy_cloudflared">{{ t.proxy_cloudflared }}</button>
-            <button class="tfk-tab" data-tab="test" data-i18n="proxy_test">{{ t.proxy_test }}</button>
-        </div>
-
-        {# Snippets are read from app/proxy_examples/: the same files the CI smoke test runs. #}
-        <div id="tab-nginx" class="tfk-tab-panel active">
+    <!-- ======================= Setup ======================= -->
+    {# Folded once the key has been published; states computed by app.js (renderSteps). #}
+    <details class="tfk-card tfk-card--fold" id="steps-section"{{ '' if setup_done else ' open' }}>
+        <summary><h2 data-i18n="section_steps">{{ t.section_steps }}</h2></summary>
+        <div class="tfk-items" id="steps">
+        <details class="tfk-item tfk-steps__item" name="setup" id="domain-section" data-step="domain">
+            <summary>
+                <span class="tfk-steps__num" aria-hidden="true">1</span>
+                <span class="tfk-steps__title" data-i18n="step_domain_title">{{ t.step_domain_title }}</span>
+                <span class="tfk-steps__state"></span>
+            </summary>
+            <div class="tfk-item__body">
+                <label class="tfk-label" for="domain-input" data-i18n="domain_intro">{{ t.domain_intro }}</label>
+                <div class="tfk-domain-row">
+                    <input id="domain-input" class="tfk-input tfk-input--spaced"
+                           placeholder="tesla-key.example.com" autocomplete="off" spellcheck="false"
+                           aria-describedby="domain-state" value="{{ public_domain }}">
+                    <button id="btn-save-domain" class="tfk-btn tfk-btn--secondary"
+                            data-i18n="btn_save">{{ t.btn_save }}</button>
+                </div>
+                <p id="domain-state" class="tfk-note" aria-live="polite"></p>
+            </div>
+        </details>
+        <details class="tfk-item tfk-steps__item" name="setup" id="proxy-section" data-step="proxy">
+            <summary>
+                <span class="tfk-steps__num" aria-hidden="true">2</span>
+                <span class="tfk-steps__title" data-i18n="step_proxy_title">{{ t.step_proxy_title }}</span>
+                <span class="tfk-steps__state"></span>
+            </summary>
+            <div class="tfk-item__body">
+                <p data-i18n="proxy_intro">{{ t.proxy_intro }}</p>
+                <label class="tfk-label" for="proxy-host" data-i18n="proxy_host_label">{{ t.proxy_host_label }}</label>
+                <input id="proxy-host" class="tfk-input" placeholder="192.168.1.10"
+                       autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="proxy-state">
+                <p id="proxy-state" class="tfk-note" aria-live="polite"></p>
+                <div class="tfk-tabs">
+                    <button class="tfk-tab active" data-tab="nginx" data-i18n="proxy_nginx">{{ t.proxy_nginx }}</button>
+                    <button class="tfk-tab" data-tab="caddy" data-i18n="proxy_caddy">{{ t.proxy_caddy }}</button>
+                    <button class="tfk-tab" data-tab="traefik" data-i18n="proxy_traefik">{{ t.proxy_traefik }}</button>
+                    <button class="tfk-tab" data-tab="cloudflared" data-i18n="proxy_cloudflared">{{ t.proxy_cloudflared }}</button>
+                </div>
+<div id="tab-nginx" class="tfk-tab-panel active">
 <pre class="tfk-code">{{ proxy_examples.nginx }}</pre>
         </div>
         <div id="tab-caddy" class="tfk-tab-panel">
@@ -464,49 +139,270 @@
         <div id="tab-cloudflared" class="tfk-tab-panel">
 <pre class="tfk-code">{{ proxy_examples.cloudflared }}</pre>
         </div>
-        <div id="tab-test" class="tfk-tab-panel">
-<pre class="tfk-code">curl -fsS https://tesla-key.example.com{{ well_known_path }}</pre>
-        </div>
-        <div class="tfk-btn-row">
-            <button id="btn-copy-proxy" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy_proxy">{{ t.btn_copy_proxy }}</button>
-        </div>
-
-        <ul class="tfk-proxy-notes tfk-proxy-notes--spaced">
-            <li data-i18n="proxy_note_exact">{{ t.proxy_note_exact }}</li>
-            <li data-i18n="proxy_note_direct">{{ t.proxy_note_direct }}</li>
-            <li data-i18n="proxy_note_admin">{{ t.proxy_note_admin }}</li>
-            <li data-i18n="proxy_note_placeholders">{{ t.proxy_note_placeholders }}</li>
-        </ul>
-    </section>
-
-    <!-- ======================= About ======================= -->
-    <section class="tfk-card">
-        <h2><span aria-hidden="true">ℹ️</span> <span data-i18n="about_title">{{ t.about_title }}</span></h2>
-        <p class="tfk-text" data-i18n="about_body">{{ t.about_body }}</p>
-        <p class="tfk-about-links">
-            <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener"
-               class="tfk-btn tfk-btn--ghost" data-i18n="about_open_source">{{ t.about_open_source }}</a>
-        </p>
-        <h3 class="tfk-subtitle" data-i18n="report_title">{{ t.report_title }}</h3>
-        <p class="tfk-text tfk-text--sm" data-i18n="report_intro">{{ t.report_intro }}</p>
-        <div class="tfk-btn-row">
-            <button id="btn-report" class="tfk-btn tfk-btn--secondary" data-i18n="btn_report">{{ t.btn_report }}</button>
-        </div>
-        <div id="report" hidden>
-            <pre id="report-text" class="tfk-code tfk-code--wrap"></pre>
-            <div class="tfk-btn-row">
-                <button id="btn-copy-report" class="tfk-btn tfk-btn--primary" data-i18n="btn_copy_report">{{ t.btn_copy_report }}</button>
-                <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/new" target="_blank" rel="noopener"
-                   class="tfk-btn tfk-btn--ghost" data-i18n="report_issue">{{ t.report_issue }}</a>
+                <div class="tfk-btn-row">
+                    <button id="btn-copy-proxy" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
+                </div>
             </div>
+        </details>
+        <details class="tfk-item tfk-steps__item" name="setup" id="developer-section" data-step="developer" data-ha-only>
+            <summary>
+                <span class="tfk-steps__num" aria-hidden="true">3</span>
+                <span class="tfk-steps__title" data-i18n="step_developer_title">{{ t.step_developer_title }}</span>
+                <span class="tfk-steps__state"></span>
+            </summary>
+            <div class="tfk-item__body">
+                <p><span data-i18n="developer_intro">{{ t.developer_intro }}</span>
+                   <a href="https://developer.tesla.com/" target="_blank" rel="noopener noreferrer">developer.tesla.com</a></p>
+                <dl class="tfk-key-meta">
+                    <dt>OAuth Grant Types</dt><dd>Authorization Code + Machine-to-Machine</dd>
+                    <dt>Allowed Origin URL</dt><dd id="developer-origin"></dd>
+                    <dt>Allowed Redirect URI</dt><dd>https://my.home-assistant.io/redirect/oauth</dd>
+                    <dt>Scopes</dt><dd>Vehicle Information, Vehicle Location, Vehicle Commands</dd>
+                </dl>
+                <p class="tfk-note" data-i18n="developer_credentials">{{ t.developer_credentials }}</p>
+                <p><a href="https://www.home-assistant.io/integrations/tesla_fleet/" target="_blank" rel="noopener noreferrer"
+                      data-i18n="developer_guide_link">{{ t.developer_guide_link }}</a></p>
+            </div>
+        </details>
+        <details class="tfk-item tfk-steps__item" name="setup" id="ha-integration-section" data-step="key">
+            <summary>
+                <span class="tfk-steps__num" aria-hidden="true">4</span>
+                <span class="tfk-steps__title" data-i18n="step_key_title">{{ t.step_key_title }}</span>
+                <span class="tfk-steps__state"></span>
+            </summary>
+            <div class="tfk-item__body">
+                <p id="key-step-text" data-i18n="key_step_ha">{{ t.key_step_ha }}</p>
+                <p data-ha-only><a class="tfk-btn tfk-btn--secondary" href="https://my.home-assistant.io/redirect/config_flow_start?domain=tesla_fleet"
+                      target="_blank" rel="noopener noreferrer" data-i18n="ha_integration_link">{{ t.ha_integration_link }}</a></p>
+            </div>
+        </details>
+        <details class="tfk-item tfk-steps__item" name="setup" id="verify-section" data-step="verify">
+            <summary>
+                <span class="tfk-steps__num" aria-hidden="true">5</span>
+                <span class="tfk-steps__title" data-i18n="step_verify_title">{{ t.step_verify_title }}</span>
+                <span class="tfk-steps__state"></span>
+            </summary>
+            <div class="tfk-item__body">
+                <p data-i18n="verify_intro">{{ t.verify_intro }}</p>
+                <div class="tfk-url">
+                    <code id="public-url">{{ public_url or well_known_path }}</code>
+                    <button id="btn-copy-url" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
+                </div>
+            </div>
+        </details>
+        <details class="tfk-item tfk-steps__item" name="setup" id="pair-section" data-step="pair">
+            <summary>
+                <span class="tfk-steps__num" aria-hidden="true">6</span>
+                <span class="tfk-steps__title" data-i18n="step_pair_title">{{ t.step_pair_title }}</span>
+                <span class="tfk-steps__state"></span>
+            </summary>
+            <div class="tfk-item__body">
+                <p id="pair-intro" data-i18n="pair_intro_ha">{{ t.pair_intro_ha }}</p>
+                {# Link and QR code built by the server only (pairing.py): https://tesla.com/_ak/<domain>[?vin=]. #}
+                <div id="pair-blocked" class="tfk-test-result tfk-test-result--warn" role="status"></div>
+                <div id="pair-ready" hidden>
+                    <div class="tfk-url">
+                        <a id="pair-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+                        <button id="btn-copy-pair" class="tfk-btn tfk-btn--secondary" data-i18n="btn_copy">{{ t.btn_copy }}</button>
+                    </div>
+                    <div class="tfk-qr-wrap">
+                        <img id="pair-qr" alt="{{ t.pair_qr_alt }}" data-i18n-alt="pair_qr_alt">
+                    </div>
+                </div>
+                <label class="tfk-label tfk-label--url" for="pair-vin" data-i18n="pair_vin_label">{{ t.pair_vin_label }}</label>
+                <input id="pair-vin" class="tfk-input tfk-input--spaced" maxlength="17" autocomplete="off"
+                       spellcheck="false" autocapitalize="characters">
+                <div data-ha-only>
+                    <details id="ha-registration-help">
+                        <summary data-i18n="ha_errors_summary">{{ t.ha_errors_summary }}</summary>
+                        <label class="tfk-label tfk-label--url" for="ha-error-select"
+                               data-i18n="ha_error_label">{{ t.ha_error_label }}</label>
+                        {# Values: error keys of Home Assistant's config flow (checked by tests/compat). #}
+                        <select id="ha-error-select" class="tfk-input">
+                            <option value="public_key_not_found" data-i18n="ha_says_public_key_not_found">{{ t.ha_says_public_key_not_found }}</option>
+                            <option value="public_key_mismatch" data-i18n="ha_says_public_key_mismatch">{{ t.ha_says_public_key_mismatch }}</option>
+                            <option value="precondition_failed" data-i18n="ha_says_precondition_failed">{{ t.ha_says_precondition_failed }}</option>
+                            <option value="invalid_response" data-i18n="ha_says_invalid_response">{{ t.ha_says_invalid_response }}</option>
+                            <option value="invalid_domain" data-i18n="ha_says_invalid_domain">{{ t.ha_says_invalid_domain }}</option>
+                            {# Shown by Tesla's sign-in page, not by Home Assistant. #}
+                            <option value="redirect_uri" data-i18n="tesla_says_redirect_uri">{{ t.tesla_says_redirect_uri }}</option>
+                            <option value="unknown_error" data-i18n="ha_says_unknown_error">{{ t.ha_says_unknown_error }}</option>
+                        </select>
+                        <div aria-live="polite">
+                            <p id="ha-error-help" class="tfk-text"></p>
+                            <p id="ha-error-live" class="tfk-note"></p>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </details>
+        </div>
+    </details>
+
+    <!-- ======================= Advanced ======================= -->
+    <section class="tfk-card" id="advanced-section">
+        <h2 data-i18n="section_advanced">{{ t.section_advanced }}</h2>
+        <div class="tfk-items">
+        <details class="tfk-item" name="advanced" id="key-section" data-key-state="{{ key.state }}">
+            <summary>
+                <span class="tfk-steps__title" data-i18n="section_key">{{ t.section_key }}</span>
+            </summary>
+            <div class="tfk-item__body">
+                <label class="tfk-label" for="key-source-mode" data-i18n="key_source_label">{{ t.key_source_label }}</label>
+                <select id="key-source-mode" class="tfk-input">
+                    <option value="auto" {% if key.source_mode == 'auto' %}selected{% endif %}
+                            data-i18n="key_source_auto">{{ t.key_source_auto }}</option>
+                    <option value="home_assistant" {% if key.source_mode == 'home_assistant' %}selected{% endif %}
+                            data-i18n="key_source_home_assistant">{{ t.key_source_home_assistant }}</option>
+                    <option value="standalone" {% if key.source_mode == 'standalone' %}selected{% endif %}
+                            data-i18n="key_source_standalone">{{ t.key_source_standalone }}</option>
+                </select>
+                <p class="tfk-note" id="key-source-status" role="status" aria-live="polite"></p>
+                <div id="key-source-decision" class="tfk-test-result tfk-test-result--warn" role="status" hidden>
+                    <strong id="key-source-decision-title" data-i18n="key_source_decision_title">{{ t.key_source_decision_title }}</strong>
+                    <dl class="tfk-key-meta">
+                        <dt data-i18n="key_source_active">{{ t.key_source_active }}</dt><dd id="source-active"></dd>
+                        <dt data-i18n="key_source_ha_detail">{{ t.key_source_ha_detail }}</dt><dd id="source-ha"></dd>
+                        <dt data-i18n="key_source_standalone_detail">{{ t.key_source_standalone_detail }}</dt><dd id="source-standalone"></dd>
+                        <dt data-i18n="key_source_published">{{ t.key_source_published }}</dt><dd id="source-published"></dd>
+                        <dt data-i18n="key_source_tesla_checked">{{ t.key_source_tesla_checked }}</dt><dd id="source-tesla"></dd>
+                        <dt data-i18n="key_source_proposed">{{ t.key_source_proposed }}</dt><dd><span id="source-proposed"></span> · <span id="source-proposed-fingerprint"></span></dd>
+                    </dl>
+                    <p id="source-impact"></p>
+                    <p data-i18n="key_source_preserved">{{ t.key_source_preserved }}</p>
+                </div>
+
+                <dl class="tfk-key-meta" id="key-meta" {% if not key.exists %}hidden{% endif %}>
+                    <dt data-i18n="label_fingerprint">{{ t.label_fingerprint }}</dt>
+                    <dd id="key-fingerprint">{{ key.fingerprint or '—' }}</dd>
+                    <dt id="key-created-label" data-i18n="label_created_at">{{ t.label_created_at }}</dt>
+                    <dd id="key-created">{{ key.created_at or '—' }}</dd>
+                </dl>
+
+                <div id="key-empty" class="tfk-key-empty"
+                     {% if key.state != 'missing' or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}>
+                    <span data-i18n="status_key_missing">{{ t.status_key_missing }}</span>
+                </div>
+
+                {# Existing key material that is not a healthy pair: explain, never overwrite silently. #}
+                <div id="key-problem" role="status" aria-live="polite" class="tfk-test-result tfk-test-result--err{% if key.state not in ('ok', 'missing') %} show{% endif %}">
+                    {% if key.state not in ('ok', 'missing') %}{{ t['key_state_' ~ key.state] }}{% endif %}
+                </div>
+
+                <div id="pem-box" {% if not key.exists %}hidden{% endif %}>
+                    <p class="tfk-label tfk-label--pem"
+                       data-i18n="label_public_key">{{ t.label_public_key }}</p>
+                    <pre class="tfk-pem" id="pem-content">{{ key.public_pem or '' }}</pre>
+                </div>
+
+                <div class="tfk-btn-row">
+                    <button id="btn-generate" class="tfk-btn tfk-btn--primary"
+                    {% if key.state != 'missing' or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
+                        data-i18n="btn_generate">{{ t.btn_generate }}</button>
+                    <button id="btn-repair" class="tfk-btn tfk-btn--primary"
+                        {% if not key.repairable or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
+                        data-i18n="btn_repair">{{ t.btn_repair }}</button>
+                    <button id="btn-regenerate" class="tfk-btn tfk-btn--ghost"
+                        {% if key.state == 'missing' or key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
+                        data-i18n="btn_regenerate">{{ t.btn_regenerate }}</button>
+                    <button id="btn-copy-pem" class="tfk-btn tfk-btn--secondary"
+                        {% if not key.exists %}hidden{% endif %}
+                        data-i18n="btn_copy">{{ t.btn_copy }}</button>
+                    <a id="btn-download" class="tfk-btn tfk-btn--secondary" href="api/key/public.pem"
+                        {% if not key.exists %}hidden{% endif %}
+                        data-i18n="btn_download_public">{{ t.btn_download_public }}</a>
+                    <button id="btn-import" class="tfk-btn tfk-btn--ghost"
+                        {% if key.source != 'standalone' or key.source_mode != 'standalone' %}hidden{% endif %}
+                        data-i18n="btn_import">{{ t.btn_import }}</button>
+                </div>
+
+                <div id="backups-section" {% if key.source_mode != 'standalone' %}hidden{% endif %}>
+                    <h3 class="tfk-subtitle" data-i18n="section_backups">{{ t.section_backups }}</h3>
+                    <ul id="backup-list" class="tfk-backup-list"></ul>
+                    <p class="tfk-note" id="backup-empty" data-i18n="backups_empty">{{ t.backups_empty }}</p>
+                    <div class="tfk-btn-row">
+                        <button id="btn-backup-now" class="tfk-btn tfk-btn--secondary"
+                                {% if key.source != 'standalone' %}hidden{% endif %}
+                                data-i18n="btn_backup_now">{{ t.btn_backup_now }}</button>
+                    </div>
+                </div>
+            </div>
+        </details>
+        <details class="tfk-item" name="advanced" id="dns-section">
+            <summary>
+                <span class="tfk-steps__title" data-i18n="section_dns">{{ t.section_dns }}</span>
+                <span class="tfk-steps__state" id="dns-section-state"></span>
+            </summary>
+            <div class="tfk-item__body">
+                <label class="tfk-label" for="dns-input" data-i18n="dns_label">{{ t.dns_label }}</label>
+                <div class="tfk-domain-row">
+                    <input id="dns-input" class="tfk-input tfk-input--spaced" list="dns-servers" maxlength="64"
+                           placeholder="1.1.1.1" autocomplete="off" spellcheck="false"
+                           aria-describedby="dns-note" value="{{ dns_server }}">
+                    <button id="btn-save-dns" class="tfk-btn tfk-btn--secondary"
+                            data-i18n="btn_save">{{ t.btn_save }}</button>
+                </div>
+                <datalist id="dns-servers">
+                    <option value="1.1.1.1">Cloudflare</option>
+                    <option value="8.8.8.8">Google</option>
+                    <option value="9.9.9.9">Quad9</option>
+                </datalist>
+                <p id="dns-note" class="tfk-note" data-i18n="dns_note">{{ t.dns_note }}</p>
+            </div>
+        </details>
+        <details class="tfk-item" name="advanced" id="tesla-section">
+            <summary>
+                <span class="tfk-steps__title" data-i18n="section_tesla">{{ t.section_tesla }}</span>
+            </summary>
+            <div class="tfk-item__body">
+                {# Opt-in: the partner token is sent once to Tesla, never stored (tesla_registration.py). #}
+                <p data-i18n="tesla_intro">{{ t.tesla_intro }}</p>
+                <label class="tfk-label" for="tesla-region" data-i18n="tesla_region_label">{{ t.tesla_region_label }}</label>
+                <select id="tesla-region" class="tfk-input tfk-input--spaced">
+                    <option value="" selected disabled data-i18n="tesla_region_choose">{{ t.tesla_region_choose }}</option>
+                    <option value="na" data-i18n="tesla_region_na">{{ t.tesla_region_na }}</option>
+                    <option value="eu" data-i18n="tesla_region_eu">{{ t.tesla_region_eu }}</option>
+                    <option value="cn" data-i18n="tesla_region_cn">{{ t.tesla_region_cn }}</option>
+                </select>
+                <label class="tfk-label tfk-label--url" for="tesla-token" data-i18n="tesla_token_label">{{ t.tesla_token_label }}</label>
+                <input id="tesla-token" class="tfk-input tfk-input--spaced" type="password"
+                       autocomplete="off" spellcheck="false">
+                <p class="tfk-note" data-i18n="tesla_token_note">{{ t.tesla_token_note }}</p>
+                <div class="tfk-btn-row">
+                    <button id="btn-tesla-check" class="tfk-btn tfk-btn--primary" disabled
+                            data-i18n="btn_tesla_check">{{ t.btn_tesla_check }}</button>
+                </div>
+                <div id="tesla-result" class="tfk-test-result" role="status" aria-live="polite"></div>
+            </div>
+        </details>
+        <details class="tfk-item" name="advanced" id="report-section">
+            <summary>
+                <span class="tfk-steps__title" data-i18n="report_title">{{ t.report_title }}</span>
+            </summary>
+            <div class="tfk-item__body">
+                <p data-i18n="report_intro">{{ t.report_intro }}</p>
+                <div class="tfk-btn-row">
+                    <button id="btn-report" class="tfk-btn tfk-btn--secondary" data-i18n="btn_report">{{ t.btn_report }}</button>
+                </div>
+                <div id="report" hidden>
+                    <pre id="report-text" class="tfk-code tfk-code--wrap"></pre>
+                    <div class="tfk-btn-row">
+                        <button id="btn-copy-report" class="tfk-btn tfk-btn--primary" data-i18n="btn_copy_report">{{ t.btn_copy_report }}</button>
+                        <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/new" target="_blank" rel="noopener"
+                           class="tfk-btn tfk-btn--ghost" data-i18n="report_issue">{{ t.report_issue }}</a>
+                    </div>
+                </div>
+            </div>
+        </details>
         </div>
     </section>
     <div class="tfk-toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </main>
 
 <footer class="tfk-footer">
-    Tesla Fleet Key Manager &middot; v{{ version }} &middot;
-    <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener">GitHub</a>
+    <a href="{{ t.doc_url }}" data-i18n-href="doc_url" target="_blank" rel="noopener"><span data-i18n="doc_link">{{ t.doc_link }}</span></a> &middot;
+    <a href="https://github.com/flowent59/Tesla-Fleet-Key-Manager" target="_blank" rel="noopener">GitHub</a> &middot;
+    v{{ version }}
 </footer>
 
 <!-- Regenerate confirm modal -->
@@ -560,19 +456,6 @@
     </div>
 </div>
 
-<!-- QR large modal -->
-<div class="tfk-modal" id="modal-qr" role="dialog" aria-modal="true" aria-labelledby="modal-qr-title" hidden>
-    <div class="tfk-modal__content">
-        <h3 id="modal-qr-title" data-i18n="section_qr">{{ t.section_qr }}</h3>
-        <img id="qr-large" src="" alt="{{ t.qr_url_alt }}" data-i18n-alt="qr_url_alt">
-        <div class="tfk-modal__actions">
-            <button class="tfk-btn tfk-btn--secondary" id="btn-qr-close"
-                    data-i18n="confirm_cancel">{{ t.confirm_cancel }}</button>
-        </div>
-    </div>
-</div>
-
-
 {# Non-executable JSON data block: compatible with a strict script-src CSP. #}
 <script type="application/json" id="tfk-initial">{{ {
     "lang": lang,
@@ -583,6 +466,7 @@
     "saved_domain": saved_domain,
     "public_url": public_url,
     "key": key_json,
+    "dns_server": dns_server,
 } | tojson }}</script>
 <script src="static/js/app.js"></script>
 </body>

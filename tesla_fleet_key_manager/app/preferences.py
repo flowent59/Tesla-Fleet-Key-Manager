@@ -1,7 +1,7 @@
 """Dashboard preferences saved by the add-on itself (#15).
 
-The public domain typed in the dashboard and the language picked there are
-stored in ``preferences.json`` next to the key folder, i.e. in the add-on's
+The public domain typed in the dashboard, the language and the DNS server of the
+check picked there are stored in ``preferences.json`` next to the key folder, i.e. in the add-on's
 own ``app_config`` folder (``/config/preferences.json``). The add-on options
 (``/data/options.json``) are never modified: they belong to the Supervisor.
 
@@ -46,6 +46,7 @@ class PreferenceError(ValueError):
 class Preferences:
     domain: str = ""  # normalised public host name, or "" (use the option)
     language: str = ""  # "en", "fr"…, or "" (automatic)
+    dns_server: str = ""  # IP address of the DNS server of the check, or "" (automatic)
 
 
 def path() -> Path:
@@ -66,6 +67,10 @@ def _clean(data: object) -> Preferences:
     language = data.get("language")
     if isinstance(language, str) and language in i18n.SUPPORTED_LANGS:
         prefs.language = language
+    try:
+        prefs.dns_server = domain_check.normalize_dns_server(data.get("dns_server", ""))
+    except domain_check.DomainCheckError:
+        logger.warning("Ignoring an invalid saved DNS server in %s", FILENAME)
     return prefs
 
 
@@ -84,7 +89,8 @@ def load() -> Preferences:
         return Preferences()
 
 
-def update(domain: str | None = None, language: str | None = None) -> Preferences:
+def update(domain: str | None = None, language: str | None = None,
+           dns_server: str | None = None) -> Preferences:
     """Change the given fields (None = unchanged, "" = back to the default)."""
     with _lock:
         prefs = load()
@@ -103,6 +109,11 @@ def update(domain: str | None = None, language: str | None = None) -> Preference
                 prefs.language = language
             else:
                 raise PreferenceError("invalid_language")
+        if dns_server is not None:
+            try:
+                prefs.dns_server = domain_check.normalize_dns_server(dns_server)
+            except domain_check.DomainCheckError as err:
+                raise PreferenceError(err.reason) from None
         _write(prefs)
         return prefs
 

@@ -56,7 +56,14 @@ def _local(request):
                           headers=response.headers)
 
 
+async def _query_dns_server(server, host):
+    if server == "192.0.2.53":
+        raise domain_check.DomainCheckError("dns_server_unreachable")
+    return await _resolve(host, 443)
+
+
 domain_check._resolve = _resolve
+domain_check._query_dns_server = _query_dns_server
 domain_check._transport = httpx.MockTransport(_web)
 diagnostic._local_transport = httpx.MockTransport(_local)
 

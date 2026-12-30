@@ -70,13 +70,6 @@ def test_download_public_key_404_without_key(admin_client):
     assert admin_client.get("/api/key/public.pem").status_code == 404
 
 
-def test_qr_is_png(admin_client):
-    resp = admin_client.get("/api/qr", params={"payload": "https://ha.example.com"})
-    assert resp.status_code == 200
-    assert resp.headers["content-type"] == "image/png"
-    assert resp.content.startswith(b"\x89PNG")
-
-
 def test_translations_endpoint(admin_client):
     assert admin_client.get("/api/translations/fr").json()["confirm_cancel"] == "Annuler"
     # Unknown languages fall back to English

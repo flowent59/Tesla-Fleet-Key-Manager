@@ -16,6 +16,10 @@ import ssl
 import threading
 from pathlib import Path
 
+import dns.message as dns_message
+import dns.rcode as dns_rcode
+import dns.resolver as dns_resolver
+import dns.rrset as dns_rrset
 import httpx
 import pytest
 from cryptography import x509
@@ -112,9 +116,10 @@ def _steps(result) -> dict[str, dict]:
     return {s["id"]: s for s in result["steps"]}
 
 
-def _diag(domain=HOST):
+def _diag(domain=HOST, dns_server=""):
     info = keys_module.read_key_info()
-    result = run(diagnostic.run(domain, info, keys_module.read_public_pem_bytes()))
+    result = run(diagnostic.run(domain, info, keys_module.read_public_pem_bytes(),
+                                dns_server))
     # Every reported code is declared, hence translated (see the i18n test).
     assert {s["code"] for s in result["steps"]} <= diagnostic.CODES
     return result
@@ -322,6 +327,102 @@ def test_split_dns_still_reports_real_failures(local, dns, web, public_dns):
     result = _diag()
     assert _steps(result)["http"]["code"] == "http_bad_gateway"
     assert result["verdict"] == "failed" and not result["inconclusive"]
+
+
+@pytest.fixture
+def chosen_dns(monkeypatch):
+    """The DNS server chosen by the user: 9.9.9.9, with its answers."""
+    state = {"answers": [PUBLIC_V4]}
+
+    async def query(server, host):
+        assert (server, host) == ("9.9.9.9", HOST)
+        if state["answers"] is None:
+            raise domain_check.DomainCheckError("dns_server_unreachable")
+        return state["answers"]
+
+    monkeypatch.setattr(domain_check, "_query_dns_server", query)
+    return state
+
+
+def test_chosen_dns_server_replaces_the_local_one(local, dns, web, chosen_dns):
+    dns[HOST] = ["192.168.1.10"]
+    result = _diag(dns_server="9.9.9.9")
+    step = _steps(result)["dns"]
+    assert result["ok"] and step["code"] == "dns_ok_server"
+    assert step["params"] == {"addresses": PUBLIC_V4, "count": 1, "server": "9.9.9.9"}
+
+
+def test_chosen_dns_server_may_be_wrong(local, dns, web, public_dns, chosen_dns):
+    chosen_dns["answers"] = None
+    result = _diag(dns_server="9.9.9.9")
+    assert _steps(result)["dns"]["code"] == "dns_server_unreachable"
+    assert result["inconclusive"]
+    chosen_dns["answers"] = []
+    assert _steps(_diag(dns_server="9.9.9.9"))["dns"]["code"] == "dns_error"
+    chosen_dns["answers"] = ["192.168.1.10"]  # a DNS server of the LAN
+    assert _steps(_diag(dns_server="9.9.9.9"))["dns"]["code"] == "dns_split"
+
+
+@pytest.mark.parametrize(("local_answer", "code"), [
+    ("192.168.1.10", "split_unreachable"), (PUBLIC_V4, "connect_timeout")])
+def test_missing_nat_loopback_is_recognised_with_a_chosen_dns(
+        local, dns, web, public_dns, chosen_dns, local_answer, code):
+    dns[HOST] = [local_answer]
+    public_dns["fetch"] = _raise(httpx.ConnectTimeout("x"))
+    result = _diag(dns_server="9.9.9.9")
+    assert _steps(result)["tls"]["code"] == code
+    assert result["inconclusive"] == (code == "split_unreachable")
+
+
+@pytest.mark.parametrize(("rcode", "expected"), [
+    ("NOERROR", [PUBLIC_V4, "2606:4700::1111"]), ("NXDOMAIN", []),
+    ("SERVFAIL", "dns_server_unreachable"),
+])
+def test_dns_server_is_queried_over_the_network(monkeypatch, rcode, expected):
+    """Real DNS packets, with a small server on 127.0.0.1."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    server.bind(("127.0.0.1", 0))
+
+    def serve():
+        while True:
+            try:
+                data, peer = server.recvfrom(4096)
+            except OSError:
+                return
+            if not data:
+                return
+            query = dns_message.from_wire(data)
+            reply = dns_message.make_response(query)
+            reply.set_rcode(getattr(dns_rcode, rcode))
+            question = query.question[0]
+            if rcode == "NOERROR":
+                kind = "A" if question.rdtype == 1 else "AAAA"
+                reply.answer.append(dns_rrset.from_text(
+                    question.name, 60, "IN", kind,
+                    PUBLIC_V4 if kind == "A" else "2606:4700::1111"))
+            server.sendto(reply.to_wire(), peer)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    original = dns_resolver.BaseResolver.reset
+
+    def reset(self):
+        original(self)
+        self.port = server.getsockname()[1]
+
+    monkeypatch.setattr(dns_resolver.BaseResolver, "reset", reset)
+    monkeypatch.setattr(domain_check, "DNS_TIMEOUT", 1.0)
+    try:
+        if isinstance(expected, str):
+            with pytest.raises(domain_check.DomainCheckError) as exc:
+                run(domain_check.query_dns_server("127.0.0.1", HOST))
+            assert exc.value.reason == expected
+        else:
+            assert run(domain_check.query_dns_server("127.0.0.1", HOST)) == expected
+    finally:
+        server.sendto(b"", server.getsockname())
+        thread.join(5)
+        server.close()
 
 
 def test_other_address_is_tried_when_the_first_does_not_answer(local, dns, web, pem):

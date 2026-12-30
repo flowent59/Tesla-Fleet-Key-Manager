@@ -39,7 +39,7 @@ class World:
         self.checks: list[datetime] = []
         self.monitor = monitoring.Monitor(lambda: self.domain, hours, lambda: self.now)
 
-    async def diagnostic(self, domain, info, public_pem):
+    async def diagnostic(self, domain, info, public_pem, dns_server):
         if self.busy:
             raise diagnostic.DiagnosticBusy
         self.checks.append(self.now)
@@ -258,7 +258,7 @@ def test_new_domain_starts_afresh_but_keeps_the_history(world, generated_key):
 
 
 def test_result_for_another_domain_is_ignored(world, generated_key):
-    result = run(world.diagnostic("typed.example.com", generated_key, b""))
+    result = run(world.diagnostic("typed.example.com", generated_key, b"", ""))
     run(world.monitor.record("typed.example.com", result))
     assert world.monitor.state == monitoring.State()
     run(world.monitor.record("https://HA.example.com/", result))

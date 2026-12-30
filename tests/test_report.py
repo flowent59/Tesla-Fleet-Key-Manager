@@ -14,7 +14,7 @@ SECRETS = (DOMAIN, "secret-domain", "203.0.113.7", "5YJ3E1EA7KF000000", "BEGIN")
 
 @pytest.fixture
 def world(monkeypatch):
-    async def run(domain, info, pem):
+    async def run(domain, info, pem, dns_server):
         steps = {i: diagnostic.Step(i, "ok", f"{i}_ok") for i in diagnostic.STEP_IDS}
         steps["domain"].params["host"] = DOMAIN
         steps["dns"].set("ok", "dns_ok", addresses="203.0.113.7", count=1)

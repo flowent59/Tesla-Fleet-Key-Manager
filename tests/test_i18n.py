@@ -48,6 +48,16 @@ def test_keys_used_by_ui_exist():
     assert not missing
 
 
+def test_no_unused_text():
+    code = "".join(path.read_text(encoding="utf-8")
+                   for path in (TEMPLATE, APP_JS, *APP_DIR.glob("*.py")))
+    words = set(re.findall(r"[a-z][a-z0-9_]*", code))
+    prefixes = tuple(word for word in words if word.count("_") and word.endswith("_"))
+    unused = {key for key in _load(i18n.DEFAULT_LANG)
+              if key not in words and not key.startswith(prefixes)}
+    assert not unused
+
+
 @pytest.mark.parametrize(
     ("requested", "accept", "expected"),
     [

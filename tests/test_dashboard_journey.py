@@ -21,15 +21,11 @@ def test_first_run_explains_ha_flow_without_offering_key_generation(admin_client
     assert "https://www.home-assistant.io/integrations/tesla_fleet/" in html
     assert "id=\"developer-section\"" in html
     assert "id=\"ha-integration-section\"" in html
-    assert "id=\"ha-finish-section\"" in html
     assert "id=\"ha-registration-help\"" in html
-    assert "id=\"tesla-advanced\"" in html
-    assert "partner token is not needed" in html
     assert "hidden" in _opening_tag(html, "btn-generate")
     assert "hidden" in _opening_tag(html, "backups-section")
     assert html.index('data-step="domain"') < html.index('data-step="developer"')
-    assert html.index('data-step="developer"') < html.index('data-step="integration"')
-    assert html.index('data-step="integration"') < html.index('data-step="key"')
+    assert html.index('data-step="developer"') < html.index('data-step="key"')
 
 
 def test_explicit_standalone_keeps_advanced_key_actions(admin_client):
