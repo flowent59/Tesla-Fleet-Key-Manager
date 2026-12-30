@@ -52,6 +52,14 @@ from constants import WELL_KNOWN_PATH
 
 logger = logging.getLogger(__name__)
 
+# Words written in the app log for each verdict (translated by journal.py).
+VERDICT_WORDS = {
+    "published_from_ha": "the public address serves the key",
+    "inconclusive": "cannot be checked from your network",
+    "local_problem": "the local key is not ready",
+    "failed": "FAILED",
+}
+
 STEP_IDS = (
     "local_key", "local_endpoint", "domain", "dns", "tls", "http", "content_type", "key_match",
     "exposure",
@@ -169,8 +177,9 @@ async def run(raw_domain: str, key_info: keys_module.KeyInfo,
             "steps": [asdict(s) for s in steps.values()],
         }
         logger.info(
-            "Publication diagnostic for %s: %s (%s)", host or "<invalid domain>",
-            result["verdict"], ", ".join(f"{s.id}={s.code}" for s in failed) or "all steps ok",
+            "Check of %s: %s (%s)", host or "<invalid domain>",
+            VERDICT_WORDS[result["verdict"]],
+            ", ".join(f"{s.id}={s.code}" for s in failed) or "all steps ok",
         )
         return result
 
@@ -259,7 +268,7 @@ async def _check_public(steps: dict[str, Step], raw_domain: str,
                 split or (dns_server and await domain_check.is_split_horizon(host))):
             tls.set("warn", "split_unreachable")
             return host, url, ""
-        logger.info("Publication diagnostic for %s: %s", host, code)
+        logger.info("Check of %s: %s (%s)", host, "FAILED", code)
         target = http if code in ("http_timeout", "http_protocol_error") else tls
         if target is http:
             tls.set("ok", "tls_valid")

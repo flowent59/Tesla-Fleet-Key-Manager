@@ -19,6 +19,7 @@ EXAMPLES = main.PROXY_EXAMPLES
 DOCS = {
     "CONFIGURATION.md": (REPO_ROOT / "CONFIGURATION.md").read_text(encoding="utf-8"),
     "DOCS.md": (ADDON_DIR / "DOCS.md").read_text(encoding="utf-8"),
+    "reference.md": (REPO_ROOT / "docs" / "reference.md").read_text(encoding="utf-8"),
 }
 UPSTREAM = "192.168.1.10:8099"
 

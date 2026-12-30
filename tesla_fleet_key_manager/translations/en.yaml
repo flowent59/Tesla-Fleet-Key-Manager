@@ -2,16 +2,16 @@
 configuration:
   log_level:
     name: Log level
-    description: Amount of detail written to the app log.
+    description: Amount of detail on the Log tab. Keep "info", or "debug" to look for a problem.
   public_domain:
     name: Public domain
     description: >-
       Host name that serves the public key to Tesla, without https:// or a path,
       for example tesla-key.example.com. A domain saved in the dashboard takes precedence.
   language:
-    name: Dashboard language
+    name: Language
     description: >-
-      "auto" follows the browser. A language chosen in the dashboard takes precedence.
+      "auto": the page follows your browser and the log is in French. Pick "en" for an English log.
   monitoring_interval:
     name: Automatic check interval (hours)
     description: >-

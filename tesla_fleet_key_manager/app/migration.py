@@ -29,6 +29,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import journal
 import keys as keys_module
 
 logger = logging.getLogger("tesla_fleet.migration")
@@ -130,7 +131,7 @@ def migrate() -> str:
 
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] migration: %(message)s")
+    journal.setup(logging.INFO)
     keys_module.ensure_data_dir()
     try:
         outcome = migrate()

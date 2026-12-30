@@ -8,7 +8,7 @@ from __future__ import annotations
 
 # Add-on version shown in the dashboard and the API; must equal config.yaml
 # (checked by tests/test_manifests.py).
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 
 WELL_KNOWN_PATH = "/.well-known/appspecific/com.tesla.3p.public-key.pem"
 

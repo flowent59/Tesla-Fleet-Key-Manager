@@ -1,6 +1,6 @@
 ---
 name: "Tesla Fleet Key Manager"
-version: "0.8.0"
+version: "0.9.0"
 slug: "tesla_fleet_key_manager"
 description: "Publish and verify Home Assistant's Tesla Fleet public key; advanced standalone mode available."
 url: "https://github.com/flowent59/Tesla-Fleet-Key-Manager"

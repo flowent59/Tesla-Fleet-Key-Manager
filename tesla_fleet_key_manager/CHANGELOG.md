@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - not released yet
+
+Texts that anyone can follow.
+
+### Changed
+- **Info** and **Documentation** tabs, and the repository's README: rewritten in French,
+  shorter, with what the app is for, why and how to set it up. The technical reference
+  moved to `docs/reference.md` (English).
+- **Configuration** tab: plainer labels.
+- **Log** tab: in French unless the `language` option is `en`, shorter, and it says where
+  the key and the domain stand at start. Technical lines only appear at level `debug`.
+
 ## [0.8.0] - not released yet
 
 A much shorter dashboard.

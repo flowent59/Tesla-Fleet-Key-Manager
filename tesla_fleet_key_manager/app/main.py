@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 import diagnostic
 import domain_check
 import i18n
+import journal
 import keys as keys_module
 import monitoring
 import mqtt
@@ -47,10 +48,7 @@ from security import BodySizeLimitMiddleware
 # Logging
 # ---------------------------------------------------------------------------
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "info").upper()
-logging.basicConfig(
-    level=getattr(logging, LOG_LEVEL if LOG_LEVEL != "TRACE" else "DEBUG", logging.INFO),
-    format="[%(levelname)s] %(name)s: %(message)s",
-)
+journal.setup(getattr(logging, LOG_LEVEL if LOG_LEVEL != "TRACE" else "DEBUG", logging.INFO))
 logger = logging.getLogger("tesla_fleet")
 
 # ---------------------------------------------------------------------------
@@ -82,19 +80,30 @@ DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 # ---------------------------------------------------------------------------
 # FastAPI app
 # ---------------------------------------------------------------------------
+def _log_start(info: keys_module.KeyInfo) -> None:
+    """Say in plain words where the installation stands."""
+    if info.state == keys_module.STATE_OK:
+        logger.info("Key: %s", journal.text(
+            "read from Home Assistant" if info.source == keys_module.SOURCE_HOME_ASSISTANT
+            else "standalone key of the app"))
+    elif info.state == keys_module.STATE_MISSING:
+        logger.info("Key: %s", journal.text(
+            "none yet (Home Assistant creates it with the Tesla Fleet integration)"))
+    else:
+        logger.warning("Key: %s", journal.text(
+            "needs attention, open the app's page (%s)") % info.state)
+    domain = effective_domain()
+    logger.info("Public domain: %s", domain or journal.text(
+        "not set yet (save it in the app's page)"))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Any exception here makes uvicorn exit non-zero: run.sh then stops the
     # add-on instead of serving a dashboard that cannot reach its key store.
     keys_module.ensure_data_dir()
     info = keys_module.startup_check()
-    logger.info(
-        "Dashboard ready — key state=%s, domain=%s, language=%s, debug=%s",
-        info.state,
-        PUBLIC_DOMAIN or "<none>",
-        LANGUAGE,
-        DEBUG,
-    )
+    _log_start(info)
     monitor.load()
     bridge.load()
     tasks = [asyncio.create_task(monitor.run_forever()),

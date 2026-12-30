@@ -151,7 +151,8 @@ def test_cli_exit_codes(tmp_path, key_dir):
     legacy = tmp_path / "legacy"
     private, public = _pair()
     _write_legacy(legacy, private, public)
-    env = {**os.environ, "DATA_DIR": str(key_dir), "LEGACY_DATA_DIR": str(legacy)}
+    env = {**os.environ, "DATA_DIR": str(key_dir), "LEGACY_DATA_DIR": str(legacy),
+           "LANGUAGE": "en"}
     env.pop("PRIVATE_KEY", None)
     env.pop("PUBLIC_KEY", None)
 
