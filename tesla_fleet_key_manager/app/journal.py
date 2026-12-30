@@ -118,6 +118,10 @@ FRENCH = {
         "Reprise des anciennes clés impossible : %s. L'app s'arrête pour ne pas "
         "tourner sans vos clés ; les fichiers de %s sont intacts.",
     "Key store check: %s": "Vérification des fichiers de clé : %s",
+    "no_legacy": "aucune ancienne clé à reprendre",
+    "already_migrated": "anciennes clés déjà reprises",
+    "migrated": "anciennes clés reprises",
+    "conflict": "anciennes clés différentes, rien n'est modifié",
     # MQTT
     "Supervisor MQTT service not available (%s)": "Service MQTT du Supervisor absent (%s)",
     "MQTT session ended (%s)": "Session MQTT terminée (%s)",
