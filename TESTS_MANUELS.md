@@ -5,8 +5,9 @@ domaine et une vraie voiture. Tout le reste est
 [testé automatiquement](#déjà-couvert-par-la-ci).
 
 **Déjà acquis :** le 29 décembre 2026, le parcours complet a réussi en 0.6.1 (NPMplus,
-sous-domaine dédié), jusqu'au pilotage de la voiture. Le lendemain, la 0.7.0
-fonctionnait aussi.
+sous-domaine dédié), jusqu'au pilotage de la voiture. Le 1er janvier 2027, les parties 1
+à 3 ont été confirmées dans leur ensemble sur la même installation, sans relevé détaillé.
+**Il reste les parties 4 et 5.**
 
 Les parties 1 à 4 se font sur l'installation habituelle et ne changent jamais la clé.
 Règles :
@@ -23,26 +24,26 @@ Dans les commandes, remplacer `192.168.1.10` par l'adresse de Home Assistant et
 
 ## 1. Installation et isolation (#41)
 
-- [ ] L'app est à jour en 0.9.0 ; l'empreinte affichée est la même qu'avant.
-- [ ] La page s'ouvre en local et à distance ; **Contrôler maintenant** réussit.
-- [ ] Le lien « Ouvrir la page de l'app » de [CONFIGURATION.md](CONFIGURATION.md) ouvre
+- [x] L'app est à jour en 0.9.0 ; l'empreinte affichée est la même qu'avant.
+- [x] La page s'ouvre en local et à distance ; **Contrôler maintenant** réussit.
+- [x] Le lien « Ouvrir la page de l'app » de [CONFIGURATION.md](CONFIGURATION.md) ouvre
       la page ; une étape cochée le reste après un redémarrage de l'app.
-- [ ] Le journal de l'app est en français et sans erreur.
-- [ ] Depuis un poste du LAN, la page d'administration est injoignable (connexion refusée
+- [x] Le journal de l'app est en français et sans erreur.
+- [x] Depuis un poste du LAN, la page d'administration est injoignable (connexion refusée
       ou délai dépassé) :
 
 ```bash
 curl -m 5 http://192.168.1.10:8100/
 ```
 
-- [ ] Depuis un poste du LAN, la clé publique est servie (200), mais pas le reste (404) :
+- [x] Depuis un poste du LAN, la clé publique est servie (200), mais pas le reste (404) :
 
 ```bash
 curl -i http://192.168.1.10:8099/.well-known/appspecific/com.tesla.3p.public-key.pem
 curl -i http://192.168.1.10:8099/api/status
 ```
 
-- [ ] La page Informations de l'app n'affiche pas d'alerte de sécurité et AppArmor est
+- [x] La page Informations de l'app n'affiche pas d'alerte de sécurité et AppArmor est
       actif. Si l'hôte est accessible en root, cette commande ne renvoie rien :
 
 ```bash
@@ -53,13 +54,13 @@ journalctl _TRANSPORT=audit -g 'apparmor="DENIED"' | grep tesla_fleet
 
 À lancer **depuis l'extérieur**, par exemple en partage de connexion 4G/5G.
 
-- [ ] La clé répond 200, sans redirection, avec `Content-Type: application/x-pem-file` :
+- [x] La clé répond 200, sans redirection, avec `Content-Type: application/x-pem-file` :
 
 ```bash
 curl -i https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
-- [ ] Tout le reste est refusé (404, ou le refus prévu par le proxy), et aucune de ces
+- [x] Tout le reste est refusé (404, ou le refus prévu par le proxy), et aucune de ces
       adresses n'ouvre Home Assistant :
 
 ```bash
@@ -74,8 +75,8 @@ Seul le proxy réellement utilisé est à tester.
 
 ## 3. Voiture (#46)
 
-- [ ] Une commande sans risque réussit, voiture stationnée, par exemple l'appel de phares.
-- [ ] Elle réussit encore après un redémarrage de l'app, puis de Home Assistant ;
+- [x] Une commande sans risque réussit, voiture stationnée, par exemple l'appel de phares.
+- [x] Elle réussit encore après un redémarrage de l'app, puis de Home Assistant ;
       l'empreinte n'a pas changé.
 
 Noter au passage chaque différence avec [CONFIGURATION.md](CONFIGURATION.md), pour la
@@ -86,7 +87,7 @@ relecture finale ([#74](https://github.com/flowent59/Tesla-Fleet-Key-Manager/iss
 Faire d'abord une sauvegarde **complète** de Home Assistant. La clé publique n'est plus
 servie pendant la réinstallation : ne pas associer de voiture à ce moment-là.
 
-- [ ] Le dossier de l'app dans `addon_configs` ne contient pas de `private.pem` : la clé de
+- [ ] Le dossier de l'app dans `app_configs` (`addon_configs` sur les anciennes versions) ne contient pas de `private.pem` : la clé de
       Home Assistant n'y a pas été copiée. (Il en contient un si une clé *Standalone* a été
       créée.)
 - [ ] Sauvegarde partielle de l'app seule, désinstallation, puis restauration de cette

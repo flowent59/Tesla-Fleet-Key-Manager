@@ -35,7 +35,8 @@ par l'adresse IP de Home Assistant.
    ```
 
 6. **Association** : validez le domaine dans Home Assistant, puis ouvrez le lien affiché
-   sur le téléphone qui a l'application Tesla. Recommencez pour chaque véhicule.
+   sur le téléphone qui a l'application Tesla. Recommencez pour chaque véhicule, puis
+   validez ce dernier écran dans Home Assistant : c'est lui qui ajoute l'intégration.
 
 ## Reverse proxy
 
