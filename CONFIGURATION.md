@@ -6,7 +6,7 @@ l'intégration, ni l'authentification Tesla, ni la signature des commandes.
 Les libellés et l'ordre du parcours ont été vérifiés sur la
 [documentation Tesla Fleet de Home Assistant](https://www.home-assistant.io/integrations/tesla_fleet/)
 et son [config flow](https://github.com/home-assistant/core/blob/dev/homeassistant/components/tesla_fleet/config_flow.py)
-le 21 octobre 2026. Les écrans Tesla peuvent évoluer. Un premier parcours complet,
+le 1er janvier 2027. Les écrans Tesla peuvent évoluer. Un premier parcours complet,
 jusqu'à la commande du véhicule, a réussi le 29 décembre 2026 sur un vrai Home
 Assistant, avec NPMplus et un sous-domaine dédié.
 
@@ -48,6 +48,7 @@ ne s'ouvre pas, passez par **Paramètres → Apps → Tesla Fleet Key Manager �
 | 6 | Navigateur, en 4G/5G | Ouvrir l'URL publique ([étape 8](#8-vérifier-la-publication)) | `-----BEGIN PUBLIC KEY-----` |
 | 7 | Home Assistant | Valider le domaine ([étape 9](#9-terminer-lintégration-tesla-fleet)) | L'intégration affiche un lien et un QR code |
 | 8 | Téléphone | Associer la clé au véhicule ([étape 10](#10-associer-la-clé-au-véhicule)) | La clé apparaît dans l'écran **Verrous** du véhicule |
+| 9 | Home Assistant | Valider l'écran du QR code ([étape 10](#10-associer-la-clé-au-véhicule)) | L'intégration Tesla Fleet et ses entités sont ajoutées |
 
 L'ordre des lignes 2 à 4 est libre. En revanche, ne validez jamais le domaine
 (ligne 7) avant d'avoir vu la clé depuis l'extérieur (ligne 6).
@@ -121,8 +122,7 @@ Tant que l'étape 2 n'est pas faite, l'URL répond **404** : c'est normal. Un
   proxy ou à Cloudflare Tunnel. Le proxy doit joindre l'IP LAN du serveur
   Home Assistant sur le port **8099**.
 - Smartphone avec l'application Tesla et accès autorisé au véhicule pour
-  l'association. Les vérifications réelles qui restent à faire sont listées dans
-  [TESTS_MANUELS.md](TESTS_MANUELS.md).
+  l'association.
 
 L'[intégration Tesla Fleet officielle](https://www.home-assistant.io/integrations/tesla_fleet/)
 indique actuellement que la région Chine n'est pas prise en charge.
@@ -182,11 +182,10 @@ consultez les [limites de sécurité](SECURITY.md).
 
 ## 4. Installer et lancer le gestionnaire
 
-1. Dans Home Assistant actuel, ouvrez
-   **Settings → Apps → Install app → ⋮ → Repositories**, selon les
-   [libellés officiels](https://www.home-assistant.io/common-tasks/os/).
-   Les anciennes versions affichent « Add-ons » à la place d'« Apps » ;
-   la traduction locale peut différer.
+1. Dans Home Assistant, ouvrez
+   **Paramètres → Apps → Installer une app → ⋮ → Dépôts** (en anglais :
+   *Settings → Apps → Install app → ⋮ → Repositories*). Les libellés peuvent
+   varier un peu selon la version.
 2. Ajoutez le dépôt
    `https://github.com/flowent59/Tesla-Fleet-Key-Manager`, puis actualisez
    la boutique. Ouvrez **Tesla Fleet Key Manager**, cliquez sur **Installer**,
@@ -214,8 +213,10 @@ consultez les [limites de sécurité](SECURITY.md).
    Si Tesla affiche `redirect_uri is not registered`, voir
    [Erreur redirect_uri](#erreur-redirect_uri).
 2. Saisissez le **Client ID** et le **Client Secret** de l'étape 3 dans les
-   identifiants d'application HA. Suivez la connexion OAuth Tesla, autorisez
-   les scopes choisis et confirmez le retour vers Home Assistant.
+   identifiants d'application HA. Home Assistant **saute cet écran** si des
+   identifiants Tesla Fleet sont déjà enregistrés : vérifiez alors que ce sont
+   ceux de la bonne application. Connectez-vous à Tesla, choisissez
+   **Select All** puis **Allow**, et confirmez le retour vers Home Assistant.
 3. Vérifiez la **région** proposée. À la validation de cet écran, le
    [config flow HA](https://github.com/home-assistant/core/blob/dev/homeassistant/components/tesla_fleet/config_flow.py)
    crée ou charge `config/tesla_fleet.key`, puis obtient une authentification
@@ -459,7 +460,7 @@ le même domaine. Les erreurs 403/404/502 sont détaillées ci-dessous.
 ## 10. Associer la clé au véhicule
 
 Après la registration, utilisez le QR code ou le lien du flow HA :
-`https://tesla.com/_ak/tesla-key.example.com` (votre vrai domaine).
+`https://www.tesla.com/_ak/tesla-key.example.com` (votre vrai domaine).
 Ouvrez-le sur un smartphone avec l'application Tesla et confirmez
 l'association pour **chaque véhicule**. Le
 [guide Tesla](https://developer.tesla.com/docs/fleet-api/virtual-keys/developer-guide)
@@ -469,6 +470,9 @@ dans l'écran **Locks / Verrous** du véhicule. Si le navigateur iPhone bloque
 le lien, la [documentation HA](https://www.home-assistant.io/integrations/tesla_fleet/)
 suggère Safari. La documentation HA signale une exception pour certaines
 Model S et Model X fabriquées avant 2021 ; suivez alors son indication.
+
+Validez enfin l'écran du QR code dans Home Assistant : c'est seulement à ce
+moment que l'intégration Tesla Fleet est ajoutée.
 
 Une nouvelle clé publique (empreinte différente) peut imposer un nouvel
 enregistrement et une nouvelle association. Un simple changement de format
@@ -491,11 +495,11 @@ PEM sans changement de clé ne doit pas être traité comme une rotation.
 - [ ] Aucune clé privée, Client Secret, token ou route administrative n'est
       accessible publiquement. Les sauvegardes HA sont protégées.
 
-## Standalone (advanced mode)
+## Mode Standalone (avancé)
 
 Réservé à une application Fleet API indépendante ou à un système de signature
 qui utilise **exactement la même clé privée** que le gestionnaire. Dans le
-tableau de bord, choisissez explicitement **Standalone (advanced)** pour
+tableau de bord, choisissez explicitement **Avancé → Clé → Standalone (avancé)** pour
 générer ou importer une paire P-256. Sa clé privée est stockée dans
 `/app_configs/<repository>_tesla_fleet_key_manager/keys/private.pem`
 (`0600`), séparément de `config/tesla_fleet.key`. Home Assistant Tesla Fleet

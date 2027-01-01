@@ -65,7 +65,8 @@ mais ne la met pas en ligne. **C'est le travail de cette app.**
    ```
 
 6. **Association** : validez le domaine dans Home Assistant, puis ouvrez sur votre
-   téléphone le lien affiché pour ajouter la clé à la voiture.
+   téléphone le lien affiché pour ajouter la clé à la voiture. Validez enfin ce dernier
+   écran dans Home Assistant.
 
 Chaque étape est détaillée, avec ce que vous devez voir, dans le
 **[guide pas à pas](CONFIGURATION.md)**. L'app est déjà installée ?
@@ -86,8 +87,9 @@ Détails et limites : [modèle de sécurité](SECURITY.md).
 ## État du projet
 
 Le projet est **expérimental**. Le parcours complet, jusqu'à la commande du véhicule, a
-réussi sur une installation réelle le 29 décembre 2026 (version 0.6.1, NPMplus,
-sous-domaine dédié). Les vérifications restantes sont listées dans
+réussi sur une installation réelle le 29 décembre 2026 (NPMplus, sous-domaine dédié), et
+l'installation, le domaine public et la voiture ont été revérifiés le 1er janvier 2027.
+Les vérifications restantes sont listées dans
 [TESTS_MANUELS.md](TESTS_MANUELS.md).
 
 ## Pour aller plus loin
