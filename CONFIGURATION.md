@@ -121,8 +121,8 @@ Tant que l'étape 2 n'est pas faite, l'URL répond **404** : c'est normal. Un
   proxy ou à Cloudflare Tunnel. Le proxy doit joindre l'IP LAN du serveur
   Home Assistant sur le port **8099**.
 - Smartphone avec l'application Tesla et accès autorisé au véhicule pour
-  l'association. Les contrôles physiques Home Assistant OS et véhicule restent
-  suivis dans l'[issue de validation HA OS](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/67).
+  l'association. Les vérifications réelles qui restent à faire sont listées dans
+  [TESTS_MANUELS.md](TESTS_MANUELS.md).
 
 L'[intégration Tesla Fleet officielle](https://www.home-assistant.io/integrations/tesla_fleet/)
 indique actuellement que la région Chine n'est pas prise en charge.

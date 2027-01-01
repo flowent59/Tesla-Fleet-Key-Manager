@@ -88,8 +88,7 @@ Détails et limites : [modèle de sécurité](SECURITY.md).
 Le projet est **expérimental**. Le parcours complet, jusqu'à la commande du véhicule, a
 réussi sur une installation réelle le 29 décembre 2026 (version 0.6.1, NPMplus,
 sous-domaine dédié). Les vérifications restantes sont listées dans
-[TESTS_MANUELS.md](TESTS_MANUELS.md) et suivies dans
-[ce ticket](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/67).
+[TESTS_MANUELS.md](TESTS_MANUELS.md).
 
 ## Pour aller plus loin
 

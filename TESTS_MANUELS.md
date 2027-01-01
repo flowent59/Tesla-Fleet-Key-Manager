@@ -1,253 +1,146 @@
-# Tests manuels avant la première release (0.9.0)
+# Tests réels avant la première release (0.9.0)
 
-Liste à dérouler sur un Home Assistant **de test**. Elle regroupe les issues
-[#40](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/40) à
-[#46](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/46), avec leurs
-doublons [#21](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/21) et
-[#67](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/67), dans
-l'ordre fixé par la roadmap
-[#39](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/39).
+Uniquement ce que la CI ne peut pas prouver : un vrai Home Assistant OS, un vrai
+domaine et une vraie voiture. Tout le reste est
+[testé automatiquement](#déjà-couvert-par-la-ci).
 
-**État au 29 décembre 2026 : un premier parcours réel a réussi avec la 0.6.1**
-(Home Assistant à jour, NPMplus, sous-domaine dédié) : app installée et démarrée sous
-AppArmor, clé créée par l'intégration Tesla Fleet, publiée, véhicule pilotable depuis
-Home Assistant. Il a révélé le plantage AppArmor de la 0.6.0, corrigé depuis. Les cases
-ci-dessous n'ont pas été contrôlées une à une et restent donc à cocher.
-Côté image, seule la publication d'une image de test (partie 1) a été exécutée, sur une
-version antérieure. Les commandes ci-dessous n'ont pas été essayées sur HA OS :
-si l'une ne convient pas, corriger ce fichier.
+**Déjà acquis :** le 29 décembre 2026, le parcours complet a réussi en 0.6.1 (NPMplus,
+sous-domaine dédié), jusqu'au pilotage de la voiture. Le lendemain, la 0.7.0
+fonctionnait aussi.
 
+Les parties 1 à 4 se font sur l'installation habituelle et ne changent jamais la clé.
 Règles :
 
-- ne cocher qu'après exécution réelle ; un résultat de CI ou de Docker ne compte pas ;
-- un écart = une issue séparée, liée à l'issue du test ;
-- ne jamais coller de clé privée, Client Secret, jeton, VIN ou domaine personnel
-  dans une issue (elles sont publiques). Les empreintes publiques suffisent.
+- ne cocher qu'après un essai réel ; noter les versions de l'app, de Home Assistant OS
+  et du proxy dans l'issue ;
+- un écart = une issue séparée ;
+- ne jamais coller de clé privée, Client Secret, jeton, VIN, adresse IP ou domaine
+  personnel dans une issue (elles sont publiques).
 
-## Préparation
+Dans les commandes, remplacer `192.168.1.10` par l'adresse de Home Assistant et
+`tesla-key.example.com` par le domaine. Sous Windows, écrire `curl.exe` au lieu de
+`curl`.
 
-À noter une fois, puis à recopier dans chaque issue :
+## 1. Installation et isolation (#41)
 
-| Élément | Valeur |
-| --- | --- |
-| Date | |
-| HA OS / Core / Supervisor | |
-| Architecture, matériel ou VM | |
-| Image de l'app (tag exact) | |
-| Reverse proxy et version | |
-
-Il faut un accès **root sur l'hôte HA OS** pour les parties 2 et 3 : console de
-la VM puis `login`, ou une app SSH avec le mode protection désactivé (sur
-l'instance de test uniquement). Variables utilisées ensuite :
-
-```bash
-# Sur l'hôte HA OS
-C=$(docker ps --format '{{.Names}}' | grep tesla_fleet_key_manager); echo "$C"
-# Depuis un poste du LAN
-HA=192.168.1.10
-P=/.well-known/appspecific/com.tesla.3p.public-key.pem
-```
-
-Empreinte publique d'une clé, au format affiché par le tableau de bord
-(la clé privée n'est ni affichée ni copiée) :
+- [ ] L'app est à jour en 0.9.0 ; l'empreinte affichée est la même qu'avant.
+- [ ] La page s'ouvre en local et à distance ; **Contrôler maintenant** réussit.
+- [ ] Le lien « Ouvrir la page de l'app » de [CONFIGURATION.md](CONFIGURATION.md) ouvre
+      la page ; une étape cochée le reste après un redémarrage de l'app.
+- [ ] Le journal de l'app est en français et sans erreur.
+- [ ] Depuis un poste du LAN, la page d'administration est injoignable (connexion refusée
+      ou délai dépassé) :
 
 ```bash
-printf %s "$(openssl pkey -in /config/tesla_fleet.key -pubout)" | sha256sum | cut -c1-16 | tr a-f A-F
+curl -m 5 http://192.168.1.10:8100/
 ```
 
-## 1. Image de test GHCR (#40)
-
-Déjà fait le 23 octobre 2026 pour `1.0.0-test.1` (commit `cf69b80`), d'après
-l'issue. **À refaire** : la version et les dépendances ont changé depuis.
-
-- [ ] Fusionner les mises à jour de dépendances et la PR 0.9.0, CI verte sur `main`.
-- [ ] Actions → *Release images* → *Run workflow* sur `main` : tous les jobs verts, image `0.9.0-test.<run>`.
-- [ ] Rendre le package `tesla-fleet-key-manager-test` public, puis vérifier que
-      `docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.9.0-test.<run>`
-      liste `linux/amd64` et `linux/arm64` sans être connecté à GHCR.
-- [ ] Copier le dossier `tesla_fleet_key_manager` dans le dossier des apps locales du HA de test (`/addons` ou `/local_apps` selon l'outil d'accès), avec
-      `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` et
-      `version: "0.9.0-test.<run>"` dans cette copie, puis installer l'app locale.
-      L'image est téléchargée, pas construite sur place.
-- [ ] Le tableau de bord affiche `v0.9.0`.
-- [ ] L'app est signalée comme expérimentale ; l'onglet Configuration affiche les options en français.
-- [ ] Journal du Supervisor : aucun avertissement citant `Tesla Fleet Key Manager` (`ha supervisor logs`).
-
-Ne pas activer `image:` dans le dépôt à ce stade.
-
-## 2. Installation, Ingress, isolation, cycle de vie (#41)
-
-### Clé Home Assistant
-
-- [ ] Démarrer **sans** `tesla_fleet.key` : pas de crash, clé HA indiquée absente, `curl -i http://$HA:8099$P` répond 404.
-- [ ] Lancer l'intégration Tesla Fleet jusqu'à la validation de la région ; **ne pas valider le domaine** avant la partie 6. Le fichier `/config/tesla_fleet.key` apparaît.
-- [ ] Le tableau de bord détecte la source Home Assistant sans import.
-- [ ] L'empreinte affichée est celle de la commande de préparation.
-- [ ] Les actions générer, importer, régénérer, réparer et sauvegarder sont indisponibles en mode HA.
-- [ ] `docker exec $C ls -lR /config` : pas de `private.pem`.
-
-### Interface
-
-- [ ] Panneau ouvert en local puis à distance : aucune erreur CSP ni requête vers un domaine tiers (console du navigateur).
-- [ ] Un utilisateur non administrateur ne voit pas le panneau.
-- [ ] FR/EN, thème clair et sombre, mobile, navigation au clavier, lecteur d'écran.
-
-### Isolation
-
-- [ ] Depuis le LAN, `curl -m 5 http://$HA:8100/` : connexion impossible.
-- [ ] Depuis une autre app, `curl -i http://<nom d'hôte de l'app>:8100/api/status` : 403.
-- [ ] Depuis le LAN sur 8099 : 200 et PEM public sur `$P`, 200 et `ok` sur `/health` (décision de #63 : visible sur le LAN, bloqué par le proxy).
-- [ ] Depuis le LAN sur 8099 : 404 sur `/`, `/api/status`, `/.well-known/` et l'ancien chemin `/.well-known/appspecific/com.tesla.public-key.pem`.
-
-### Cycle de vie
-
-- [ ] `docker inspect -f '{{.State.Health.Status}}' $C` : `healthy`, avec et sans clé.
-- [ ] Arrêt depuis l'interface : le journal se termine par `Arrêt demandé (SIGTERM)` puis `App arrêtée`, sans erreur côté Supervisor.
-- [ ] Redémarrage de l'app, puis de l'hôte : même source, même empreinte.
-- [ ] `docker exec $C pkill -9 -f public_server` : le journal indique `a planté … relancé` et l'URL répond de nouveau, sans redémarrage de l'app. Au 4e plantage en 10 minutes, l'app s'arrête ; avec le Watchdog, elle redémarre.
-
-- [ ] Capacités réduites : `docker exec $C grep CapBnd /proc/1/status` affiche `00000000000405fb`. C'est le cas par défaut sur une installation neuve depuis le Supervisor 2026.12 ; sinon, activer les options puis redémarrer l'app :
+- [ ] Depuis un poste du LAN, la clé publique est servie (200), mais pas le reste (404) :
 
 ```bash
-ha supervisor options --feature-flag app_drop_net_raw=true --feature-flag app_reduced_capabilities=true
+curl -i http://192.168.1.10:8099/.well-known/appspecific/com.tesla.3p.public-key.pem
+curl -i http://192.168.1.10:8099/api/status
 ```
 
-### Changement de clé HA (instance de test, avant toute association de véhicule)
-
-- [ ] Sauvegarder `tesla_fleet.key`, la remplacer par une clé P-256 de test : nouvelle empreinte, message « La clé Home Assistant a changé », ancien diagnostic périmé.
-- [ ] Le PEM servi sur 8099 correspond à la nouvelle clé ; pas de bascule vers standalone.
-- [ ] Remettre la clé d'origine : son empreinte revient.
-
-### Mode standalone
-
-- [ ] Sur une installation sans clé HA, choisir explicitement *Standalone (avancé)* : confirmation demandée, puis génération, import et publication fonctionnent.
-
-## 3. AppArmor (#42)
-
-- [ ] La page de l'app indique AppArmor actif.
-- [ ] Le parcours de la partie 2 a fonctionné sans refus inattendu. À contrôler **avant** le test suivant, qui provoque des refus volontaires :
+- [ ] La page Informations de l'app n'affiche pas d'alerte de sécurité et AppArmor est
+      actif. Si l'hôte est accessible en root, cette commande ne renvoie rien :
 
 ```bash
 journalctl _TRANSPORT=audit -g 'apparmor="DENIED"' | grep tesla_fleet
 ```
 
-Un simple `docker exec $C cat …` s'exécute dans le profil externe, plus large, et
-ne prouve rien. Le script suivant passe par `/healthcheck.sh`, qui entre dans le
-profil confiné de l'app :
+## 2. Domaine public (#45)
+
+À lancer **depuis l'extérieur**, par exemple en partage de connexion 4G/5G.
+
+- [ ] La clé répond 200, sans redirection, avec `Content-Type: application/x-pem-file` :
 
 ```bash
-docker exec -i $C sh -c 'cat > /tmp/aa.sh' <<'EOF'
-echo "profil : $(cat /proc/self/attr/current)"
-t() { if "$@" >/dev/null 2>&1; then echo "AUTORISE : $*"; else echo "REFUSE   : $*"; fi; }
-ecrire() { : >> "$1"; }   # ouvre en ajout, n'écrit rien
-t cat /homeassistant/tesla_fleet.key
-t cat /homeassistant/configuration.yaml
-t cat /homeassistant/secrets.yaml
-t ls /homeassistant/.storage
-t ecrire /homeassistant/tesla_fleet.key
-t ecrire /config/keys/test_aa && rm -f /config/keys/test_aa
-exit 0
-EOF
-docker exec -e BASH_ENV=/tmp/aa.sh $C /healthcheck.sh; docker exec $C rm -f /tmp/aa.sh
+curl -i https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pem
 ```
 
-- [ ] Le profil affiché se termine par `tesla_fleet_key_manager_app (enforce)`.
-- [ ] Autorisés : lecture de `tesla_fleet.key`, écriture dans `/config/keys`. Refusés : tout le reste (vérifier que les fichiers testés existent bien sur l'instance).
-- [ ] `docker inspect -f '{{range .Mounts}}{{.Destination}} rw={{.RW}}{{println}}{{end}}' $C` : `/homeassistant` en `rw=false`.
-- [ ] Healthcheck, arrêt et redémarrage : aucun refus dans le journal.
-
-## 4. Sources de clé et migration (#43)
-
-- [ ] Standalone existant, puis clé HA **différente** : état de conflit, 404 sur 8099, les deux empreintes affichées, aucune clé modifiée.
-- [ ] Choisir la source HA, puis revenir à *Automatique* : la publication reprend, puis s'arrête de nouveau. Le choix survit à un redémarrage.
-- [ ] Standalone et HA avec la **même** clé (import de la clé HA de test) : pas de conflit.
-- [ ] Mise à jour d'une image `0.9.0-test.N` vers `N+1` : empreinte, source et préférences conservées.
-
-Optionnel, proposé comme **non bloquant** : la migration depuis l'ancien code
-« 1.0.0 ». Il n'a jamais été publié et son image n'existe pas sur GHCR. La
-simulation suffit :
-
-- [ ] Sans clé HA ni standalone, créer `private.pem` et `public.pem` de test dans `/config/tesla_fleet/`, puis démarrer : journal `Clés reprises de…`, même empreinte, dossier d'origine intact.
-- [ ] Redémarrer : `Keys already migrated`, rien d'autre ne change.
-
-## 5. Sauvegarde et restauration (#44)
-
-### Mode Home Assistant
-
-- [ ] Sauvegarde partielle de l'app seule : l'archive ne contient pas la clé privée HA.
-- [ ] Sauvegarde HA complète puis restauration sur l'instance de test : `tesla_fleet.key` revient, même empreinte.
-- [ ] Désinstaller puis réinstaller l'app : la clé HA est retrouvée sans import.
-
-### Mode standalone
-
-- [ ] *Sauvegarder maintenant*, régénérer (empreinte à saisir), restaurer : l'empreinte d'origine revient.
-- [ ] Après plus de 5 changements : 5 sauvegardes conservées au maximum.
-- [ ] Sauvegarde partielle, désinstallation, restauration : empreinte, domaine, langue et source conservés.
-- [ ] Restaurer une sauvegarde standalone alors qu'une clé HA différente existe, en source automatique : conflit affiché, pas de bascule silencieuse.
-- [ ] Couper la VM pendant une régénération : au redémarrage, ancienne ou nouvelle paire complète, jamais un mélange.
-
-## 6. Domaine public et reverse proxy (#45)
-
-Suivre l'étape 7 de [CONFIGURATION.md](CONFIGURATION.md), avec un nom d'hôte dédié.
-Lancer les commandes depuis un **réseau extérieur** (partage de connexion mobile) :
+- [ ] Tout le reste est refusé (404, ou le refus prévu par le proxy), et aucune de ces
+      adresses n'ouvre Home Assistant :
 
 ```bash
-D=tesla-key.example.com
-curl -sS -D - https://$D$P
-for u in / /health /api/status /.well-known/ ${P}x "$P/" /.well-known/appspecific/../../health; do
-  printf '%s %s\n' "$(curl -sS --path-as-is -o /dev/null -w '%{http_code}' "https://$D$u")" "$u"
-done
+curl -i https://tesla-key.example.com/
+curl -i https://tesla-key.example.com/health
+curl -i https://tesla-key.example.com/api/status
+curl -i https://tesla-key.example.com/.well-known/
+curl -i https://tesla-key.example.com/.well-known/appspecific/com.tesla.3p.public-key.pemx
 ```
 
-- [ ] Première commande : 200, sans redirection ni `-k`, `Content-Type: application/x-pem-file`, PEM identique à celui de `http://$HA:8099$P`.
-- [ ] Tous les autres chemins : 404 (ou le refus prévu par le proxy).
-- [ ] Le nom d'hôte dédié ne donne pas accès à Home Assistant.
-- [ ] Mêmes résultats en IPv4 et en IPv6 (`curl -4`, `curl -6`) si un AAAA existe.
-- [ ] *Contrôler maintenant* : toutes les étapes sont correctes, même empreinte.
-- [ ] Proxy arrêté ou mauvais port : le diagnostic explique l'erreur 502/504. Access List activée : 401/403. Domaine local ou IP : refusé.
-- [ ] Split DNS, si utilisé : l'étape DNS mentionne le DNS public ; le contrôle réussit avec NAT loopback, sinon il indique « non vérifiable » sans annoncer de panne.
+Seul le proxy réellement utilisé est à tester.
 
-Seul le proxy réellement utilisé est nécessaire ; les autres sont couverts par des
-tests automatiques en conteneur.
+## 3. Voiture (#46)
 
-### Surveillance
+- [ ] Une commande sans risque réussit, voiture stationnée, par exemple l'appel de phares.
+- [ ] Elle réussit encore après un redémarrage de l'app, puis de Home Assistant ;
+      l'empreinte n'a pas changé.
 
-- [ ] Après *Contrôler maintenant*, la carte *État* indique la clé servie correctement, la date du certificat et le prochain contrôle.
-- [ ] Redémarrer l'app : l'état et l'historique sont conservés.
-- [ ] Arrêter le proxy, *Contrôler maintenant*, puis attendre 10 à 12 minutes : d'abord « un second contrôle le confirmera », puis la panne et sa cause dans l'historique. Redémarrer le proxy : retour à la normale au contrôle suivant (1 h au plus).
-- [ ] Le lien « Ouvrir la page de l'app » de CONFIGURATION.md ouvre bien la page ; une étape cochée le reste après un redémarrage de l'app.
-- [ ] *Avancé → Serveur DNS du contrôle* à `9.9.9.9`, puis *Contrôler maintenant* : le détail affiche « (DNS 9.9.9.9) ». Champ vidé : retour au mode automatique.
-- [ ] Option *Intervalle du contrôle automatique* à `0`, puis redémarrage : la carte indique que les contrôles sont désactivés.
+Noter au passage chaque différence avec [CONFIGURATION.md](CONFIGURATION.md), pour la
+relecture finale ([#74](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/74)).
 
-### Entités MQTT
+## 4. Sauvegarde et restauration (#44)
 
-- [ ] App Mosquitto et intégration MQTT présentes, option *Entités Home Assistant (MQTT)* activée, app redémarrée : la carte *État* indique « Publiées via MQTT » sans saisir d'adresse ni de mot de passe.
-- [ ] L'appareil *Tesla Fleet Key Manager* apparaît dans Home Assistant avec six entités ; le bouton lance un contrôle.
-- [ ] Blueprint importé depuis la documentation, automatisation créée : en arrêtant le proxy, la notification de panne arrive, puis celle du retour à la normale.
-- [ ] App arrêtée : entités indisponibles. Option désactivée puis app redémarrée : l'appareil disparaît.
+Faire d'abord une sauvegarde **complète** de Home Assistant. La clé publique n'est plus
+servie pendant la réinstallation : ne pas associer de voiture à ce moment-là.
 
-### Aide à l'installation
+- [ ] Le dossier de l'app dans `addon_configs` ne contient pas de `private.pem` : la clé de
+      Home Assistant n'y a pas été copiée. (Il en contient un si une clé *Standalone* a été
+      créée.)
+- [ ] Sauvegarde partielle de l'app seule, désinstallation, puis restauration de cette
+      sauvegarde : domaine et réglages conservés, même empreinte, **Contrôler maintenant**
+      réussit.
 
-- [ ] Dashboard ouvert par l'adresse IP locale de Home Assistant : elle est déjà renseignée dans le guide du proxy ; les exemples contiennent le domaine enregistré.
-- [ ] L'exemple copié fonctionne tel quel dans le proxy.
-- [ ] Rapport : aucune donnée personnelle dans le texte.
+## 5. Image de test (#40)
 
-## 7. Parcours Tesla complet (#46)
+Demande une instance de test : l'app locale s'installe à côté de l'app habituelle et
+utilise le même port 8099.
 
-Suivre [CONFIGURATION.md](CONFIGURATION.md) de l'étape 3 à l'étape 11 et noter
-chaque écart avec les écrans réels, pour
-[#74](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/74).
+- [ ] Actions → *Release images* → *Run workflow* sur `main` : tout est vert, image
+      `0.9.0-test.<run>`.
+- [ ] Rendre le package `tesla-fleet-key-manager-test` public, puis vérifier, sans être
+      connecté à GHCR, que `linux/amd64` et `linux/arm64` sont listés :
 
-- [ ] Application Tesla Developer créée ; Client ID et Client Secret saisis **uniquement** dans Home Assistant.
-- [ ] Clé HA détectée et publiée, puis domaine validé dans Home Assistant : enregistrement réussi, sans `public key mismatch` ni `registration rejected`.
-- [ ] Aucun jeton partenaire demandé par Key Manager dans ce parcours.
-- [ ] Facultatif : *Vérifier auprès de Tesla* avec un jeton partenaire confirme l'empreinte ; le jeton n'apparaît pas dans le journal.
-- [ ] Le lien et le QR code du tableau de bord visent `https://tesla.com/_ak/<domaine>`, comme ceux de Home Assistant.
-- [ ] Clé approuvée dans l'application Tesla et visible dans l'écran *Verrous* du véhicule.
-- [ ] Commande signée sans risque, par exemple l'appel de phares, véhicule stationné : réussie, sans erreur de signature dans le journal HA.
-- [ ] Redémarrer l'app puis Home Assistant : même empreinte, commande toujours fonctionnelle.
+```bash
+docker manifest inspect ghcr.io/flowent59/tesla-fleet-key-manager-test:0.9.0-test.<run>
+```
+
+- [ ] Copier le dossier `tesla_fleet_key_manager` dans les apps locales (`/addons` ou
+      `/local_apps`), avec dans son `config.yaml`
+      `image: "ghcr.io/flowent59/tesla-fleet-key-manager-test"` et
+      `version: "0.9.0-test.<run>"`. L'app s'installe sans compilation, démarre et sa page
+      s'ouvre.
+
+Ne pas activer `image:` dans le dépôt à ce stade.
+
+## Facultatif
+
+Ne bloque pas la release.
+
+- [ ] Entités MQTT : avec l'option activée, l'appareil *Tesla Fleet Key Manager* apparaît
+      dans Home Assistant et son bouton lance un contrôle.
+- [ ] Alerte : proxy arrêté, la panne est annoncée après confirmation (10 à 12 minutes),
+      puis le retour à la normale une fois le proxy relancé.
+- [ ] Mode *Standalone (avancé)*, sur une instance de test sans clé Home Assistant :
+      génération, sauvegarde, régénération et restauration.
+
+## Déjà couvert par la CI
+
+| Sujet | Tests |
+| --- | --- |
+| AppArmor : l'app démarre confinée ; elle lit la clé Tesla Fleet sans pouvoir la modifier, et ne lit ni les secrets ni le reste de la configuration | `tests/image/smoke.sh` |
+| Démarrage, arrêt propre, relance après un plantage, capacités réduites, aucune copie de la clé de Home Assistant | `tests/image/smoke.sh`, `tests/test_run_lifecycle.py` |
+| Conflits entre clés, changement de clé, reprise de l'ancien stockage 1.0.0 (jamais publié) | `tests/test_source_migration.py`, `tests/test_home_assistant_key.py`, `tests/test_migration.py` |
+| Sauvegarde, régénération et restauration en mode standalone | `tests/test_key_backups.py`, `tests/test_key_integrity.py` |
+| Page réservée à Home Assistant, surface du port 8099 | `tests/test_admin_isolation.py`, `tests/test_public_server.py` |
+| Exemples Nginx, Caddy, Traefik et Cloudflare Tunnel | `tests/proxy/smoke.py` |
+| Langues, clavier, mobile, thèmes | `tests/e2e/`, `tests/test_i18n_a11y.py` |
 
 ## Ensuite
 
-Quand les parties 1 à 7 sont validées, reprendre [RELEASING.md](RELEASING.md) à
-l'étape 3 et l'issue [#23](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/23).
+Quand les parties 1 à 5 sont validées : relire le guide
+([#74](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/74)), puis reprendre
+[RELEASING.md](RELEASING.md) à l'étape 3 pour la release
+([#23](https://github.com/flowent59/Tesla-Fleet-Key-Manager/issues/23)).
