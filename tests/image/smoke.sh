@@ -12,6 +12,7 @@ PLATFORM="${PLATFORM:-linux/amd64}"
 NAME="tfk-smoke-$$"
 HA_DIR=""
 HA_DATA_DIR=""
+AA_VOLUME="$NAME-apparmor"
 # Capabilities the Supervisor no longer grants (new installations since 2026.12, all of
 # them by 2027.05): the app must start, serve, report healthy and stop without them.
 REDUCED_CAPS=(--cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SETFCAP)
@@ -31,7 +32,8 @@ WELL_KNOWN="/.well-known/appspecific/com.tesla.3p.public-key.pem"
 cleanup() {
     docker logs "$NAME" >/tmp/tfk-smoke.log 2>&1 || true
     docker rm -f "$NAME" "$NAME-ha" "$NAME-crash" >/dev/null 2>&1 || true
-    rm -f -- "${OPTIONS:-}"
+    docker volume rm -f "$AA_VOLUME" >/dev/null 2>&1 || true
+    rm -f -- "${OPTIONS:-}" "${PROBE:-}"
     if [ -n "$HA_DIR" ]; then rm -rf -- "$HA_DIR"; fi
     if [ -n "$HA_DATA_DIR" ]; then
         # The add-on runs as root and creates /config/keys as root on Linux.
@@ -189,6 +191,55 @@ cmp "$HA_DIR/expected-public.pem" "$HA_DIR/served-public.pem" \
 [ ! -e "$HA_DATA_DIR/keys/private.pem" ] \
     || { echo "::error::HA private key copied into app_config"; exit 1; }
 docker stop -t 10 "$NAME-ha" >/dev/null
+
+if [ -n "${APPARMOR_PROFILE:-}" ]; then
+    echo "== AppArmor: only the Tesla Fleet key is readable in Home Assistant's configuration"
+    # Mounted read-write on purpose: only the profile can refuse the writes.
+    docker volume create "$AA_VOLUME" >/dev/null
+    docker run --rm --platform "$PLATFORM" -v "$AA_VOLUME:/ha" --entrypoint sh "$IMAGE" -c '
+        mkdir /ha/.storage
+        for f in tesla_fleet.key configuration.yaml secrets.yaml .storage/auth; do echo test >"/ha/$f"; done'
+    PROBE=$(mktemp)
+    cat >"$PROBE" <<'EOF'
+echo "profile $(cat /proc/self/attr/current 2>/dev/null)"
+try() { if "${@:2}" >/dev/null 2>&1; then echo "allowed $1"; else echo "denied $1"; fi; }
+append() { : >>"$1"; }
+try read-key cat /homeassistant/tesla_fleet.key
+try write-key append /homeassistant/tesla_fleet.key
+try create-file append /homeassistant/new
+try read-configuration cat /homeassistant/configuration.yaml
+try read-secrets cat /homeassistant/secrets.yaml
+try list-storage ls /homeassistant/.storage
+try read-storage cat /homeassistant/.storage/auth
+try write-own-folder append /config/probe
+exit 0
+EOF
+    chmod 644 "$PROBE"
+    # /healthcheck.sh enters the confined profile of the app, and its bash reads BASH_ENV
+    # first. Started from sh: a container's own entrypoint stays in the outer profile.
+    probe() {
+        docker run --rm "$@" "${REDUCED_CAPS[@]}" --platform "$PLATFORM" \
+            -v "$AA_VOLUME:/homeassistant" -v "$PROBE:/tmp/probe.sh:ro" --tmpfs /config \
+            -e BASH_ENV=/tmp/probe.sh --entrypoint sh "$IMAGE" -c '/healthcheck.sh; exit $?'
+    }
+    # Without the profile everything must work, otherwise a refusal below proves nothing.
+    open=$(probe --security-opt apparmor=unconfined)
+    if [ "$(grep -c '^allowed ' <<<"$open")" != 8 ] || grep -q '^denied ' <<<"$open"; then
+        echo "::error::the probe fails without AppArmor"; echo "$open"; exit 1
+    fi
+    confined=$(probe "${SECURITY_OPTS[@]}")
+    echo "$confined"
+    expected="profile ${APPARMOR_PROFILE}//tesla_fleet_key_manager_app (enforce)
+allowed read-key
+denied write-key
+denied create-file
+denied read-configuration
+denied read-secrets
+denied list-storage
+denied read-storage
+allowed write-own-folder"
+    [ "$confined" = "$expected" ] || { echo "::error::unexpected AppArmor access, expected:"; echo "$expected"; exit 1; }
+fi
 
 echo "== A crashed server is restarted, then repeated crashes stop the container"
 docker run -d --name "$NAME-crash" -e TFKM_MAX_RESTARTS=1 "${LOG_OPTS[@]}" -p 127.0.0.1:18097:8099 "${REDUCED_CAPS[@]}" "${SECURITY_OPTS[@]}" --platform "$PLATFORM" "$IMAGE" >/dev/null
